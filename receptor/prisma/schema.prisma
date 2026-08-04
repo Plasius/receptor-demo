@@ -125,31 +125,45 @@ model Location {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  deviceCounts           LocationDeviceCount[]
+  devices                Device[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
 
   @@index([networkId])
 }
 
+/// Eszköztípus műszaki alapértelmezései a kreatív-ellenőrzéshez: allowedFormats
+/// vesszővel elválasztott konténer/kiterjesztés-lista (pl. "mp4,mov"),
+/// maxDurationSec null = nincs időkorlát.
 model DeviceType {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String   @unique
+  description    String?
+  allowedFormats String   @default("mp4")
+  maxDurationSec Int?
+  createdAt      DateTime @default(now())
 
-  locationCounts LocationDeviceCount[]
+  devices Device[]
 }
 
-model LocationDeviceCount {
-  id           String     @id @default(cuid())
-  locationId   String
-  location     Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  deviceTypeId String
-  deviceType   DeviceType @relation(fields: [deviceTypeId], references: [id], onDelete: Restrict)
-  quantity     Int        @default(0)
+/// Egyedi eszköz-nyilvántartás (nem csak darabszám): minden fizikai eszköznek
+/// saját azonosítója és felbontása van, amit a kreatív-ellenőrzés a célhoz
+/// tartozó hálózat eszközeinek felbontásaival vet össze.
+model Device {
+  id               String     @id @default(cuid())
+  assetId          String     @unique
+  locationId       String
+  location         Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  deviceTypeId     String
+  deviceType       DeviceType @relation(fields: [deviceTypeId], references: [id], onDelete: Restrict)
+  resolutionWidth  Int
+  resolutionHeight Int
+  active           Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
-  @@unique([locationId, deviceTypeId])
+  @@index([locationId])
+  @@index([deviceTypeId])
 }
 
 model Client {
@@ -239,6 +253,14 @@ model Booking {
   createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  /// Kreatív-ellenőrzés eredménye — a videófájlt magát NEM tároljuk, csak az
+  /// ellenőrzés kimenetét. status: "passed" | "failed" | null (még nem
+  /// ellenőrizve). details JSON: talált felbontás/formátum/hossz és a
+  /// hálózat eszközeivel való egyezés részletei.
+  creativeCheckStatus  String?
+  creativeCheckDetails String?
+  creativeCheckedAt    DateTime?
 
   financeEntries FinanceEntry[]
 

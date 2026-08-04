@@ -12,14 +12,14 @@ export type NetworkSummary = {
   deviceTotals: { deviceTypeName: string; quantity: number }[];
 };
 
-/** Hálózatonkénti összesítő: hány helyszín, típusonként hány eszköz összesen. */
+/** Hálózatonkénti összesítő: hány helyszín, típusonként hány AKTÍV eszköz összesen. */
 export async function getNetworkSummaries(): Promise<NetworkSummary[]> {
   const networks = await prisma.network.findMany({
     orderBy: { name: "asc" },
     include: {
       locations: {
         include: {
-          deviceCounts: { include: { deviceType: true } },
+          devices: { where: { active: true }, include: { deviceType: true } },
         },
       },
     },
@@ -28,8 +28,8 @@ export async function getNetworkSummaries(): Promise<NetworkSummary[]> {
   return networks.map((network) => {
     const totals = new Map<string, number>();
     for (const location of network.locations) {
-      for (const dc of location.deviceCounts) {
-        totals.set(dc.deviceType.name, (totals.get(dc.deviceType.name) ?? 0) + dc.quantity);
+      for (const device of location.devices) {
+        totals.set(device.deviceType.name, (totals.get(device.deviceType.name) ?? 0) + 1);
       }
     }
     return {

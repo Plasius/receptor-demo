@@ -2,11 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  createLocationAction,
-  updateLocationAction,
-  setLocationDeviceCountAction,
-} from "@/server/masterdata/actions";
+import { createLocationAction, updateLocationAction } from "@/server/masterdata/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,7 +43,6 @@ type Location = {
   active: boolean;
   networkId: string;
   networkName: string;
-  deviceCounts: { deviceTypeId: string; deviceTypeName: string; quantity: number }[];
 };
 
 function LocationForm({
@@ -113,56 +108,15 @@ function LocationForm({
   );
 }
 
-function DeviceCountsEditor({
-  location,
-  deviceTypes,
-}: {
-  location: Location;
-  deviceTypes: { id: string; name: string }[];
-}) {
-  const [pending, startTransition] = useTransition();
-  const counts = new Map(location.deviceCounts.map((dc) => [dc.deviceTypeId, dc.quantity]));
-
-  function handleChange(deviceTypeId: string, quantity: number) {
-    startTransition(async () => {
-      const result = await setLocationDeviceCountAction(location.id, deviceTypeId, quantity);
-      if (!result.ok) toast.error(result.error);
-    });
-  }
-
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {deviceTypes.map((dt) => (
-        <div key={dt.id} className="space-y-1">
-          <Label htmlFor={`dc-${location.id}-${dt.id}`} className="text-xs text-muted-foreground">
-            {dt.name}
-          </Label>
-          <Input
-            id={`dc-${location.id}-${dt.id}`}
-            type="number"
-            min={0}
-            defaultValue={counts.get(dt.id) ?? 0}
-            disabled={pending}
-            onBlur={(e) => handleChange(dt.id, Math.max(0, Number(e.target.value) || 0))}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function LocationsSection({
   locations,
   networks,
-  deviceTypes,
 }: {
   locations: Location[];
   networks: { id: string; name: string }[];
-  deviceTypes: { id: string; name: string }[];
 }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Location | null>(null);
-  const [devicesTarget, setDevicesTarget] = useState<Location | null>(null);
   const [pending, startTransition] = useTransition();
 
   function handleCreate(formData: FormData) {
@@ -204,13 +158,15 @@ export function LocationsSection({
         </Dialog>
       </CardHeader>
       <CardContent>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Az egyedi eszközök (azonosító, felbontás) az Eszközök fülön kezelhetők.
+        </p>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{hu.common.name}</TableHead>
               <TableHead>{hu.network.singular}</TableHead>
               <TableHead>{hu.location.city}</TableHead>
-              <TableHead>Eszközök</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
@@ -222,28 +178,11 @@ export function LocationsSection({
                 <TableCell>{loc.networkName}</TableCell>
                 <TableCell>{loc.city ?? "—"}</TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {loc.deviceCounts.filter((d) => d.quantity > 0).length === 0 && (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                    {loc.deviceCounts
-                      .filter((d) => d.quantity > 0)
-                      .map((d) => (
-                        <Badge key={d.deviceTypeId} variant="secondary">
-                          {d.deviceTypeName}: {d.quantity}
-                        </Badge>
-                      ))}
-                  </div>
-                </TableCell>
-                <TableCell>
                   <Badge variant={loc.active ? "default" : "outline"}>
                     {loc.active ? hu.common.active : hu.common.inactive}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right space-x-2">
-                  <Button variant="outline" size="sm" onClick={() => setDevicesTarget(loc)}>
-                    Eszközök
-                  </Button>
+                <TableCell className="text-right">
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(loc)}>
                     {hu.common.edit}
                   </Button>
@@ -267,15 +206,6 @@ export function LocationsSection({
               pending={pending}
             />
           )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={devicesTarget !== null} onOpenChange={(open) => !open && setDevicesTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Eszköz-darabszámok — {devicesTarget?.name}</DialogTitle>
-          </DialogHeader>
-          {devicesTarget && <DeviceCountsEditor location={devicesTarget} deviceTypes={deviceTypes} />}
         </DialogContent>
       </Dialog>
     </Card>

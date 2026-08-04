@@ -25,7 +25,13 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { hu } from "@/lib/hu";
 
-type DeviceType = { id: string; name: string; description: string | null };
+type DeviceType = {
+  id: string;
+  name: string;
+  description: string | null;
+  allowedFormats: string;
+  maxDurationSec: number | null;
+};
 
 export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] }) {
   const [open, setOpen] = useState(false);
@@ -62,6 +68,14 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
                 <Label htmlFor="description">{hu.common.description}</Label>
                 <Input id="description" name="description" />
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="allowedFormats">Engedélyezett formátumok (vesszővel)</Label>
+                <Input id="allowedFormats" name="allowedFormats" defaultValue="mp4" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="maxDurationSecRaw">Max. hossz (mp, opcionális)</Label>
+                <Input id="maxDurationSecRaw" name="maxDurationSecRaw" type="number" min={1} />
+              </div>
               <DialogFooter>
                 <Button type="submit" disabled={pending}>
                   {hu.common.create}
@@ -77,6 +91,8 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
             <TableRow>
               <TableHead>{hu.common.name}</TableHead>
               <TableHead>{hu.common.description}</TableHead>
+              <TableHead>Formátumok</TableHead>
+              <TableHead>Max. hossz</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -84,6 +100,8 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
               <TableRow key={dt.id}>
                 <TableCell className="font-medium">{dt.name}</TableCell>
                 <TableCell>{dt.description ?? "—"}</TableCell>
+                <TableCell className="font-mono text-xs">{dt.allowedFormats}</TableCell>
+                <TableCell>{dt.maxDurationSec ? `${dt.maxDurationSec} mp` : "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>

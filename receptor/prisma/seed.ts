@@ -82,12 +82,22 @@ async function main() {
   const screenType = await prisma.deviceType.upsert({
     where: { name: "Képernyő" },
     update: {},
-    create: { name: "Képernyő", description: "Fali / álló digitális képernyő" },
+    create: {
+      name: "Képernyő",
+      description: "Fali / álló digitális képernyő",
+      allowedFormats: "mp4,mov",
+      maxDurationSec: 60,
+    },
   });
   const totemType = await prisma.deviceType.upsert({
     where: { name: "Totem" },
     update: {},
-    create: { name: "Totem", description: "Szabadon álló totemoszlop" },
+    create: {
+      name: "Totem",
+      description: "Szabadon álló totemoszlop",
+      allowedFormats: "mp4",
+      maxDurationSec: 30,
+    },
   });
 
   // ── Hálózatok ─────────────────────────────────────────────────────────
@@ -115,7 +125,7 @@ async function main() {
     },
   });
 
-  // ── Helyszínek + eszköz-darabszám ────────────────────────────────────
+  // ── Helyszínek + egyedi eszköz-nyilvántartás ─────────────────────────
   async function upsertLocation(
     id: string,
     networkId: string,
@@ -129,16 +139,35 @@ async function main() {
       update: {},
       create: { id, networkId, name, city: "Budapest", address, active: true },
     });
-    await prisma.locationDeviceCount.upsert({
-      where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: screenType.id } },
-      update: { quantity: screens },
-      create: { locationId: location.id, deviceTypeId: screenType.id, quantity: screens },
-    });
-    if (totems > 0) {
-      await prisma.locationDeviceCount.upsert({
-        where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: totemType.id } },
-        update: { quantity: totems },
-        create: { locationId: location.id, deviceTypeId: totemType.id, quantity: totems },
+    const slug = id.replace("seed-", "").replace(/[^a-zA-Z0-9]+/g, "").toUpperCase().slice(0, 6);
+    for (let i = 1; i <= screens; i++) {
+      const assetId = `${slug}-SCR-${String(i).padStart(2, "0")}`;
+      await prisma.device.upsert({
+        where: { assetId },
+        update: {},
+        create: {
+          assetId,
+          locationId: location.id,
+          deviceTypeId: screenType.id,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+          active: true,
+        },
+      });
+    }
+    for (let i = 1; i <= totems; i++) {
+      const assetId = `${slug}-TOT-${String(i).padStart(2, "0")}`;
+      await prisma.device.upsert({
+        where: { assetId },
+        update: {},
+        create: {
+          assetId,
+          locationId: location.id,
+          deviceTypeId: totemType.id,
+          resolutionWidth: 1080,
+          resolutionHeight: 1920,
+          active: true,
+        },
       });
     }
     return location;

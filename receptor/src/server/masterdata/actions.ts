@@ -8,6 +8,7 @@ import {
   networkSchema,
   locationSchema,
   deviceTypeSchema,
+  deviceSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
 import { findBookingBlockingSlotReduction } from "@/server/booking/queries";
@@ -110,30 +111,6 @@ export async function updateLocationAction(id: string, formData: FormData): Prom
   return { ok: true };
 }
 
-export async function setLocationDeviceCountAction(
-  locationId: string,
-  deviceTypeId: string,
-  quantity: number,
-): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  if (quantity < 0) return { ok: false, error: "A darabszám nem lehet negatív." };
-
-  await prisma.locationDeviceCount.upsert({
-    where: { locationId_deviceTypeId: { locationId, deviceTypeId } },
-    update: { quantity },
-    create: { locationId, deviceTypeId, quantity },
-  });
-  await writeAuditLog({
-    userId: actor.id,
-    action: "update",
-    entityType: "LocationDeviceCount",
-    entityId: `${locationId}:${deviceTypeId}`,
-    changes: { quantity: { old: null, new: quantity } },
-  });
-  revalidatePath("/torzsadatok");
-  return { ok: true };
-}
-
 // ── Eszköztípus ─────────────────────────────────────────────────────────
 
 export async function createDeviceTypeAction(formData: FormData): Promise<ActionResult> {
@@ -144,8 +121,58 @@ export async function createDeviceTypeAction(formData: FormData): Promise<Action
   const existing = await prisma.deviceType.findUnique({ where: { name: parsed.data.name } });
   if (existing) return { ok: false, error: "Már létezik ilyen nevű eszköztípus." };
 
-  const deviceType = await prisma.deviceType.create({ data: parsed.data });
+  const { maxDurationSecRaw, ...rest } = parsed.data;
+  const deviceType = await prisma.deviceType.create({
+    data: { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null },
+  });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceType", entityId: deviceType.id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+// ── Eszköz ──────────────────────────────────────────────────────────────
+
+export async function createDeviceAction(formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const parsed = deviceSchema.safeParse(formToRecord(formData, ["active"]));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+
+  const existing = await prisma.device.findUnique({ where: { assetId: parsed.data.assetId } });
+  if (existing) return { ok: false, error: "Már létezik eszköz ezzel az azonosítóval." };
+
+  const device = await prisma.device.create({ data: parsed.data });
+  await writeAuditLog({ userId: actor.id, action: "create", entityType: "Device", entityId: device.id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+export async function updateDeviceAction(id: string, formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const parsed = deviceSchema.safeParse(formToRecord(formData, ["active"]));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+
+  const before = await prisma.device.findUnique({ where: { id } });
+  if (!before) return { ok: false, error: "Nincs ilyen eszköz." };
+
+  await prisma.device.update({ where: { id }, data: parsed.data });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Device",
+    entityId: id,
+    changes: diffFields(before, parsed.data),
+  });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+export async function deleteDeviceAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.device.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen eszköz." };
+
+  await prisma.device.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Device", entityId: id });
   revalidatePath("/torzsadatok");
   return { ok: true };
 }

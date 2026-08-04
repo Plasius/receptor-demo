@@ -116,6 +116,7 @@ export default async function FoglaltsagPage({
               clientName: b.client.name,
               priceMinor: b.priceMinor,
               status: b.status,
+              creativeCheckStatus: b.creativeCheckStatus,
             }))}
             canEdit={canEdit}
           />

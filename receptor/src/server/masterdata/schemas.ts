@@ -20,6 +20,17 @@ export const locationSchema = z.object({
 export const deviceTypeSchema = z.object({
   name: z.string().min(1, "Kötelező mező."),
   description: z.string().optional().default(""),
+  allowedFormats: z.string().min(1, "Adjon meg legalább egy formátumot (pl. mp4)."),
+  maxDurationSecRaw: z.string().optional().default(""),
+});
+
+export const deviceSchema = z.object({
+  assetId: z.string().min(1, "Kötelező mező."),
+  locationId: z.string().min(1, "Válasszon helyszínt."),
+  deviceTypeId: z.string().min(1, "Válasszon eszköztípust."),
+  resolutionWidth: z.coerce.number().int().min(1, "Kötelező mező."),
+  resolutionHeight: z.coerce.number().int().min(1, "Kötelező mező."),
+  active: z.boolean(),
 });
 
 export const clientSchema = z.object({

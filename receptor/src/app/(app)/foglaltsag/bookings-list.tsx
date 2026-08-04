@@ -1,8 +1,8 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Download } from "lucide-react";
+import { Download, Film } from "lucide-react";
 import { cancelBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
+import { CreativeCheckDialog } from "./creative-check-dialog";
 
 type BookingRow = {
   id: string;
@@ -27,12 +28,18 @@ type BookingRow = {
   clientName: string;
   priceMinor: number;
   status: string;
+  creativeCheckStatus: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
   tentative: hu.booking.statusTentative,
   confirmed: hu.booking.statusConfirmed,
   cancelled: hu.booking.statusCancelled,
+};
+
+const CREATIVE_LABEL: Record<string, string> = {
+  passed: "Megfelelt",
+  failed: "Nem felelt meg",
 };
 
 function toCsv(rows: BookingRow[]): string {
@@ -66,6 +73,7 @@ function downloadCsv(rows: BookingRow[]) {
 
 export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; canEdit: boolean }) {
   const [pending, startTransition] = useTransition();
+  const [creativeTarget, setCreativeTarget] = useState<BookingRow | null>(null);
 
   function handleCancel(id: string) {
     startTransition(async () => {
@@ -93,6 +101,7 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
             <TableHead>{hu.booking.mediaName}</TableHead>
             <TableHead>{hu.common.amount}</TableHead>
             <TableHead>{hu.common.status}</TableHead>
+            <TableHead>Kreatív</TableHead>
             {canEdit && <TableHead className="text-right">{hu.common.actions}</TableHead>}
           </TableRow>
         </TableHeader>
@@ -110,12 +119,26 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
                   {STATUS_LABEL[b.status] ?? b.status}
                 </Badge>
               </TableCell>
+              <TableCell>
+                {b.creativeCheckStatus ? (
+                  <Badge variant={b.creativeCheckStatus === "passed" ? "secondary" : "destructive"}>
+                    {CREATIVE_LABEL[b.creativeCheckStatus] ?? b.creativeCheckStatus}
+                  </Badge>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Nincs ellenőrizve</span>
+                )}
+              </TableCell>
               {canEdit && (
-                <TableCell className="text-right">
+                <TableCell className="text-right space-x-1.5">
                   {b.status !== "cancelled" && (
-                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleCancel(b.id)}>
-                      {hu.common.delete}
-                    </Button>
+                    <>
+                      <Button variant="outline" size="sm" onClick={() => setCreativeTarget(b)}>
+                        <Film className="size-4" />
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleCancel(b.id)}>
+                        {hu.common.delete}
+                      </Button>
+                    </>
                   )}
                 </TableCell>
               )}
@@ -123,6 +146,14 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
           ))}
         </TableBody>
       </Table>
+
+      {creativeTarget && (
+        <CreativeCheckDialog
+          bookingId={creativeTarget.id}
+          mediaName={creativeTarget.mediaName}
+          onClose={() => setCreativeTarget(null)}
+        />
+      )}
     </div>
   );
 }
