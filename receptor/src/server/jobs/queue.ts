@@ -1,0 +1,20 @@
+import "server-only";
+import { prisma } from "@/server/db/client";
+
+export type JobType =
+  | "recurring_cost_generation"
+  | "extraction"
+  | "invoice_issue"
+  | "invoice_status_check";
+
+/** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
+export async function enqueueJob(
+  type: JobType,
+  payload: Record<string, unknown>,
+  runAt: Date = new Date(),
+): Promise<string> {
+  const job = await prisma.job.create({
+    data: { type, payloadJson: JSON.stringify(payload), runAt },
+  });
+  return job.id;
+}

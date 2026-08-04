@@ -107,10 +107,11 @@ model Network {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  locations      Location[]
-  bookings       Booking[]
-  contracts      Contract[]
-  financeEntries FinanceEntry[]
+  locations              Location[]
+  bookings               Booking[]
+  contracts              Contract[]
+  financeEntries         FinanceEntry[]
+  recurringCostTemplates RecurringCostTemplate[]
 }
 
 model Location {
@@ -125,8 +126,9 @@ model Location {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  deviceCounts   LocationDeviceCount[]
-  financeEntries FinanceEntry[]
+  deviceCounts           LocationDeviceCount[]
+  financeEntries         FinanceEntry[]
+  recurringCostTemplates RecurringCostTemplate[]
 
   @@index([networkId])
 }
@@ -248,7 +250,28 @@ model CostCategory {
   name        String  @unique
   description String?
 
-  financeEntries FinanceEntry[]
+  financeEntries        FinanceEntry[]
+  recurringCostTemplates RecurringCostTemplate[]
+}
+
+/// Havi ismétlődő költség sablonja (pl. helyszín-bérleti díj, áram). A
+/// scheduler minden hónap elején egy FinanceEntry-t generál belőle
+/// (recurringSourceKey = template id), idempotensen a [recurringSourceKey,
+/// date] unique kényszer miatt.
+model RecurringCostTemplate {
+  id          String   @id @default(cuid())
+  networkId   String
+  network     Network  @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  locationId  String?
+  location    Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  categoryId  String
+  category    CostCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  amountMinor Int
+  vatRate     Int      @default(27)
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 /// type: "income" | "expense"
