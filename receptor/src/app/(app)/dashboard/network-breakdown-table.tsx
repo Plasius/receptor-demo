@@ -26,7 +26,7 @@ export function NetworkBreakdownTable({ rows }: { rows: NetworkBreakdownRow[] })
               <TableHead>Kiadás</TableHead>
               <TableHead>Fedezet</TableHead>
               <TableHead>Fedezeti hányad</TableHead>
-              <TableHead>Kihasználtság</TableHead>
+              <TableHead>Kihasználtság (e havi napokra vetítve)</TableHead>
               <TableHead>Átlagos slot-bevétel/nap</TableHead>
             </TableRow>
           </TableHeader>

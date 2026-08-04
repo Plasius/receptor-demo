@@ -7,6 +7,7 @@ import { hu } from "@/lib/hu";
 import { monthRange, toDateOnly, toDateOnlyString } from "@/lib/dates";
 import { getMonthCalendar, getCapacity, getDailyBroadcastList } from "@/server/booking/queries";
 import { NetworkMonthPicker } from "./network-month-picker";
+import { NewBookingButton } from "./new-booking-button";
 import { SlotCalendar } from "./slot-calendar";
 import { BookingsList } from "./bookings-list";
 import { CapacityView } from "./capacity-view";
@@ -74,7 +75,12 @@ export default async function FoglaltsagPage({
 
   return (
     <div>
-      <PageHeader title={hu.nav.foglaltsag} description={`${network.name} — ${network.slotCount} slot × ${network.slotDurationSec} mp`} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeader title={hu.nav.foglaltsag} description={`${network.name} — ${network.slotCount} slot × ${network.slotDurationSec} mp`} />
+        {canEdit && (
+          <NewBookingButton networkId={network.id} slotCount={network.slotCount} clients={clients} mediaNames={mediaNames} />
+        )}
+      </div>
       <NetworkMonthPicker networks={networks} selectedNetworkId={network.id} year={year} month0={month0} />
 
       <Tabs defaultValue="naptar" className="mt-4">

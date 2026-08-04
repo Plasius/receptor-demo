@@ -16,10 +16,15 @@ export default async function DashboardPage() {
     getMonthlySeries(12, now),
   ]);
 
+  const monthLabel = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long" }).format(now);
+
   return (
     <div className="space-y-6">
-      <PageHeader title={hu.nav.dashboard} description={hu.app.tagline} />
-      <KpiCards kpis={kpis} />
+      <PageHeader
+        title={hu.nav.dashboard}
+        description={`${hu.app.tagline} — a lenti számok a folyó naptári hónapra (${monthLabel}) vonatkoznak, a Pénzügy modulban rögzített bevételi/kiadási tételek alapján.`}
+      />
+      <KpiCards kpis={kpis} monthLabel={monthLabel} />
       <MonthlyChart series={series} />
       <NetworkBreakdownTable rows={breakdown} />
     </div>

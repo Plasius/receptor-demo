@@ -299,6 +299,8 @@ model FinanceEntry {
   client     Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
   invoiceId  String?
   invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  documentId String?   @unique
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
 
   isRecurring        Boolean @default(false)
   recurringSourceKey String? // pl. "location:<id>:rent" — az ismétlődő generátor idempotencia-kulcsa
@@ -380,6 +382,7 @@ model Payment {
 // ─────────────────────────────────────────────────────────────────────────
 
 /// status: "queued" | "processing" | "needs_review" | "approved" | "failed"
+/// purpose: "sales_contract" (kimenő szerződés/megrendelés) | "cost_invoice" (bejövő költségszámla)
 model Document {
   id           String   @id @default(cuid())
   filename     String
@@ -387,6 +390,7 @@ model Document {
   mimeType     String
   sizeBytes    Int
   storagePath  String
+  purpose      String   @default("sales_contract")
   status       String   @default("queued")
   uploadedById String?
   uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
@@ -395,8 +399,10 @@ model Document {
 
   extractionRuns ExtractionRun[]
   contract       Contract?
+  financeEntry   FinanceEntry?
 
   @@index([status])
+  @@index([purpose])
 }
 
 /// provider: "gemini" | "mock"

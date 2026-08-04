@@ -1,6 +1,13 @@
 /**
- * Kezdő adatok: admin felhasználó, egy Demobox hálózat 6 slottal, néhány
- * helyszín eszköz-darabszámokkal, ügyfél és költségkategóriák.
+ * Kezdő adatok: felhasználók, két hálózat helyszínekkel és eszköz-darabszámmal,
+ * ügyfelek, költségkategóriák, ismétlődő költség-sablonok (és az azokból
+ * generált tételek pár hónapra visszamenőleg), foglalások, bevételi tételek,
+ * valamint szerződés/számla példák a teljes életciklus bemutatására
+ * (számlázásra váró, kiállított-de-kifizetetlen, és kifizetett eset).
+ *
+ * Szándékosan NEM tartalmaz Document-példát: a modul lényege a valódi
+ * fájl-feltöltés + AI-kinyerés, ami mock adatként nem ad hozzá semmit, és
+ * fájlt sem akarunk feleslegesen tárolni.
  *
  * Futtatás: npm run db:seed
  */
@@ -13,16 +20,23 @@ const adapter = new PrismaBetterSqlite3({
 });
 const prisma = new PrismaClient({ adapter });
 
-async function main() {
-  const passwordHash = await bcrypt.hash("admin1234", 12);
+const DAY = 24 * 60 * 60 * 1000;
+function utcDate(y: number, m0: number, d: number): Date {
+  return new Date(Date.UTC(y, m0, d));
+}
+function monthsAgo(base: Date, n: number): Date {
+  return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - n, 1));
+}
 
+async function main() {
+  // ── Felhasználók ──────────────────────────────────────────────────────
   const admin = await prisma.user.upsert({
     where: { email: "admin@example.hu" },
     update: {},
     create: {
       email: "admin@example.hu",
       name: "Admin",
-      passwordHash,
+      passwordHash: await bcrypt.hash("admin1234", 12),
       role: "admin",
     },
   });
@@ -49,8 +63,20 @@ async function main() {
     },
   });
 
-  console.log("Felhasználók:", admin.email, financeUser.email, operatorUser.email);
+  const viewerUser = await prisma.user.upsert({
+    where: { email: "megtekinto@example.hu" },
+    update: {},
+    create: {
+      email: "megtekinto@example.hu",
+      name: "Megtekintő Éva",
+      passwordHash: await bcrypt.hash("megtekinto1234", 12),
+      role: "viewer",
+    },
+  });
 
+  console.log("Felhasználók:", [admin, financeUser, operatorUser, viewerUser].map((u) => u.email).join(", "));
+
+  // ── Eszköztípusok ─────────────────────────────────────────────────────
   const screenType = await prisma.deviceType.upsert({
     where: { name: "Képernyő" },
     update: {},
@@ -62,55 +88,105 @@ async function main() {
     create: { name: "Totem", description: "Szabadon álló totemoszlop" },
   });
 
-  const network = await prisma.network.upsert({
+  // ── Hálózatok ─────────────────────────────────────────────────────────
+  const demobox = await prisma.network.upsert({
     where: { name: "Demobox" },
     update: {},
     create: {
       name: "Demobox",
-      description: "A MINTA MÉDIA KFT. elsődleges DOOH hálózata",
+      description: "A MINTA MÉDIA KFT. elsődleges DOOH hálózata — budapesti aluljárók",
       slotCount: 6,
       slotDurationSec: 10,
       active: true,
     },
   });
 
-  const locations = await Promise.all(
-    [
-      { name: "Alfa aluljáró", city: "Budapest", address: "Alfa tér", screens: 1, totems: 1 },
-      { name: "Béta tér", city: "Budapest", address: "Béta tér", screens: 1, totems: 0 },
-      { name: "Gamma tér", city: "Budapest", address: "Gamma tér", screens: 2, totems: 0 },
-    ].map(async (loc) => {
-      const location = await prisma.location.upsert({
-        where: { id: `seed-${loc.name}` },
-        update: {},
-        create: {
-          id: `seed-${loc.name}`,
-          networkId: network.id,
-          name: loc.name,
-          city: loc.city,
-          address: loc.address,
-          active: true,
-        },
-      });
+  const mallscreen = await prisma.network.upsert({
+    where: { name: "Mallscreen" },
+    update: {},
+    create: {
+      name: "Mallscreen",
+      description: "Bevásárlóközponti kijelzőhálózat",
+      slotCount: 4,
+      slotDurationSec: 15,
+      active: true,
+    },
+  });
 
+  // ── Helyszínek + eszköz-darabszám ────────────────────────────────────
+  async function upsertLocation(
+    id: string,
+    networkId: string,
+    name: string,
+    address: string,
+    screens: number,
+    totems: number,
+  ) {
+    const location = await prisma.location.upsert({
+      where: { id },
+      update: {},
+      create: { id, networkId, name, city: "Budapest", address, active: true },
+    });
+    await prisma.locationDeviceCount.upsert({
+      where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: screenType.id } },
+      update: { quantity: screens },
+      create: { locationId: location.id, deviceTypeId: screenType.id, quantity: screens },
+    });
+    if (totems > 0) {
       await prisma.locationDeviceCount.upsert({
-        where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: screenType.id } },
-        update: { quantity: loc.screens },
-        create: { locationId: location.id, deviceTypeId: screenType.id, quantity: loc.screens },
+        where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: totemType.id } },
+        update: { quantity: totems },
+        create: { locationId: location.id, deviceTypeId: totemType.id, quantity: totems },
       });
-      if (loc.totems > 0) {
-        await prisma.locationDeviceCount.upsert({
-          where: { locationId_deviceTypeId: { locationId: location.id, deviceTypeId: totemType.id } },
-          update: { quantity: loc.totems },
-          create: { locationId: location.id, deviceTypeId: totemType.id, quantity: loc.totems },
-        });
-      }
-      return location;
-    }),
-  );
-  console.log("Helyszínek:", locations.map((l) => l.name).join(", "));
+    }
+    return location;
+  }
 
-  const client1 = await prisma.client.upsert({
+  const locAlfa = await upsertLocation(
+    "seed-Alfa aluljáró",
+    demobox.id,
+    "Alfa aluljáró",
+    "1055 Budapest, Alfa tér (aluljáró, Bodza út felőli bejárat)",
+    1,
+    1,
+  );
+  const locBeta = await upsertLocation(
+    "seed-Béta tér",
+    demobox.id,
+    "Béta tér",
+    "1052 Budapest, Béta tér (aluljáró, metró felőli bejárat)",
+    1,
+    0,
+  );
+  await upsertLocation(
+    "seed-Gamma tér",
+    demobox.id,
+    "Gamma tér",
+    "1053 Budapest, Gamma tér (aluljáró, metró-átszállócsomópont)",
+    2,
+    0,
+  );
+  const locKelet = await upsertLocation(
+    "seed-Kelet Pláza",
+    mallscreen.id,
+    "Kelet Pláza",
+    "1087 Budapest, Margaréta út 9. (főbejárat)",
+    2,
+    0,
+  );
+  await upsertLocation(
+    "seed-NyugatCenter",
+    mallscreen.id,
+    "Nyugat City Center",
+    "1062 Budapest, Bodza út 1-3. (mozi felőli szárny)",
+    1,
+    1,
+  );
+
+  console.log("Hálózatok és helyszínek létrehozva.");
+
+  // ── Ügyfelek ──────────────────────────────────────────────────────────
+  const clientKavezo = await prisma.client.upsert({
     where: { id: "seed-client-1" },
     update: {},
     create: {
@@ -119,35 +195,433 @@ async function main() {
       taxId: "12345678-2-42",
       contactName: "Kovács Anna",
       email: "anna@mintakavezo.hu",
+      address: "1061 Budapest, Andrássy út 10.",
     },
   });
 
-  const categories = ["Helyszín-bérleti díj", "Áram", "Karbantartás", "Marketing", "Üzemeltetés"];
-  for (const name of categories) {
-    await prisma.costCategory.upsert({ where: { name }, update: {}, create: { name } });
+  const clientAurora = await prisma.client.upsert({
+    where: { id: "seed-client-2" },
+    update: {},
+    create: {
+      id: "seed-client-2",
+      name: "Aurora Divatház Kft.",
+      taxId: "23456789-2-41",
+      contactName: "Nagy Péter",
+      email: "peter@auroradivat.hu",
+      address: "1075 Budapest, Károly körút 3.",
+      billingName: "Aurora Divatház Kft.",
+      billingAddress: "1075 Budapest, Károly körút 3.",
+    },
+  });
+
+  const clientZoldkert = await prisma.client.upsert({
+    where: { id: "seed-client-3" },
+    update: {},
+    create: {
+      id: "seed-client-3",
+      name: "Zöld Kert Kertészet Kft.",
+      taxId: "34567890-2-13",
+      contactName: "Tóth Judit",
+      email: "judit@zoldkert.hu",
+      address: "2040 Budaörs, Kertész utca 5.",
+    },
+  });
+
+  const clientPixel = await prisma.client.upsert({
+    where: { id: "seed-client-4" },
+    update: {},
+    create: {
+      id: "seed-client-4",
+      name: "Pixel Digital Ügynökség Kft.",
+      taxId: "45678901-2-44",
+      contactName: "Szabó Márk",
+      email: "mark@pixeldigital.hu",
+      address: "1132 Budapest, Bodza út 22-24.",
+    },
+  });
+
+  console.log("Ügyfelek létrehozva.");
+
+  // ── Költségkategóriák ─────────────────────────────────────────────────
+  const categoryNames = ["Helyszín-bérleti díj", "Áram", "Karbantartás", "Marketing", "Üzemeltetés"];
+  const categories: Record<string, { id: string }> = {};
+  for (const name of categoryNames) {
+    categories[name] = await prisma.costCategory.upsert({ where: { name }, update: {}, create: { name } });
   }
 
-  // Egy minta-foglalás, hogy a naptár ne legyen üres induláskor.
-  const today = new Date();
-  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 15));
-  await prisma.booking.upsert({
+  // ── Ismétlődő költség-sablonok (helyszíni bérleti díj + hálózati áram) ──
+  const recurringTemplates = [
+    { id: "seed-rc-alfa-rent", networkId: demobox.id, locationId: locAlfa.id, category: "Helyszín-bérleti díj", amountMajor: 180_000, description: "Alfa aluljáró — helyszín-bérleti díj" },
+    { id: "seed-rc-deak-rent", networkId: demobox.id, locationId: locBeta.id, category: "Helyszín-bérleti díj", amountMajor: 150_000, description: "Béta tér — helyszín-bérleti díj" },
+    { id: "seed-rc-arena-rent", networkId: mallscreen.id, locationId: locKelet.id, category: "Helyszín-bérleti díj", amountMajor: 220_000, description: "Kelet Pláza — helyszín-bérleti díj" },
+    { id: "seed-rc-demobox-power", networkId: demobox.id, locationId: null, category: "Áram", amountMajor: 45_000, description: "Demobox hálózat — áramdíj-átalány" },
+    { id: "seed-rc-mallscreen-power", networkId: mallscreen.id, locationId: null, category: "Áram", amountMajor: 60_000, description: "Mallscreen hálózat — áramdíj-átalány" },
+  ];
+
+  for (const t of recurringTemplates) {
+    await prisma.recurringCostTemplate.upsert({
+      where: { id: t.id },
+      update: {},
+      create: {
+        id: t.id,
+        networkId: t.networkId,
+        locationId: t.locationId,
+        categoryId: categories[t.category].id,
+        amountMinor: t.amountMajor * 100,
+        vatRate: 27,
+        description: t.description,
+        active: true,
+      },
+    });
+  }
+
+  // A sablonokból a valódi scheduler-logikával megegyező módon generálunk
+  // tételeket a folyó hónapra és a két megelőző hónapra — így a dashboard
+  // gördülő 12 hónapos grafikonja és a hálózatonkénti bontás sem üres.
+  const now = new Date();
+  for (let monthsBack = 0; monthsBack <= 2; monthsBack++) {
+    const monthStart = monthsAgo(now, monthsBack);
+    for (const t of recurringTemplates) {
+      await prisma.financeEntry.upsert({
+        where: { recurringSourceKey_date: { recurringSourceKey: t.id, date: monthStart } },
+        update: {},
+        create: {
+          type: "expense",
+          amountMinor: t.amountMajor * 100,
+          vatRate: 27,
+          date: monthStart,
+          description: t.description,
+          categoryId: categories[t.category].id,
+          networkId: t.networkId,
+          locationId: t.locationId,
+          isRecurring: true,
+          recurringSourceKey: t.id,
+        },
+      });
+    }
+  }
+
+  // Néhány eseti (nem ismétlődő) kiadás is, hogy a kategóriák és a
+  // hálózatonkénti bontás realisztikusabb legyen.
+  const oneOffExpenses = [
+    { id: "seed-exp-1", networkId: demobox.id, category: "Karbantartás", amountMajor: 35_000, monthsBack: 0, description: "Alfa aluljáró — képernyő-csere" },
+    { id: "seed-exp-2", networkId: mallscreen.id, category: "Karbantartás", amountMajor: 22_000, monthsBack: 1, description: "Kelet Pláza — kalibrálás" },
+    { id: "seed-exp-3", networkId: demobox.id, category: "Marketing", amountMajor: 60_000, monthsBack: 0, description: "Demobox — értékesítési anyagok" },
+    { id: "seed-exp-4", networkId: mallscreen.id, category: "Üzemeltetés", amountMajor: 40_000, monthsBack: 2, description: "Mallscreen — távfelügyeleti szoftver" },
+  ];
+  for (const e of oneOffExpenses) {
+    const monthStart = monthsAgo(now, e.monthsBack);
+    await prisma.financeEntry.upsert({
+      where: { id: e.id },
+      update: {},
+      create: {
+        id: e.id,
+        type: "expense",
+        amountMinor: e.amountMajor * 100,
+        vatRate: 27,
+        date: new Date(monthStart.getTime() + 5 * DAY),
+        description: e.description,
+        categoryId: categories[e.category].id,
+        networkId: e.networkId,
+        createdById: financeUser.id,
+      },
+    });
+  }
+
+  console.log("Ismétlődő és eseti kiadások generálva.");
+
+  // ── Foglalások + hozzájuk tartozó bevétel ────────────────────────────
+  // 1) Gyors, kézi foglalás szerződés nélkül (a jelenlegi funkció szerint a
+  //    bevételt ilyenkor kézzel kell rögzíteni a Pénzügy modulban — ezt itt
+  //    szimuláljuk egy hozzá kötött FinanceEntry-vel).
+  const quickBookingStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const quickBookingEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 15);
+  const quickBooking = await prisma.booking.upsert({
     where: { id: "seed-booking-1" },
     update: {},
     create: {
       id: "seed-booking-1",
-      networkId: network.id,
+      networkId: demobox.id,
       slotIndex: 0,
-      startDate: start,
-      endDate: end,
+      startDate: quickBookingStart,
+      endDate: quickBookingEnd,
       mediaName: "minta_kavezo_kampany_v1.mp4",
-      clientId: client1.id,
-      priceMinor: 15_000_00,
+      clientId: clientKavezo.id,
+      priceMinor: 150_000_00,
       status: "confirmed",
       createdById: operatorUser.id,
     },
   });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-quick-booking" },
+    update: {},
+    create: {
+      id: "seed-income-quick-booking",
+      type: "income",
+      amountMinor: quickBooking.priceMinor,
+      vatRate: 27,
+      date: quickBookingStart,
+      description: `Foglalás: ${quickBooking.mediaName}`,
+      networkId: demobox.id,
+      clientId: clientKavezo.id,
+      bookingId: quickBooking.id,
+      createdById: operatorUser.id,
+    },
+  });
 
+  // 2) Lezárt, kifizetett szerződés (múlt hónap) — teljes életciklus-példa.
+  const paidPeriodStart = monthsAgo(now, 1);
+  const paidPeriodEnd = new Date(Date.UTC(paidPeriodStart.getUTCFullYear(), paidPeriodStart.getUTCMonth() + 1, 1));
+  const paidContract = await prisma.contract.upsert({
+    where: { id: "seed-contract-paid" },
+    update: {},
+    create: {
+      id: "seed-contract-paid",
+      clientId: clientAurora.id,
+      networkId: demobox.id,
+      title: "Aurora őszi kampány",
+      startDate: paidPeriodStart,
+      endDate: paidPeriodEnd,
+      invoicingSchedule: "once",
+      status: "completed",
+    },
+  });
+  await prisma.booking.upsert({
+    where: { id: "seed-booking-paid" },
+    update: {},
+    create: {
+      id: "seed-booking-paid",
+      networkId: demobox.id,
+      slotIndex: 2,
+      startDate: paidPeriodStart,
+      endDate: paidPeriodEnd,
+      mediaName: "aurora_oszi_kampany_v2.mp4",
+      clientId: clientAurora.id,
+      contractId: paidContract.id,
+      priceMinor: 240_000_00,
+      status: "confirmed",
+      createdById: operatorUser.id,
+    },
+  });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-paid-contract" },
+    update: {},
+    create: {
+      id: "seed-income-paid-contract",
+      type: "income",
+      amountMinor: 240_000_00,
+      vatRate: 27,
+      date: paidPeriodStart,
+      description: `Szerződés: ${paidContract.title}`,
+      networkId: demobox.id,
+      clientId: clientAurora.id,
+      contractId: paidContract.id,
+      createdById: financeUser.id,
+    },
+  });
+  const paidInvoice = await prisma.invoice.upsert({
+    where: { id: "seed-invoice-paid" },
+    update: {},
+    create: {
+      id: "seed-invoice-paid",
+      contractId: paidContract.id,
+      clientId: clientAurora.id,
+      invoiceNumber: "MOCK-2026-0001",
+      status: "paid",
+      issueDate: paidPeriodStart,
+      dueDate: new Date(paidPeriodStart.getTime() + 15 * DAY),
+      netAmountMinor: 240_000_00,
+      vatAmountMinor: Math.round(240_000_00 * 0.27),
+      grossAmountMinor: Math.round(240_000_00 * 1.27),
+      currency: "HUF",
+      providerName: "mock",
+      idempotencyKey: `contract:${paidContract.id}`,
+      createdById: financeUser.id,
+    },
+  });
+  await prisma.invoiceLine.upsert({
+    where: { id: "seed-invoiceline-paid" },
+    update: {},
+    create: {
+      id: "seed-invoiceline-paid",
+      invoiceId: paidInvoice.id,
+      description: `${paidContract.title} — 3. slot`,
+      quantity: 1,
+      unitPriceMinor: 240_000_00,
+      vatRate: 27,
+      amountMinor: 240_000_00,
+    },
+  });
+  await prisma.payment.upsert({
+    where: { id: "seed-payment-paid" },
+    update: {},
+    create: {
+      id: "seed-payment-paid",
+      invoiceId: paidInvoice.id,
+      amountMinor: paidInvoice.grossAmountMinor,
+      paidAt: new Date(paidPeriodStart.getTime() + 10 * DAY),
+    },
+  });
+
+  // 3) Aktív szerződés, MÉG NEM számlázva — ez jelenik meg a Számlázás
+  //    oldalon a "Számlázásra váró szerződések" listában.
+  const uninvoicedStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const uninvoicedEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  const uninvoicedContract = await prisma.contract.upsert({
+    where: { id: "seed-contract-uninvoiced" },
+    update: {},
+    create: {
+      id: "seed-contract-uninvoiced",
+      clientId: clientPixel.id,
+      networkId: mallscreen.id,
+      title: "Pixel Digital — Kelet Pláza promó",
+      startDate: uninvoicedStart,
+      endDate: uninvoicedEnd,
+      invoicingSchedule: "once",
+      status: "active",
+    },
+  });
+  await prisma.booking.upsert({
+    where: { id: "seed-booking-uninvoiced" },
+    update: {},
+    create: {
+      id: "seed-booking-uninvoiced",
+      networkId: mallscreen.id,
+      slotIndex: 1,
+      startDate: uninvoicedStart,
+      endDate: uninvoicedEnd,
+      mediaName: "pixel_promo_v1.mp4",
+      clientId: clientPixel.id,
+      contractId: uninvoicedContract.id,
+      priceMinor: 180_000_00,
+      status: "confirmed",
+      createdById: operatorUser.id,
+    },
+  });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-uninvoiced-contract" },
+    update: {},
+    create: {
+      id: "seed-income-uninvoiced-contract",
+      type: "income",
+      amountMinor: 180_000_00,
+      vatRate: 27,
+      date: uninvoicedStart,
+      description: `Szerződés: ${uninvoicedContract.title}`,
+      networkId: mallscreen.id,
+      clientId: clientPixel.id,
+      contractId: uninvoicedContract.id,
+      createdById: financeUser.id,
+    },
+  });
+
+  // 4) Kiállított, de KIFIZETETLEN számla — ez jelenik meg a Pénzügy
+  //    modul Kintlévőségek nézetében.
+  const receivableStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const receivableEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  const receivableContract = await prisma.contract.upsert({
+    where: { id: "seed-contract-receivable" },
+    update: {},
+    create: {
+      id: "seed-contract-receivable",
+      clientId: clientZoldkert.id,
+      networkId: demobox.id,
+      title: "Zöld Kert — tavaszi POP-UP",
+      startDate: receivableStart,
+      endDate: receivableEnd,
+      invoicingSchedule: "once",
+      status: "active",
+    },
+  });
+  await prisma.booking.upsert({
+    where: { id: "seed-booking-receivable" },
+    update: {},
+    create: {
+      id: "seed-booking-receivable",
+      networkId: demobox.id,
+      slotIndex: 4,
+      startDate: receivableStart,
+      endDate: receivableEnd,
+      mediaName: "zoldkert_popup_v1.mp4",
+      clientId: clientZoldkert.id,
+      contractId: receivableContract.id,
+      priceMinor: 95_000_00,
+      status: "confirmed",
+      createdById: operatorUser.id,
+    },
+  });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-receivable-contract" },
+    update: {},
+    create: {
+      id: "seed-income-receivable-contract",
+      type: "income",
+      amountMinor: 95_000_00,
+      vatRate: 27,
+      date: receivableStart,
+      description: `Szerződés: ${receivableContract.title}`,
+      networkId: demobox.id,
+      clientId: clientZoldkert.id,
+      contractId: receivableContract.id,
+      createdById: financeUser.id,
+    },
+  });
+  const receivableInvoice = await prisma.invoice.upsert({
+    where: { id: "seed-invoice-receivable" },
+    update: {},
+    create: {
+      id: "seed-invoice-receivable",
+      contractId: receivableContract.id,
+      clientId: clientZoldkert.id,
+      invoiceNumber: "MOCK-2026-0002",
+      status: "issued",
+      issueDate: receivableStart,
+      dueDate: new Date(receivableStart.getTime() + 8 * DAY), // lejárt — kintlévőség
+      netAmountMinor: 95_000_00,
+      vatAmountMinor: Math.round(95_000_00 * 0.27),
+      grossAmountMinor: Math.round(95_000_00 * 1.27),
+      currency: "HUF",
+      providerName: "mock",
+      idempotencyKey: `contract:${receivableContract.id}`,
+      createdById: financeUser.id,
+    },
+  });
+  await prisma.invoiceLine.upsert({
+    where: { id: "seed-invoiceline-receivable" },
+    update: {},
+    create: {
+      id: "seed-invoiceline-receivable",
+      invoiceId: receivableInvoice.id,
+      description: `${receivableContract.title} — 5. slot`,
+      quantity: 1,
+      unitPriceMinor: 95_000_00,
+      vatRate: 27,
+      amountMinor: 95_000_00,
+    },
+  });
+
+  // 5) Előzetes (tentative) foglalás a jövőre — bevétel még nincs hozzá,
+  //    ez a naptárban sárgán jelenik meg.
+  const futureStart = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 5);
+  const futureEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 20);
+  await prisma.booking.upsert({
+    where: { id: "seed-booking-tentative" },
+    update: {},
+    create: {
+      id: "seed-booking-tentative",
+      networkId: demobox.id,
+      slotIndex: 3,
+      startDate: futureStart,
+      endDate: futureEnd,
+      mediaName: "pixel_tavaszi_terv_draft.mp4",
+      clientId: clientPixel.id,
+      priceMinor: 120_000_00,
+      status: "tentative",
+      createdById: operatorUser.id,
+    },
+  });
+
+  console.log("Foglalások, szerződések és számlák létrehozva.");
   console.log("Seed kész.");
 }
 

@@ -15,12 +15,12 @@ function ChangeBadge({ current, previous }: { current: number; previous: number 
   );
 }
 
-export function KpiCards({ kpis }: { kpis: DashboardKpis }) {
+export function KpiCards({ kpis, monthLabel }: { kpis: DashboardKpis; monthLabel: string }) {
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Havi bevétel</CardTitle>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Havi bevétel ({monthLabel})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1">
           <p className="text-3xl font-semibold">{formatMoney(kpis.incomeMinor)}</p>
@@ -29,7 +29,7 @@ export function KpiCards({ kpis }: { kpis: DashboardKpis }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Havi kiadás</CardTitle>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Havi kiadás ({monthLabel})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1">
           <p className="text-3xl font-semibold">{formatMoney(kpis.expenseMinor)}</p>
@@ -38,7 +38,7 @@ export function KpiCards({ kpis }: { kpis: DashboardKpis }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Havi fedezet</CardTitle>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Havi fedezet ({monthLabel})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1">
           <p className={cn("text-3xl font-semibold", kpis.marginMinor < 0 && "text-destructive")}>
