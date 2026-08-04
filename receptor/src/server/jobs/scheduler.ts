@@ -59,6 +59,10 @@ async function checkRecurringCosts(): Promise<void> {
   await enqueueJob("recurring_cost_generation", {});
 }
 
+async function enqueueDailyInvoiceStatusCheck(): Promise<void> {
+  await enqueueJob("invoice_status_check", {});
+}
+
 const globalForScheduler = globalThis as unknown as { schedulerStarted?: boolean };
 
 /**
@@ -76,6 +80,10 @@ export function startScheduler(): void {
 
   cron.schedule("0 3 * * *", () => {
     checkRecurringCosts().catch((e) => console.error("[scheduler] ismétlődő költség ellenőrzési hiba:", e));
+  });
+
+  cron.schedule("0 6 * * *", () => {
+    enqueueDailyInvoiceStatusCheck().catch((e) => console.error("[scheduler] számla-státusz job hiba:", e));
   });
 
   console.log("[scheduler] elindítva.");
