@@ -7,7 +7,19 @@ import { uploadDocumentAction } from "@/server/extraction/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { hu } from "@/lib/hu";
+
+const PURPOSE_ITEMS = {
+  sales_contract: "Kimenő szerződés / megrendelés (értékesítés)",
+  cost_invoice: "Bejövő költségszámla",
+};
 
 export function UploadForm() {
   const [pending, startTransition] = useTransition();
@@ -29,6 +41,15 @@ export function UploadForm() {
     <Card>
       <CardContent className="pt-6">
         <form ref={formRef} action={handleSubmit} className="flex flex-wrap items-center gap-3">
+          <Select name="purpose" items={PURPOSE_ITEMS} defaultValue="sales_contract">
+            <SelectTrigger className="w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="sales_contract">{PURPOSE_ITEMS.sales_contract}</SelectItem>
+              <SelectItem value="cost_invoice">{PURPOSE_ITEMS.cost_invoice}</SelectItem>
+            </SelectContent>
+          </Select>
           <Input
             name="file"
             type="file"

@@ -7,12 +7,14 @@ import { writeAuditLog } from "@/server/audit/log";
 import { saveFile } from "@/server/storage/adapter";
 import { enqueueJob } from "@/server/jobs/queue";
 import { findConflictingBooking } from "@/server/booking/queries";
-import { approveExtractionSchema } from "@/server/extraction/schemas";
+import { approveExtractionSchema, approveCostInvoiceSchema } from "@/server/extraction/schemas";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
 const MAX_SIZE_BYTES = 20 * 1024 * 1024;
+
+const ALLOWED_PURPOSES = new Set(["sales_contract", "cost_invoice"]);
 
 export async function uploadDocumentAction(formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageDocuments");
@@ -26,6 +28,8 @@ export async function uploadDocumentAction(formData: FormData): Promise<ActionRe
   if (file.size > MAX_SIZE_BYTES) {
     return { ok: false, error: "A fájl túl nagy (max. 20 MB)." };
   }
+  const purposeRaw = String(formData.get("purpose") ?? "sales_contract");
+  const purpose = ALLOWED_PURPOSES.has(purposeRaw) ? purposeRaw : "sales_contract";
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const { storagePath, contentHash } = await saveFile("documents", buffer, file.name);
@@ -42,6 +46,7 @@ export async function uploadDocumentAction(formData: FormData): Promise<ActionRe
       mimeType: file.type,
       sizeBytes: file.size,
       storagePath,
+      purpose,
       status: "queued",
       uploadedById: actor.id,
     },
@@ -165,6 +170,43 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
 
     revalidatePath("/dokumentumok");
     revalidatePath("/foglaltsag");
+    revalidatePath("/penzugy");
+    revalidatePath("/dashboard");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Ismeretlen hiba." };
+  }
+}
+
+export async function approveCostInvoiceAction(formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageDocuments");
+  const parsed = approveCostInvoiceSchema.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+  const data = parsed.data;
+
+  try {
+    const document = await prisma.document.findUnique({ where: { id: data.documentId } });
+    if (!document) return { ok: false, error: "Nincs ilyen dokumentum." };
+
+    const financeEntry = await prisma.financeEntry.create({
+      data: {
+        type: "expense",
+        amountMinor: data.amountMinor,
+        vatRate: data.vatRate,
+        date: data.date,
+        description: data.description,
+        categoryId: data.categoryId,
+        networkId: data.networkId || null,
+        documentId: data.documentId,
+        createdById: actor.id,
+      },
+    });
+
+    await prisma.document.update({ where: { id: data.documentId }, data: { status: "approved" } });
+
+    await writeAuditLog({ userId: actor.id, action: "create", entityType: "FinanceEntry", entityId: financeEntry.id });
+
+    revalidatePath("/dokumentumok");
     revalidatePath("/penzugy");
     revalidatePath("/dashboard");
     return { ok: true };

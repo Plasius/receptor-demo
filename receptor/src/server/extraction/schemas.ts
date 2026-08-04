@@ -37,3 +37,23 @@ export const approveExtractionSchema = z
     message: "A záródátum a kezdő dátum után kell legyen.",
     path: ["endDateInclusive"],
   });
+
+export const approveCostInvoiceSchema = z
+  .object({
+    documentId: z.string().min(1),
+    categoryId: z.string().min(1, "Válasszon kategóriát."),
+    networkId: z.string().optional().default(""),
+    date: z.string().min(1, "Kötelező mező."),
+    description: z.string().min(1, "Kötelező mező."),
+    amountMajor: z.coerce.number().min(0),
+    vatRate: z.coerce.number().int().min(0).max(100),
+  })
+  .transform((data) => ({
+    documentId: data.documentId,
+    categoryId: data.categoryId,
+    networkId: data.networkId,
+    date: toDateOnly(data.date),
+    description: data.description,
+    amountMinor: toMinor(data.amountMajor),
+    vatRate: data.vatRate,
+  }));

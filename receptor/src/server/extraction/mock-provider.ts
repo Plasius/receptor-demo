@@ -1,5 +1,5 @@
 import "server-only";
-import type { ExtractionProvider, ExtractionResult } from "./types";
+import type { CostInvoiceExtractionResult, ExtractionProvider, ExtractionResult } from "./types";
 
 /**
  * Hitelesítő adatok nélkül végigfuttatja a teljes folyamatot: egy ésszerű,
@@ -10,7 +10,7 @@ import type { ExtractionProvider, ExtractionResult } from "./types";
 export class MockExtractionProvider implements ExtractionProvider {
   readonly name = "mock";
 
-  async extract(): Promise<{ result: ExtractionResult; usage: Record<string, never> }> {
+  async extractSalesContract(): Promise<{ result: ExtractionResult; usage: Record<string, never> }> {
     const today = new Date();
     const start = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
     const end = new Date(today.getTime() + 37 * 24 * 60 * 60 * 1000);
@@ -34,6 +34,31 @@ export class MockExtractionProvider implements ExtractionProvider {
       vatRate: field(27),
       paymentDueDate: field(null),
       invoicingSchedule: field("once"),
+    };
+
+    return { result, usage: {} };
+  }
+
+  async extractCostInvoice(): Promise<{ result: CostInvoiceExtractionResult; usage: Record<string, never> }> {
+    const today = new Date();
+    const dueDate = new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000);
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+    const field = <T,>(value: T): { value: T; confidence: number; quote: string } => ({
+      value,
+      confidence: 0.5,
+      quote: "(mock — nincs valódi dokumentum-elemzés)",
+    });
+
+    const result: CostInvoiceExtractionResult = {
+      vendorName: field("Ismeretlen Szállító Kft."),
+      date: field(iso(today)),
+      dueDate: field(iso(dueDate)),
+      netAmountMajor: field(50_000),
+      vatRate: field(27),
+      description: field("mock költségszámla"),
+      categoryHint: field("Üzemeltetés"),
+      networkHint: field(null),
     };
 
     return { result, usage: {} };

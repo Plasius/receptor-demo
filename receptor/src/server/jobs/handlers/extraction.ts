@@ -2,9 +2,9 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { readStoredFile } from "@/server/storage/adapter";
 import { getExtractionProvider } from "@/server/extraction/provider";
-import type { ExtractionResult } from "@/server/extraction/types";
+import type { CostInvoiceExtractionResult, ExtractionResult } from "@/server/extraction/types";
 
-function averageConfidence(result: ExtractionResult): number {
+function averageConfidence(result: ExtractionResult | CostInvoiceExtractionResult): number {
   const fields = Object.values(result) as { confidence: number }[];
   if (fields.length === 0) return 0;
   return fields.reduce((sum, f) => sum + f.confidence, 0) / fields.length;
@@ -24,7 +24,10 @@ export async function runExtraction(payload: Record<string, unknown>): Promise<v
   try {
     const buffer = await readStoredFile(document.storagePath);
     const provider = getExtractionProvider();
-    const { result, usage } = await provider.extract({ buffer, mimeType: document.mimeType });
+    const { result, usage } =
+      document.purpose === "cost_invoice"
+        ? await provider.extractCostInvoice({ buffer, mimeType: document.mimeType })
+        : await provider.extractSalesContract({ buffer, mimeType: document.mimeType });
     const confidence = averageConfidence(result);
 
     await prisma.extractionRun.update({

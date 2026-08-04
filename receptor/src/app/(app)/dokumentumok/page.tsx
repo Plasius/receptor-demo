@@ -3,7 +3,7 @@ import { requireUser } from "@/server/auth/guard";
 import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
 import { hu } from "@/lib/hu";
-import type { ExtractionResult } from "@/server/extraction/types";
+import type { CostInvoiceExtractionResult, ExtractionResult } from "@/server/extraction/types";
 import { UploadForm } from "./upload-form";
 import { DocumentsList } from "./documents-list";
 
@@ -11,19 +11,23 @@ export default async function DokumentumokPage() {
   const user = await requireUser();
   const canEdit = can(user.role, "manageDocuments");
 
-  const [documents, clients, networks] = await Promise.all([
+  const [documents, clients, networks, categories] = await Promise.all([
     prisma.document.findMany({
-      include: { extractionRuns: { orderBy: { createdAt: "desc" }, take: 1 }, contract: true },
+      include: { extractionRuns: { orderBy: { createdAt: "desc" }, take: 1 }, contract: true, financeEntry: true },
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
     prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, taxId: true } }),
     prisma.network.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slotCount: true } }),
+    prisma.costCategory.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
   return (
     <div className="space-y-6">
-      <PageHeader title={hu.nav.dokumentumok} description="Szerződések / megrendelések automatikus adatkinyerése." />
+      <PageHeader
+        title={hu.nav.dokumentumok}
+        description="AI-alapú adatkinyerés: kimenő szerződések/megrendelések (értékesítés) VAGY bejövő költségszámlák — a feltöltéskor választható. Fájlt csak ideiglenesen tárolunk, nem ez a rendszer médiatára."
+      />
       {canEdit && <UploadForm />}
       <DocumentsList
         documents={documents.map((d) => {
@@ -31,22 +35,29 @@ export default async function DokumentumokPage() {
           return {
             id: d.id,
             filename: d.filename,
+            purpose: d.purpose,
             status: d.status,
             createdAt: d.createdAt.toISOString(),
             contractId: d.contract?.id ?? null,
+            financeEntryId: d.financeEntry?.id ?? null,
             latestRun: latestRun
               ? {
                   id: latestRun.id,
                   status: latestRun.status,
                   errorMessage: latestRun.errorMessage,
                   confidence: latestRun.confidence,
-                  result: latestRun.resultJson ? (JSON.parse(latestRun.resultJson) as ExtractionResult) : null,
+                  result: latestRun.resultJson
+                    ? d.purpose === "cost_invoice"
+                      ? (JSON.parse(latestRun.resultJson) as CostInvoiceExtractionResult)
+                      : (JSON.parse(latestRun.resultJson) as ExtractionResult)
+                    : null,
                 }
               : null,
           };
         })}
         clients={clients}
         networks={networks}
+        categories={categories}
         canEdit={canEdit}
       />
     </div>

@@ -6,6 +6,7 @@ export type ExtractedField<T> = {
   quote: string;
 };
 
+/** Kimenő szerződés/megrendelés (értékesítés) dokumentumból kinyert adatok. */
 export type ExtractionResult = {
   clientName: ExtractedField<string>;
   clientTaxId: ExtractedField<string | null>;
@@ -23,6 +24,22 @@ export type ExtractionResult = {
   invoicingSchedule: ExtractedField<"once" | "monthly" | "quarterly" | "end_of_campaign">;
 };
 
+/** Bejövő költségszámla dokumentumból kinyert adatok. */
+export type CostInvoiceExtractionResult = {
+  vendorName: ExtractedField<string>;
+  /** A számla/teljesítés dátuma, ISO formátumban (YYYY-MM-DD). */
+  date: ExtractedField<string>;
+  dueDate: ExtractedField<string | null>;
+  /** Nettó összeg forintban (nem fillérben). */
+  netAmountMajor: ExtractedField<number>;
+  vatRate: ExtractedField<number>;
+  description: ExtractedField<string>;
+  /** Szabad szöveges javaslat a költségkategóriára (pl. "Áram", "Bérleti díj") — a jóváhagyáskor a meglévő kategóriákkal egyeztetve. */
+  categoryHint: ExtractedField<string>;
+  /** Szabad szöveges javaslat arra, melyik hálózathoz/helyszínhez tartozhat a költség, ha a dokumentum ezt jelzi. */
+  networkHint: ExtractedField<string | null>;
+};
+
 export type ExtractionUsage = {
   inputTokens?: number;
   outputTokens?: number;
@@ -31,8 +48,12 @@ export type ExtractionUsage = {
 
 export interface ExtractionProvider {
   readonly name: string;
-  extract(params: { buffer: Buffer; mimeType: string }): Promise<{
+  extractSalesContract(params: { buffer: Buffer; mimeType: string }): Promise<{
     result: ExtractionResult;
+    usage: ExtractionUsage;
+  }>;
+  extractCostInvoice(params: { buffer: Buffer; mimeType: string }): Promise<{
+    result: CostInvoiceExtractionResult;
     usage: ExtractionUsage;
   }>;
 }

@@ -16,21 +16,24 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/dates";
 import { hu } from "@/lib/hu";
-import type { ExtractionResult } from "@/server/extraction/types";
+import type { CostInvoiceExtractionResult, ExtractionResult } from "@/server/extraction/types";
 import { ReviewDialog } from "./review-dialog";
+import { CostInvoiceReviewDialog } from "./cost-invoice-review-dialog";
 
 type DocumentRow = {
   id: string;
   filename: string;
+  purpose: string;
   status: string;
   createdAt: string;
   contractId: string | null;
+  financeEntryId: string | null;
   latestRun: {
     id: string;
     status: string;
     errorMessage: string | null;
     confidence: number | null;
-    result: ExtractionResult | null;
+    result: ExtractionResult | CostInvoiceExtractionResult | null;
   } | null;
 };
 
@@ -52,15 +55,22 @@ const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "dest
   failed: "destructive",
 };
 
+const PURPOSE_LABEL: Record<string, string> = {
+  sales_contract: "Kimenő szerződés",
+  cost_invoice: "Költségszámla",
+};
+
 export function DocumentsList({
   documents,
   clients,
   networks,
+  categories,
   canEdit,
 }: {
   documents: DocumentRow[];
   clients: (Option & { taxId: string | null })[];
   networks: (Option & { slotCount: number })[];
+  categories: Option[];
   canEdit: boolean;
 }) {
   const [reviewTarget, setReviewTarget] = useState<DocumentRow | null>(null);
@@ -84,6 +94,7 @@ export function DocumentsList({
           <TableHeader>
             <TableRow>
               <TableHead>Fájlnév</TableHead>
+              <TableHead>Cél</TableHead>
               <TableHead>Feltöltve</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead>Megbízhatóság</TableHead>
@@ -93,7 +104,7 @@ export function DocumentsList({
           <TableBody>
             {documents.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
@@ -101,6 +112,9 @@ export function DocumentsList({
             {documents.map((d) => (
               <TableRow key={d.id}>
                 <TableCell className="font-medium">{d.filename}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">{PURPOSE_LABEL[d.purpose] ?? d.purpose}</Badge>
+                </TableCell>
                 <TableCell>{formatDateTime(d.createdAt)}</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[d.status] ?? "outline"}>
@@ -135,15 +149,24 @@ export function DocumentsList({
         </Table>
       </CardContent>
 
-      {reviewTarget?.latestRun?.result && (
-        <ReviewDialog
-          document={reviewTarget}
-          result={reviewTarget.latestRun.result}
-          clients={clients}
-          networks={networks}
-          onClose={() => setReviewTarget(null)}
-        />
-      )}
+      {reviewTarget?.latestRun?.result &&
+        (reviewTarget.purpose === "cost_invoice" ? (
+          <CostInvoiceReviewDialog
+            document={reviewTarget}
+            result={reviewTarget.latestRun.result as CostInvoiceExtractionResult}
+            categories={categories}
+            networks={networks}
+            onClose={() => setReviewTarget(null)}
+          />
+        ) : (
+          <ReviewDialog
+            document={reviewTarget}
+            result={reviewTarget.latestRun.result as ExtractionResult}
+            clients={clients}
+            networks={networks}
+            onClose={() => setReviewTarget(null)}
+          />
+        ))}
     </Card>
   );
 }
