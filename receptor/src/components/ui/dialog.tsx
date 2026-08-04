@@ -7,8 +7,19 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+  // A dialogon belüli Select/Combobox saját (nem-modális) popupja néha
+  // "outsidePress"/"focusOut" okot vált ki a Dialogon, ami idő előtt bezárja
+  // az űrlapot egy legördülő elem kiválasztásakor. Ezeket az okokat itt
+  // figyelmen kívül hagyjuk — a dialog csak explicit bezárásra (X/Mégse/Escape)
+  // vagy a saját kódunk imperatív hívására záródik.
+  const handleOpenChange: DialogPrimitive.Root.Props["onOpenChange"] = (open, eventDetails) => {
+    if (!open && (eventDetails.reason === "outside-press" || eventDetails.reason === "focus-out")) {
+      return
+    }
+    onOpenChange?.(open, eventDetails)
+  }
+  return <DialogPrimitive.Root data-slot="dialog" onOpenChange={handleOpenChange} {...props} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

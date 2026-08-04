@@ -1,0 +1,40 @@
+import { z } from "zod";
+import { toDateOnly } from "@/lib/dates";
+import { toMinor } from "@/lib/money";
+
+/**
+ * A foglalási űrlapon a záródátum a felhasználó számára záró nap (inkluzív),
+ * de az adatbázisban fél-nyitott [start, end) intervallumként tárolunk —
+ * ezért a séma a beküldött záródátumhoz egy napot hozzáad.
+ */
+export const bookingSchema = z
+  .object({
+    networkId: z.string().min(1, "Válasszon hálózatot."),
+    slotIndex: z.coerce.number().int().min(0, "Válasszon slotot."),
+    startDate: z.string().min(1, "Kötelező mező."),
+    endDateInclusive: z.string().min(1, "Kötelező mező."),
+    clientId: z.string().min(1, "Válasszon ügyfelet."),
+    mediaName: z.string().min(1, "Kötelező mező."),
+    priceMajor: z.coerce.number().min(0).optional().default(0),
+    status: z.enum(["tentative", "confirmed", "cancelled"]).default("confirmed"),
+    notes: z.string().optional().default(""),
+  })
+  .transform((data) => {
+    const startDate = toDateOnly(data.startDate);
+    const endDate = new Date(toDateOnly(data.endDateInclusive).getTime() + 24 * 60 * 60 * 1000);
+    return {
+      networkId: data.networkId,
+      slotIndex: data.slotIndex,
+      startDate,
+      endDate,
+      clientId: data.clientId,
+      mediaName: data.mediaName,
+      priceMinor: toMinor(data.priceMajor),
+      status: data.status,
+      notes: data.notes,
+    };
+  })
+  .refine((data) => data.endDate > data.startDate, {
+    message: "A záródátum a kezdő dátum után kell legyen.",
+    path: ["endDateInclusive"],
+  });

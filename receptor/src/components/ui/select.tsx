@@ -6,7 +6,16 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+function Select<Value, Multiple extends boolean | undefined = false>({
+  modal = false,
+  ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+  // Alapból nem-modális: ha a Select egy Dialogon belül van, a modális Select
+  // saját outside-press/fókusz-csapda logikája összeakad a Dialogéval, és a
+  // Dialog bezáródik egy elem kiválasztásakor. Nem-modális Select mellett ez
+  // nem fordul elő; explicit `modal` prop felülírhatja, ha szükséges.
+  return <SelectPrimitive.Root modal={modal} {...props} />
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

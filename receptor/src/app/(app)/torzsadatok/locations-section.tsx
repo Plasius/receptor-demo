@@ -65,7 +65,11 @@ function LocationForm({
     <form action={onSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="networkId">{hu.network.singular}</Label>
-        <Select name="networkId" defaultValue={location?.networkId ?? networks[0]?.id}>
+        <Select
+          name="networkId"
+          items={Object.fromEntries(networks.map((n) => [n.id, n.name]))}
+          defaultValue={location?.networkId ?? networks[0]?.id}
+        >
           <SelectTrigger id="networkId" className="w-full">
             <SelectValue />
           </SelectTrigger>

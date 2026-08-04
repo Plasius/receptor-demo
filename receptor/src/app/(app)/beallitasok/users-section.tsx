@@ -113,7 +113,11 @@ export function UsersSection({ users }: { users: UserRow[] }) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="role">Szerepkör</Label>
-                <Select name="role" defaultValue="viewer">
+                <Select
+                  name="role"
+                  items={Object.fromEntries(ROLES.map((r) => [r, ROLE_LABELS_HU[r]]))}
+                  defaultValue="viewer"
+                >
                   <SelectTrigger id="role" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -157,8 +161,9 @@ export function UsersSection({ users }: { users: UserRow[] }) {
                 <TableCell>{u.email}</TableCell>
                 <TableCell>
                   <Select
+                    items={Object.fromEntries(ROLES.map((r) => [r, ROLE_LABELS_HU[r]]))}
                     defaultValue={u.role}
-                    onValueChange={(value) => handleRoleChange(u.id, value as Role)}
+                    onValueChange={(value: string | null) => value && handleRoleChange(u.id, value as Role)}
                   >
                     <SelectTrigger className="w-40">
                       <SelectValue />
