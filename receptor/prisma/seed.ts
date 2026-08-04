@@ -76,8 +76,8 @@ async function main() {
 
   const locations = await Promise.all(
     [
-      { name: "Alfa aluljáró", city: "Budapest", address: "Alfa tér", screens: 4, totems: 2 },
-      { name: "Béta tér", city: "Budapest", address: "Béta tér", screens: 3, totems: 1 },
+      { name: "Alfa aluljáró", city: "Budapest", address: "Alfa tér", screens: 1, totems: 1 },
+      { name: "Béta tér", city: "Budapest", address: "Béta tér", screens: 1, totems: 0 },
       { name: "Gamma tér", city: "Budapest", address: "Gamma tér", screens: 2, totems: 0 },
     ].map(async (loc) => {
       const location = await prisma.location.upsert({
