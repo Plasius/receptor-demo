@@ -7,15 +7,34 @@ számlázás.
 
 ## Fejlesztői indítás
 
+Előfeltétel: **Node.js 22 LTS** (a natív modulok, pl. `better-sqlite3`,
+ezt igénylik — régebbi Node-dal `npm ci`/`npm install` figyelmeztetést ad,
+és a build is elbukhat).
+
 ```bash
 npm install
 cp .env.example .env   # majd töltsd ki a titkos kulcsokat
+npm run db:generate    # Prisma kliens legenerálása (kötelező az első indítás előtt)
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
 Nyisd meg: [http://localhost:3000](http://localhost:3000)
+
+A repó tartalmazza a `prisma/dev.db` fájlt a teljes példaadat-készlettel
+(két hálózat, öt helyszín, ügyfelek, foglalások, számla-életciklus) — a
+fenti `db:migrate`/`db:seed` lépések ez esetben csak ellenőrzik/frissítik
+(a seed idempotens), nem kötelezőek egy friss klónnál, de nem is árt lefuttatni.
+
+### Belépés (seed-ből, fejlesztői jelszavak — ne használd élesben)
+
+| Szerepkör | E-mail | Jelszó |
+|---|---|---|
+| Admin | `admin@example.hu` | `admin1234` |
+| Pénzügy | `penzugy@example.hu` | `penzugy1234` |
+| Operátor | `operator@example.hu` | `operator1234` |
+| Megtekintő | `megtekinto@example.hu` | `megtekinto1234` |
 
 ## Tesztek
 
