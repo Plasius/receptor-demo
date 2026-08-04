@@ -37,11 +37,15 @@ export function TrendChart({
 
   const data = useMemo(
     () =>
-      (seriesByNetwork[selected] ?? []).map((p) => ({
-        label: `${HU_MONTHS_SHORT[p.month - 1]} ${String(p.year).slice(2)}`,
-        Bevétel: toMajor(p.incomeMinor),
-        Kiadás: toMajor(p.expenseMinor),
-      })),
+      (seriesByNetwork[selected] ?? []).map((p) => {
+        const marginRatio = p.incomeMinor > 0 ? (p.incomeMinor - p.expenseMinor) / p.incomeMinor : 0;
+        return {
+          label: `${HU_MONTHS_SHORT[p.month - 1]} ${String(p.year).slice(2)}`,
+          Bevétel: toMajor(p.incomeMinor),
+          Kiadás: toMajor(p.expenseMinor),
+          "EBIT-fedezethányad": Math.round(marginRatio * 1000) / 10, // %, 1 tizedesjegy
+        };
+      }),
     [seriesByNetwork, selected],
   );
 
@@ -74,10 +78,27 @@ export function TrendChart({
             <LineChart data={data}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
               <XAxis dataKey="label" fontSize={12} />
-              <YAxis fontSize={12} tickFormatter={(v: number) => v.toLocaleString("hu-HU")} />
-              <Tooltip formatter={(value) => `${Number(value).toLocaleString("hu-HU")} Ft`} />
+              <YAxis
+                yAxisId="money"
+                fontSize={12}
+                tickFormatter={(v: number) => v.toLocaleString("hu-HU")}
+              />
+              <YAxis
+                yAxisId="percent"
+                orientation="right"
+                fontSize={12}
+                tickFormatter={(v: number) => `${v}%`}
+              />
+              <Tooltip
+                formatter={(value, name) =>
+                  name === "EBIT-fedezethányad"
+                    ? `${Number(value).toLocaleString("hu-HU")}%`
+                    : `${Number(value).toLocaleString("hu-HU")} Ft`
+                }
+              />
               <Legend />
               <Line
+                yAxisId="money"
                 type="monotone"
                 dataKey="Bevétel"
                 stroke="var(--color-primary)"
@@ -85,10 +106,20 @@ export function TrendChart({
                 dot={{ r: 3 }}
               />
               <Line
+                yAxisId="money"
                 type="monotone"
                 dataKey="Kiadás"
                 stroke="var(--color-destructive)"
                 strokeWidth={2}
+                dot={{ r: 3 }}
+              />
+              <Line
+                yAxisId="percent"
+                type="monotone"
+                dataKey="EBIT-fedezethányad"
+                stroke="var(--color-chart-3, #8b5cf6)"
+                strokeWidth={2}
+                strokeDasharray="4 2"
                 dot={{ r: 3 }}
               />
             </LineChart>
