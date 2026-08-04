@@ -10,6 +10,7 @@ import {
   deviceTypeSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
+import { findBookingBlockingSlotReduction } from "@/server/booking/queries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -55,16 +56,7 @@ export async function updateNetworkAction(id: string, formData: FormData): Promi
   if (!before) return { ok: false, error: "Nincs ilyen hálózat." };
 
   if (parsed.data.slotCount < before.slotCount) {
-    const blockingBooking = await prisma.booking.findFirst({
-      where: {
-        networkId: id,
-        slotIndex: { gte: parsed.data.slotCount },
-        status: { not: "cancelled" },
-        endDate: { gt: new Date() },
-      },
-      include: { client: true },
-      orderBy: { slotIndex: "desc" },
-    });
+    const blockingBooking = await findBookingBlockingSlotReduction(prisma, id, parsed.data.slotCount);
     if (blockingBooking) {
       return {
         ok: false,

@@ -6,6 +6,28 @@ import { daysInRange, daysBetween, overlapDays, toDateOnlyString } from "@/lib/d
 type Tx = Pick<PrismaClient, "booking">;
 
 /**
+ * Megkeresi az első foglalást, ami blokkolná a hálózat slot-számának
+ * `newSlotCount`-ra csökkentését (azaz a jelenlegi, jövőben még aktív slot-
+ * indexen kívül esne). `null`, ha a csökkentés biztonságos.
+ */
+export async function findBookingBlockingSlotReduction(
+  db: Tx,
+  networkId: string,
+  newSlotCount: number,
+) {
+  return db.booking.findFirst({
+    where: {
+      networkId,
+      slotIndex: { gte: newSlotCount },
+      status: { not: "cancelled" },
+      endDate: { gt: new Date() },
+    },
+    include: { client: true },
+    orderBy: { slotIndex: "desc" },
+  });
+}
+
+/**
  * A megadott (hálózat, slot, [start,end)) ütközik-e egy meglévő, nem törölt
  * foglalással. `excludeBookingId` a saját foglalás szerkesztésekor kell,
  * hogy önmagával ne ütközzön.

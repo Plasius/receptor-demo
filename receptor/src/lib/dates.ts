@@ -2,14 +2,12 @@ import {
   addDays,
   differenceInCalendarDays,
   eachDayOfInterval,
-  endOfMonth,
   formatISO,
   isBefore,
   isEqual,
   max as dateMax,
   min as dateMin,
   parseISO,
-  startOfMonth,
 } from "date-fns";
 
 export const TIMEZONE = "Europe/Budapest";
@@ -82,8 +80,12 @@ export function overlapDays(
 }
 
 export function monthRange(year: number, month0: number): { start: Date; end: Date } {
-  const start = startOfMonth(new Date(Date.UTC(year, month0, 1)));
-  const end = addDays(endOfMonth(start), 1); // fél-nyitott: a hónap utáni nap 00:00
+  // Direkt UTC-konstrukció, NEM a date-fns startOfMonth/endOfMonth — azok a
+  // Date objektum helyi (szerver-időzóna szerinti) naptári napjával számolnak,
+  // ami UTC éjféli határok esetén (nem-UTC szerver-időzónában) hibás, eltolt
+  // határidőt adna.
+  const start = new Date(Date.UTC(year, month0, 1));
+  const end = new Date(Date.UTC(year, month0 + 1, 1));
   return { start, end };
 }
 
