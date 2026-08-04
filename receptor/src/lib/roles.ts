@@ -11,6 +11,7 @@ export const PERMISSIONS = {
     manageFinance: true,
     manageInvoices: true,
     manageDocuments: true,
+    manageCampaigns: true,
     viewAll: true,
   },
   finance: {
@@ -21,6 +22,7 @@ export const PERMISSIONS = {
     manageFinance: true,
     manageInvoices: true,
     manageDocuments: false,
+    manageCampaigns: false,
     viewAll: true,
   },
   operator: {
@@ -31,6 +33,7 @@ export const PERMISSIONS = {
     manageFinance: false,
     manageInvoices: false,
     manageDocuments: true,
+    manageCampaigns: true,
     viewAll: true,
   },
   viewer: {
@@ -41,6 +44,7 @@ export const PERMISSIONS = {
     manageFinance: false,
     manageInvoices: false,
     manageDocuments: false,
+    manageCampaigns: false,
     viewAll: true,
   },
 } as const satisfies Record<Role, Record<string, boolean>>;

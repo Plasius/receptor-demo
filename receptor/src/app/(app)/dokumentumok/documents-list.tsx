@@ -26,7 +26,7 @@ type DocumentRow = {
   purpose: string;
   status: string;
   createdAt: string;
-  contractId: string | null;
+  campaignId: string | null;
   financeEntryId: string | null;
   latestRun: {
     id: string;

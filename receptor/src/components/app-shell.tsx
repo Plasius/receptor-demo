@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Wallet, FileText, Receipt, Database, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null },
   { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
+  { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
   { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
   { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
   { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },

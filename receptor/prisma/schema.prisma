@@ -109,7 +109,6 @@ model Network {
 
   locations              Location[]
   bookings               Booking[]
-  contracts              Contract[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
 }
@@ -167,7 +166,7 @@ model Client {
   updatedAt      DateTime @updatedAt
 
   bookings       Booking[]
-  contracts      Contract[]
+  campaigns      Campaign[]
   financeEntries FinanceEntry[]
   invoices       Invoice[]
 
@@ -175,34 +174,38 @@ model Client {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Szerződés
+// Kampány
 // ─────────────────────────────────────────────────────────────────────────
 
-/// invoicingSchedule: "once" | "monthly" | "quarterly" | "end_of_campaign"
-/// status: "draft" | "active" | "completed" | "cancelled"
-model Contract {
-  id                String    @id @default(cuid())
-  clientId          String
-  client            Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  networkId         String
-  network           Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  documentId        String?   @unique
-  document          Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
-  title             String
-  startDate         DateTime
-  endDate           DateTime
-  invoicingSchedule String    @default("once")
-  status            String    @default("draft")
-  notes             String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+/// Kampány: az ügyfél megrendelésétől a lezárásig tartó folyamat egy köre.
+/// Több hálózaton, több sloton is átívelhet — a hálózat/slot a Booking
+/// szintjén dől el, a Campaign csak a közös ügyfél/idősík/számlázás
+/// gyűjtője. status a szerződéskötési munkafolyamat állapota:
+/// "order_pending_send" (Megrendelő kiküldésre vár) |
+/// "order_pending_reply" (Megrendelő válaszra vár) |
+/// "contract_pending_send" (Szerződés kiküldésre vár) |
+/// "contract_pending_reply" (Szerződés válaszra vár) |
+/// "fulfilling" (Teljesítésre vár) |
+/// "closed" (Lezárva)
+model Campaign {
+  id         String    @id @default(cuid())
+  clientId   String
+  client     Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  documentId String?   @unique
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  title      String
+  startDate  DateTime
+  endDate    DateTime
+  status     String    @default("order_pending_send")
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   bookings       Booking[]
   invoices       Invoice[]
   financeEntries FinanceEntry[]
 
   @@index([clientId])
-  @@index([networkId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -223,8 +226,11 @@ model Booking {
   mediaName   String
   clientId    String
   client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  contractId  String?
-  contract    Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  /// Fillérben. Kampányhoz kötött foglalásnál ez a HAVI díj (a kampány
+  /// minden hónapban, amikor a foglalás aktív, újra számlázza ugyanezt az
+  /// összeget) — nem a teljes időszak egyszeri ára.
   priceMinor  Int       @default(0)
   currency    String    @default("HUF")
   status      String    @default("tentative")
@@ -238,7 +244,7 @@ model Booking {
 
   @@index([networkId, slotIndex, startDate, endDate])
   @@index([clientId])
-  @@index([contractId])
+  @@index([campaignId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -250,7 +256,7 @@ model CostCategory {
   name        String  @unique
   description String?
 
-  financeEntries        FinanceEntry[]
+  financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
 }
 
@@ -259,19 +265,19 @@ model CostCategory {
 /// (recurringSourceKey = template id), idempotensen a [recurringSourceKey,
 /// date] unique kényszer miatt.
 model RecurringCostTemplate {
-  id          String   @id @default(cuid())
+  id          String       @id @default(cuid())
   networkId   String
-  network     Network  @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  network     Network      @relation(fields: [networkId], references: [id], onDelete: Restrict)
   locationId  String?
-  location    Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  location    Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
   categoryId  String
   category    CostCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   amountMinor Int
-  vatRate     Int      @default(27)
+  vatRate     Int          @default(27)
   description String?
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 /// type: "income" | "expense"
@@ -293,8 +299,8 @@ model FinanceEntry {
   location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
   bookingId  String?
   booking    Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  contractId String?
-  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   clientId   String?
   client     Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
   invoiceId  String?
@@ -321,29 +327,33 @@ model FinanceEntry {
 
 /// status: "draft" | "issued" | "sent" | "paid" | "cancelled" | "failed"
 model Invoice {
-  id               String    @id @default(cuid())
-  contractId       String?
-  contract         Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
-  clientId         String
-  client           Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  invoiceNumber    String?
-  status           String    @default("draft")
-  issueDate        DateTime?
-  dueDate          DateTime?
-  netAmountMinor   Int
-  vatAmountMinor   Int
-  grossAmountMinor Int
-  currency         String    @default("HUF")
-  pdfPath          String?
-  providerRef      String?
-  providerName     String    @default("mock")
-  idempotencyKey   String    @unique
-  failureReason    String?
-  notes            String?
-  createdById      String?
-  createdBy        User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  campaignId         String?
+  campaign           Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  /// A számla melyik naptári hónapra vonatkozik (a hónap első napja) — a havi
+  /// automatikus kampány-számlázás idempotencia-alapja az idempotencyKey
+  /// mellett; kézzel/egyszeri számláknál null maradhat.
+  billingPeriodStart DateTime?
+  clientId           String
+  client             Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  invoiceNumber      String?
+  status             String    @default("draft")
+  issueDate          DateTime?
+  dueDate            DateTime?
+  netAmountMinor     Int
+  vatAmountMinor     Int
+  grossAmountMinor   Int
+  currency           String    @default("HUF")
+  pdfPath            String?
+  providerRef        String?
+  providerName       String    @default("mock")
+  idempotencyKey     String    @unique
+  failureReason      String?
+  notes              String?
+  createdById        String?
+  createdBy          User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   lines          InvoiceLine[]
   financeEntries FinanceEntry[]
@@ -398,7 +408,7 @@ model Document {
   updatedAt    DateTime @updatedAt
 
   extractionRuns ExtractionRun[]
-  contract       Contract?
+  campaign       Campaign?
   financeEntry   FinanceEntry?
 
   @@index([status])

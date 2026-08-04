@@ -10,6 +10,7 @@ export const hu = {
   nav: {
     dashboard: "Áttekintés",
     foglaltsag: "Foglaltság",
+    kampanyok: "Kampányok",
     penzugy: "Pénzügy",
     dokumentumok: "Dokumentumok",
     szamlazas: "Számlázás",
@@ -92,6 +93,18 @@ export const hu = {
     statusTentative: "Előzetes",
     statusConfirmed: "Visszaigazolt",
     statusCancelled: "Törölve",
+  },
+  campaign: {
+    singular: "Kampány",
+    plural: "Kampányok",
+    status: {
+      order_pending_send: "Megrendelő kiküldésre vár",
+      order_pending_reply: "Megrendelő válaszra vár",
+      contract_pending_send: "Szerződés kiküldésre vár",
+      contract_pending_reply: "Szerződés válaszra vár",
+      fulfilling: "Teljesítésre vár",
+      closed: "Lezárva",
+    },
   },
   finance: {
     income: "Bevétel",

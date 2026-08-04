@@ -5,7 +5,8 @@ export type JobType =
   | "recurring_cost_generation"
   | "extraction"
   | "invoice_issue"
-  | "invoice_status_check";
+  | "invoice_status_check"
+  | "campaign_monthly_invoice";
 
 /** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
 export async function enqueueJob(

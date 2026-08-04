@@ -63,6 +63,12 @@ async function enqueueDailyInvoiceStatusCheck(): Promise<void> {
   await enqueueJob("invoice_status_check", {});
 }
 
+async function checkCampaignMonthlyInvoicing(): Promise<void> {
+  const today = new Date();
+  if (today.getUTCDate() !== 1) return;
+  await enqueueJob("campaign_monthly_invoice", {});
+}
+
 const globalForScheduler = globalThis as unknown as { schedulerStarted?: boolean };
 
 /**
@@ -84,6 +90,10 @@ export function startScheduler(): void {
 
   cron.schedule("0 6 * * *", () => {
     enqueueDailyInvoiceStatusCheck().catch((e) => console.error("[scheduler] számla-státusz job hiba:", e));
+  });
+
+  cron.schedule("0 4 * * *", () => {
+    checkCampaignMonthlyInvoicing().catch((e) => console.error("[scheduler] havi kampány-számlázási hiba:", e));
   });
 
   console.log("[scheduler] elindítva.");

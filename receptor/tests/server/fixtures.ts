@@ -22,7 +22,7 @@ export async function createTestBooking(params: {
   slotIndex: number;
   startDate: Date;
   endDate: Date;
-  contractId?: string;
+  campaignId?: string;
   status?: string;
   mediaName?: string;
   priceMinor?: number;
@@ -34,7 +34,7 @@ export async function createTestBooking(params: {
       slotIndex: params.slotIndex,
       startDate: params.startDate,
       endDate: params.endDate,
-      contractId: params.contractId,
+      campaignId: params.campaignId,
       status: params.status ?? "confirmed",
       mediaName: params.mediaName ?? "Teszt média",
       priceMinor: params.priceMinor ?? 100000,
@@ -42,21 +42,19 @@ export async function createTestBooking(params: {
   });
 }
 
-export async function createTestContract(params: {
+export async function createTestCampaign(params: {
   clientId: string;
-  networkId: string;
   startDate: Date;
   endDate: Date;
   status?: string;
 }) {
-  return prisma.contract.create({
+  return prisma.campaign.create({
     data: {
-      title: unique("Teszt szerződés"),
+      title: unique("Teszt kampány"),
       clientId: params.clientId,
-      networkId: params.networkId,
       startDate: params.startDate,
       endDate: params.endDate,
-      status: params.status ?? "active",
+      status: params.status ?? "fulfilling",
     },
   });
 }

@@ -2,8 +2,10 @@
  * Kezdő adatok: felhasználók, két hálózat helyszínekkel és eszköz-darabszámmal,
  * ügyfelek, költségkategóriák, ismétlődő költség-sablonok (és az azokból
  * generált tételek pár hónapra visszamenőleg), foglalások, bevételi tételek,
- * valamint szerződés/számla példák a teljes életciklus bemutatására
- * (számlázásra váró, kiállított-de-kifizetetlen, és kifizetett eset).
+ * valamint kampány/számla példák a teljes életciklus bemutatására (lezárt és
+ * kifizetett; folyamatban, számla-vázlattal ami kiállításra vár; kiállítva
+ * de kifizetetlen kintlévőség; és a szerződéskötés korai fázisában lévő,
+ * még számlázatlan eset).
  *
  * Szándékosan NEM tartalmaz Document-példát: a modul lényege a valódi
  * fájl-feltöltés + AI-kinyerés, ami mock adatként nem ad hozzá semmit, és
@@ -370,21 +372,20 @@ async function main() {
     },
   });
 
-  // 2) Lezárt, kifizetett szerződés (múlt hónap) — teljes életciklus-példa.
+  // 2) Lezárt, kifizetett kampány (múlt hónap) — teljes életciklus-példa.
   const paidPeriodStart = monthsAgo(now, 1);
   const paidPeriodEnd = new Date(Date.UTC(paidPeriodStart.getUTCFullYear(), paidPeriodStart.getUTCMonth() + 1, 1));
-  const paidContract = await prisma.contract.upsert({
-    where: { id: "seed-contract-paid" },
+  const paidPeriodKey = paidPeriodStart.toISOString().slice(0, 7);
+  const paidCampaign = await prisma.campaign.upsert({
+    where: { id: "seed-campaign-paid" },
     update: {},
     create: {
-      id: "seed-contract-paid",
+      id: "seed-campaign-paid",
       clientId: clientAurora.id,
-      networkId: demobox.id,
       title: "Aurora őszi kampány",
       startDate: paidPeriodStart,
       endDate: paidPeriodEnd,
-      invoicingSchedule: "once",
-      status: "completed",
+      status: "closed",
     },
   });
   await prisma.booking.upsert({
@@ -398,26 +399,10 @@ async function main() {
       endDate: paidPeriodEnd,
       mediaName: "aurora_oszi_kampany_v2.mp4",
       clientId: clientAurora.id,
-      contractId: paidContract.id,
+      campaignId: paidCampaign.id,
       priceMinor: 240_000_00,
       status: "confirmed",
       createdById: operatorUser.id,
-    },
-  });
-  await prisma.financeEntry.upsert({
-    where: { id: "seed-income-paid-contract" },
-    update: {},
-    create: {
-      id: "seed-income-paid-contract",
-      type: "income",
-      amountMinor: 240_000_00,
-      vatRate: 27,
-      date: paidPeriodStart,
-      description: `Szerződés: ${paidContract.title}`,
-      networkId: demobox.id,
-      clientId: clientAurora.id,
-      contractId: paidContract.id,
-      createdById: financeUser.id,
     },
   });
   const paidInvoice = await prisma.invoice.upsert({
@@ -425,10 +410,11 @@ async function main() {
     update: {},
     create: {
       id: "seed-invoice-paid",
-      contractId: paidContract.id,
+      campaignId: paidCampaign.id,
       clientId: clientAurora.id,
       invoiceNumber: "MOCK-2026-0001",
       status: "paid",
+      billingPeriodStart: paidPeriodStart,
       issueDate: paidPeriodStart,
       dueDate: new Date(paidPeriodStart.getTime() + 15 * DAY),
       netAmountMinor: 240_000_00,
@@ -436,7 +422,7 @@ async function main() {
       grossAmountMinor: Math.round(240_000_00 * 1.27),
       currency: "HUF",
       providerName: "mock",
-      idempotencyKey: `contract:${paidContract.id}`,
+      idempotencyKey: `campaign:${paidCampaign.id}:${paidPeriodKey}`,
       createdById: financeUser.id,
     },
   });
@@ -446,7 +432,7 @@ async function main() {
     create: {
       id: "seed-invoiceline-paid",
       invoiceId: paidInvoice.id,
-      description: `${paidContract.title} — 3. slot`,
+      description: `${paidCampaign.title} — Demobox, 3. slot (${paidPeriodKey})`,
       quantity: 1,
       unitPriceMinor: 240_000_00,
       vatRate: 27,
@@ -463,56 +449,104 @@ async function main() {
       paidAt: new Date(paidPeriodStart.getTime() + 10 * DAY),
     },
   });
-
-  // 3) Aktív szerződés, MÉG NEM számlázva — ez jelenik meg a Számlázás
-  //    oldalon a "Számlázásra váró szerződések" listában.
-  const uninvoicedStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
-  const uninvoicedEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
-  const uninvoicedContract = await prisma.contract.upsert({
-    where: { id: "seed-contract-uninvoiced" },
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-paid-campaign" },
     update: {},
     create: {
-      id: "seed-contract-uninvoiced",
+      id: "seed-income-paid-campaign",
+      type: "income",
+      amountMinor: 240_000_00,
+      vatRate: 27,
+      date: paidPeriodStart,
+      description: `Kampány: ${paidCampaign.title} (${paidPeriodKey})`,
+      networkId: demobox.id,
+      clientId: clientAurora.id,
+      campaignId: paidCampaign.id,
+      invoiceId: paidInvoice.id,
+    },
+  });
+
+  // 3) Teljesítés alatt álló kampány, ennek a hónapnak a számlája már
+  //    ELKÉSZÜLT VÁZLATKÉNT (mintha a havi job lefutott volna), de MÉG NEM
+  //    lett kiállítva — ez jelenik meg a Számlázás oldalon "Kiállítás"
+  //    gombbal, hogy kézzel kelljen elküldeni.
+  const dueStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const dueEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  const duePeriodKey = dueStart.toISOString().slice(0, 7);
+  const dueCampaign = await prisma.campaign.upsert({
+    where: { id: "seed-campaign-due" },
+    update: {},
+    create: {
+      id: "seed-campaign-due",
       clientId: clientPixel.id,
-      networkId: mallscreen.id,
       title: "Pixel Digital — Kelet Pláza promó",
-      startDate: uninvoicedStart,
-      endDate: uninvoicedEnd,
-      invoicingSchedule: "once",
-      status: "active",
+      startDate: dueStart,
+      endDate: dueEnd,
+      status: "fulfilling",
     },
   });
   await prisma.booking.upsert({
-    where: { id: "seed-booking-uninvoiced" },
+    where: { id: "seed-booking-due" },
     update: {},
     create: {
-      id: "seed-booking-uninvoiced",
+      id: "seed-booking-due",
       networkId: mallscreen.id,
       slotIndex: 1,
-      startDate: uninvoicedStart,
-      endDate: uninvoicedEnd,
+      startDate: dueStart,
+      endDate: dueEnd,
       mediaName: "pixel_promo_v1.mp4",
       clientId: clientPixel.id,
-      contractId: uninvoicedContract.id,
+      campaignId: dueCampaign.id,
       priceMinor: 180_000_00,
       status: "confirmed",
       createdById: operatorUser.id,
     },
   });
-  await prisma.financeEntry.upsert({
-    where: { id: "seed-income-uninvoiced-contract" },
+  const dueInvoice = await prisma.invoice.upsert({
+    where: { id: "seed-invoice-due" },
     update: {},
     create: {
-      id: "seed-income-uninvoiced-contract",
+      id: "seed-invoice-due",
+      campaignId: dueCampaign.id,
+      clientId: clientPixel.id,
+      status: "draft",
+      billingPeriodStart: dueStart,
+      dueDate: new Date(dueStart.getTime() + 15 * DAY),
+      netAmountMinor: 180_000_00,
+      vatAmountMinor: Math.round(180_000_00 * 0.27),
+      grossAmountMinor: Math.round(180_000_00 * 1.27),
+      currency: "HUF",
+      providerName: "mock",
+      idempotencyKey: `campaign:${dueCampaign.id}:${duePeriodKey}`,
+    },
+  });
+  await prisma.invoiceLine.upsert({
+    where: { id: "seed-invoiceline-due" },
+    update: {},
+    create: {
+      id: "seed-invoiceline-due",
+      invoiceId: dueInvoice.id,
+      description: `${dueCampaign.title} — Mallscreen, 2. slot (${duePeriodKey})`,
+      quantity: 1,
+      unitPriceMinor: 180_000_00,
+      vatRate: 27,
+      amountMinor: 180_000_00,
+    },
+  });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-due-campaign" },
+    update: {},
+    create: {
+      id: "seed-income-due-campaign",
       type: "income",
       amountMinor: 180_000_00,
       vatRate: 27,
-      date: uninvoicedStart,
-      description: `Szerződés: ${uninvoicedContract.title}`,
+      date: dueStart,
+      description: `Kampány: ${dueCampaign.title} (${duePeriodKey})`,
       networkId: mallscreen.id,
       clientId: clientPixel.id,
-      contractId: uninvoicedContract.id,
-      createdById: financeUser.id,
+      campaignId: dueCampaign.id,
+      invoiceId: dueInvoice.id,
     },
   });
 
@@ -520,18 +554,17 @@ async function main() {
   //    modul Kintlévőségek nézetében.
   const receivableStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const receivableEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
-  const receivableContract = await prisma.contract.upsert({
-    where: { id: "seed-contract-receivable" },
+  const receivablePeriodKey = receivableStart.toISOString().slice(0, 7);
+  const receivableCampaign = await prisma.campaign.upsert({
+    where: { id: "seed-campaign-receivable" },
     update: {},
     create: {
-      id: "seed-contract-receivable",
+      id: "seed-campaign-receivable",
       clientId: clientZoldkert.id,
-      networkId: demobox.id,
       title: "Zöld Kert — tavaszi POP-UP",
       startDate: receivableStart,
       endDate: receivableEnd,
-      invoicingSchedule: "once",
-      status: "active",
+      status: "fulfilling",
     },
   });
   await prisma.booking.upsert({
@@ -545,26 +578,10 @@ async function main() {
       endDate: receivableEnd,
       mediaName: "zoldkert_popup_v1.mp4",
       clientId: clientZoldkert.id,
-      contractId: receivableContract.id,
+      campaignId: receivableCampaign.id,
       priceMinor: 95_000_00,
       status: "confirmed",
       createdById: operatorUser.id,
-    },
-  });
-  await prisma.financeEntry.upsert({
-    where: { id: "seed-income-receivable-contract" },
-    update: {},
-    create: {
-      id: "seed-income-receivable-contract",
-      type: "income",
-      amountMinor: 95_000_00,
-      vatRate: 27,
-      date: receivableStart,
-      description: `Szerződés: ${receivableContract.title}`,
-      networkId: demobox.id,
-      clientId: clientZoldkert.id,
-      contractId: receivableContract.id,
-      createdById: financeUser.id,
     },
   });
   const receivableInvoice = await prisma.invoice.upsert({
@@ -572,10 +589,11 @@ async function main() {
     update: {},
     create: {
       id: "seed-invoice-receivable",
-      contractId: receivableContract.id,
+      campaignId: receivableCampaign.id,
       clientId: clientZoldkert.id,
       invoiceNumber: "MOCK-2026-0002",
       status: "issued",
+      billingPeriodStart: receivableStart,
       issueDate: receivableStart,
       dueDate: new Date(receivableStart.getTime() + 8 * DAY), // lejárt — kintlévőség
       netAmountMinor: 95_000_00,
@@ -583,7 +601,7 @@ async function main() {
       grossAmountMinor: Math.round(95_000_00 * 1.27),
       currency: "HUF",
       providerName: "mock",
-      idempotencyKey: `contract:${receivableContract.id}`,
+      idempotencyKey: `campaign:${receivableCampaign.id}:${receivablePeriodKey}`,
       createdById: financeUser.id,
     },
   });
@@ -593,15 +611,46 @@ async function main() {
     create: {
       id: "seed-invoiceline-receivable",
       invoiceId: receivableInvoice.id,
-      description: `${receivableContract.title} — 5. slot`,
+      description: `${receivableCampaign.title} — Demobox, 5. slot (${receivablePeriodKey})`,
       quantity: 1,
       unitPriceMinor: 95_000_00,
       vatRate: 27,
       amountMinor: 95_000_00,
     },
   });
+  await prisma.financeEntry.upsert({
+    where: { id: "seed-income-receivable-campaign" },
+    update: {},
+    create: {
+      id: "seed-income-receivable-campaign",
+      type: "income",
+      amountMinor: 95_000_00,
+      vatRate: 27,
+      date: receivableStart,
+      description: `Kampány: ${receivableCampaign.title} (${receivablePeriodKey})`,
+      networkId: demobox.id,
+      clientId: clientZoldkert.id,
+      campaignId: receivableCampaign.id,
+      invoiceId: receivableInvoice.id,
+    },
+  });
 
-  // 5) Előzetes (tentative) foglalás a jövőre — bevétel még nincs hozzá,
+  // 5) Megrendelőre váró kampány, még számlázatlan (a szerződéskötés korai
+  //    fázisában) — a Kampányok oldalon látszik a folyamat eleje.
+  await prisma.campaign.upsert({
+    where: { id: "seed-campaign-pending" },
+    update: {},
+    create: {
+      id: "seed-campaign-pending",
+      clientId: clientKavezo.id,
+      title: "Minta Kávézó — téli akció (tervezett)",
+      startDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+      endDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 2, 1),
+      status: "contract_pending_reply",
+    },
+  });
+
+  // 6) Előzetes (tentative) foglalás a jövőre — bevétel még nincs hozzá,
   //    ez a naptárban sárgán jelenik meg.
   const futureStart = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 5);
   const futureEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 20);

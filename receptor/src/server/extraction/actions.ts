@@ -72,105 +72,102 @@ export async function retryExtractionAction(documentId: string): Promise<ActionR
   return { ok: true };
 }
 
-function formToArrayAwareRecord(formData: FormData): Record<string, unknown> {
-  const record: Record<string, unknown> = {};
-  for (const [key, value] of formData.entries()) {
-    if (key === "slotIndices") {
-      (record[key] as unknown[] | undefined) ??= [];
-      (record[key] as unknown[]).push(value);
-    } else {
-      record[key] = value;
-    }
-  }
-  return record;
-}
-
+/**
+ * Kampányfelvétel jóváhagyása: dokumentum-kinyerésből (vagy manuálisan
+ * kitöltött adatokból) létrehoz egy Kampányt, alatta a kiválasztott
+ * hálózat-szegmensenként a foglalásokat. Ha az ügyfél nem található meg a
+ * törzsadatban (`clientId === null`), a kinyert névvel/adószámmal
+ * automatikusan létrejön — ez a "Bizonytalan/hiányos adat esetén manuális
+ * jóváhagyási lépés javasolt" elv szerint még mindig emberi jóváhagyás UTÁN
+ * történik, csak a kézi ügyfél-előrögzítést spórolja meg.
+ * Bevételi FinanceEntry itt szándékosan NEM jön létre — azt a havi
+ * automatikus kampány-számlázás job hozza létre, hónapról hónapra, csak
+ * azokra a hónapokra, amikor a kampánynak ténylegesen volt aktív slotja.
+ */
 export async function approveExtractionAction(formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageDocuments");
-  const parsed = approveExtractionSchema.safeParse(formToArrayAwareRecord(formData));
+  const parsed = approveExtractionSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
   const data = parsed.data;
 
   try {
-    const contractId = await prisma.$transaction(async (tx) => {
+    const campaignId = await prisma.$transaction(async (tx) => {
       const document = await tx.document.findUnique({ where: { id: data.documentId } });
       if (!document) throw new Error("Nincs ilyen dokumentum.");
 
-      const network = await tx.network.findUnique({ where: { id: data.networkId } });
-      if (!network) throw new Error("Nincs ilyen hálózat.");
-
-      for (const slotIndex of data.slotIndices) {
-        if (slotIndex >= network.slotCount) {
-          throw new Error(`Érvénytelen slot: a hálózaton csak ${network.slotCount} slot van.`);
-        }
-        const conflict = await findConflictingBooking(tx, {
-          networkId: data.networkId,
-          slotIndex,
-          startDate: data.startDate,
-          endDate: data.endDate,
-        });
-        if (conflict) {
-          throw new Error(
-            `Ütközés: a(z) ${slotIndex + 1}. slot ebben az időszakban már foglalt (${conflict.client.name}, ${conflict.mediaName}).`,
-          );
-        }
+      let clientId = data.clientId;
+      if (!clientId) {
+        if (!data.clientName.trim()) throw new Error("Nincs megadva ügyfélnév az új ügyfél létrehozásához.");
+        const existingByTaxId = data.clientTaxId
+          ? await tx.client.findFirst({ where: { taxId: data.clientTaxId } })
+          : null;
+        const client =
+          existingByTaxId ??
+          (await tx.client.create({ data: { name: data.clientName.trim(), taxId: data.clientTaxId } }));
+        clientId = client.id;
       }
 
-      const contract = await tx.contract.create({
+      const campaign = await tx.campaign.create({
         data: {
-          clientId: data.clientId,
-          networkId: data.networkId,
+          clientId,
           documentId: data.documentId,
-          title: data.mediaName,
+          title: data.title,
           startDate: data.startDate,
           endDate: data.endDate,
-          invoicingSchedule: data.invoicingSchedule,
-          status: "active",
+          status: data.status,
         },
       });
 
-      const perSlotPriceMinor = Math.round(data.netAmountMinor / data.slotIndices.length);
-      for (const slotIndex of data.slotIndices) {
-        await tx.booking.create({
-          data: {
-            networkId: data.networkId,
+      for (const segment of data.segments) {
+        const network = await tx.network.findUnique({ where: { id: segment.networkId } });
+        if (!network) throw new Error("Nincs ilyen hálózat.");
+
+        for (const slotIndex of segment.slotIndices) {
+          if (slotIndex >= network.slotCount) {
+            throw new Error(`Érvénytelen slot: a(z) ${network.name} hálózaton csak ${network.slotCount} slot van.`);
+          }
+          const conflict = await findConflictingBooking(tx, {
+            networkId: segment.networkId,
             slotIndex,
-            startDate: data.startDate,
-            endDate: data.endDate,
-            mediaName: data.mediaName,
-            clientId: data.clientId,
-            contractId: contract.id,
-            priceMinor: perSlotPriceMinor,
-            status: "confirmed",
-            createdById: actor.id,
-          },
-        });
-      }
+            startDate: segment.startDate,
+            endDate: segment.endDate,
+          });
+          if (conflict) {
+            throw new Error(
+              `Ütközés: a(z) ${network.name} hálózat ${slotIndex + 1}. slotja ebben az időszakban már foglalt (${conflict.client.name}, ${conflict.mediaName}).`,
+            );
+          }
+        }
 
-      await tx.financeEntry.create({
-        data: {
-          type: "income",
-          amountMinor: data.netAmountMinor,
-          vatRate: data.vatRate,
-          date: data.startDate,
-          description: `Szerződés: ${data.mediaName}`,
-          networkId: data.networkId,
-          clientId: data.clientId,
-          contractId: contract.id,
-          createdById: actor.id,
-        },
-      });
+        const perSlotPriceMinor = Math.round(segment.priceMinorTotal / segment.slotIndices.length);
+        for (const slotIndex of segment.slotIndices) {
+          await tx.booking.create({
+            data: {
+              networkId: segment.networkId,
+              slotIndex,
+              startDate: segment.startDate,
+              endDate: segment.endDate,
+              mediaName: data.title,
+              clientId,
+              campaignId: campaign.id,
+              priceMinor: perSlotPriceMinor,
+              status: "confirmed",
+              createdById: actor.id,
+            },
+          });
+        }
+      }
 
       await tx.document.update({ where: { id: data.documentId }, data: { status: "approved" } });
 
-      return contract.id;
+      return campaign.id;
     });
 
-    await writeAuditLog({ userId: actor.id, action: "create", entityType: "Contract", entityId: contractId });
+    await writeAuditLog({ userId: actor.id, action: "create", entityType: "Campaign", entityId: campaignId });
 
     revalidatePath("/dokumentumok");
+    revalidatePath("/kampanyok");
     revalidatePath("/foglaltsag");
-    revalidatePath("/penzugy");
     revalidatePath("/dashboard");
     return { ok: true };
   } catch (e) {

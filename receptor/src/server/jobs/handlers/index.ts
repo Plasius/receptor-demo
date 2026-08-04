@@ -2,7 +2,7 @@ import "server-only";
 import type { JobType } from "@/server/jobs/queue";
 import { runRecurringCostGeneration } from "./recurring-costs";
 import { runExtraction } from "./extraction";
-import { runInvoiceIssue, runInvoiceStatusCheck } from "./invoicing";
+import { runInvoiceIssue, runInvoiceStatusCheck, runCampaignMonthlyInvoice } from "./invoicing";
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
@@ -15,6 +15,9 @@ export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
   invoice_issue: runInvoiceIssue,
   invoice_status_check: async () => {
     await runInvoiceStatusCheck();
+  },
+  campaign_monthly_invoice: async () => {
+    await runCampaignMonthlyInvoice();
   },
 };
 

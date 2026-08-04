@@ -13,7 +13,7 @@ export default async function DokumentumokPage() {
 
   const [documents, clients, networks, categories] = await Promise.all([
     prisma.document.findMany({
-      include: { extractionRuns: { orderBy: { createdAt: "desc" }, take: 1 }, contract: true, financeEntry: true },
+      include: { extractionRuns: { orderBy: { createdAt: "desc" }, take: 1 }, campaign: true, financeEntry: true },
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
@@ -26,7 +26,7 @@ export default async function DokumentumokPage() {
     <div className="space-y-6">
       <PageHeader
         title={hu.nav.dokumentumok}
-        description="AI-alapú adatkinyerés: kimenő szerződések/megrendelések (értékesítés) VAGY bejövő költségszámlák — a feltöltéskor választható. Fájlt csak ideiglenesen tárolunk, nem ez a rendszer médiatára."
+        description="AI-alapú adatkinyerés: Kampányfelvétel (kimenő szerződés/megrendelés jóváhagyásával kampány + foglalás jön létre) VAGY bejövő költségszámla rögzítése — a feltöltéskor választható. Fájlt csak ideiglenesen tárolunk, nem ez a rendszer médiatára."
       />
       {canEdit && <UploadForm />}
       <DocumentsList
@@ -38,7 +38,7 @@ export default async function DokumentumokPage() {
             purpose: d.purpose,
             status: d.status,
             createdAt: d.createdAt.toISOString(),
-            contractId: d.contract?.id ?? null,
+            campaignId: d.campaign?.id ?? null,
             financeEntryId: d.financeEntry?.id ?? null,
             latestRun: latestRun
               ? {
