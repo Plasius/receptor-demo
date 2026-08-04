@@ -11,7 +11,7 @@ export function getExtractionProvider(): ExtractionProvider {
     if (!apiKey) {
       throw new Error("GEMINI_API_KEY nincs beállítva, pedig EXTRACTION_PROVIDER=gemini.");
     }
-    const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
     return new GeminiExtractionProvider(apiKey, model);
   }
 
