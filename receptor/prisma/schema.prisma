@@ -1,0 +1,395 @@
+// Receptor — Minta Média Kft. vállalatirányítási rendszer
+// Adatmodell: slot-alapú foglaltság (nem eszköz-alapú), hálózatonkénti pénzügyi bontás.
+//
+// SQLite nem támogat natív enum típust, ezért az "enum-szerű" mezők String típusúak,
+// az érvényes értékeket a Zod sémák (src/lib/*.schema.ts) kényszerítik ki.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Auth / RBAC / audit
+// ─────────────────────────────────────────────────────────────────────────
+
+/// role: "admin" | "finance" | "operator" | "viewer"
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("viewer")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions       Session[]
+  auditLogs      AuditLog[]
+  documents      Document[]
+  bookings       Booking[]
+  financeEntries FinanceEntry[]
+  invoices       Invoice[]
+
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// action: "create" | "update" | "delete"
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String
+  field      String?
+  oldValue   String?
+  newValue   String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+/// Kulcs-érték beállítások (cégadatok, alap ÁFA, titkosított API-kulcsok).
+/// encrypted=true esetén a value AES-GCM-mel titkosítva tárolva.
+model Setting {
+  key       String   @id
+  value     String
+  encrypted Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+/// type: "recurring_cost_generation" | "extraction" | "invoice_issue" | "invoice_status_check"
+/// status: "pending" | "running" | "succeeded" | "failed"
+model Job {
+  id          String   @id @default(cuid())
+  type        String
+  payloadJson String
+  runAt       DateTime @default(now())
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(5)
+  status      String   @default("pending")
+  lastError   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, runAt])
+  @@index([type])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Törzsadatok
+// ─────────────────────────────────────────────────────────────────────────
+
+model Network {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  description     String?
+  slotCount       Int      @default(6)
+  slotDurationSec Int      @default(10)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  locations      Location[]
+  bookings       Booking[]
+  contracts      Contract[]
+  financeEntries FinanceEntry[]
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  networkId String
+  network   Network  @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  name      String
+  address   String?
+  city      String?
+  note      String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deviceCounts   LocationDeviceCount[]
+  financeEntries FinanceEntry[]
+
+  @@index([networkId])
+}
+
+model DeviceType {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  locationCounts LocationDeviceCount[]
+}
+
+model LocationDeviceCount {
+  id           String     @id @default(cuid())
+  locationId   String
+  location     Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  deviceTypeId String
+  deviceType   DeviceType @relation(fields: [deviceTypeId], references: [id], onDelete: Restrict)
+  quantity     Int        @default(0)
+
+  @@unique([locationId, deviceTypeId])
+}
+
+model Client {
+  id             String   @id @default(cuid())
+  name           String
+  taxId          String?
+  address        String?
+  contactName    String?
+  email          String?
+  phone          String?
+  billingName    String?
+  billingAddress String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  bookings       Booking[]
+  contracts      Contract[]
+  financeEntries FinanceEntry[]
+  invoices       Invoice[]
+
+  @@index([name])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Szerződés
+// ─────────────────────────────────────────────────────────────────────────
+
+/// invoicingSchedule: "once" | "monthly" | "quarterly" | "end_of_campaign"
+/// status: "draft" | "active" | "completed" | "cancelled"
+model Contract {
+  id                String    @id @default(cuid())
+  clientId          String
+  client            Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  networkId         String
+  network           Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  documentId        String?   @unique
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  title             String
+  startDate         DateTime
+  endDate           DateTime
+  invoicingSchedule String    @default("once")
+  status            String    @default("draft")
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  bookings       Booking[]
+  invoices       Invoice[]
+  financeEntries FinanceEntry[]
+
+  @@index([clientId])
+  @@index([networkId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Foglaltság — slot-alapú
+// ─────────────────────────────────────────────────────────────────────────
+
+/// status: "tentative" | "confirmed" | "cancelled"
+/// A foglalási időszak fél-nyitott: [startDate, endDate). Ütközés csak azonos
+/// networkId + slotIndex mellett, átfedő [startDate, endDate) intervallumon,
+/// status != "cancelled" esetén áll fenn.
+model Booking {
+  id          String    @id @default(cuid())
+  networkId   String
+  network     Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  slotIndex   Int
+  startDate   DateTime
+  endDate     DateTime
+  mediaName   String
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  contractId  String?
+  contract    Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  priceMinor  Int       @default(0)
+  currency    String    @default("HUF")
+  status      String    @default("tentative")
+  notes       String?
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  financeEntries FinanceEntry[]
+
+  @@index([networkId, slotIndex, startDate, endDate])
+  @@index([clientId])
+  @@index([contractId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Pénzügy
+// ─────────────────────────────────────────────────────────────────────────
+
+model CostCategory {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+
+  financeEntries FinanceEntry[]
+}
+
+/// type: "income" | "expense"
+model FinanceEntry {
+  id          String   @id @default(cuid())
+  type        String
+  amountMinor Int
+  currency    String   @default("HUF")
+  vatRate     Int      @default(27)
+  date        DateTime
+  description String?
+
+  categoryId String?
+  category   CostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  networkId  String?
+  network    Network?  @relation(fields: [networkId], references: [id], onDelete: SetNull)
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  bookingId  String?
+  booking    Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  contractId String?
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  clientId   String?
+  client     Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  invoiceId  String?
+  invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  isRecurring        Boolean @default(false)
+  recurringSourceKey String? // pl. "location:<id>:rent" — az ismétlődő generátor idempotencia-kulcsa
+
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([recurringSourceKey, date])
+  @@index([type, date])
+  @@index([networkId, date])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Számlázás
+// ─────────────────────────────────────────────────────────────────────────
+
+/// status: "draft" | "issued" | "sent" | "paid" | "cancelled" | "failed"
+model Invoice {
+  id               String    @id @default(cuid())
+  contractId       String?
+  contract         Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  clientId         String
+  client           Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  invoiceNumber    String?
+  status           String    @default("draft")
+  issueDate        DateTime?
+  dueDate          DateTime?
+  netAmountMinor   Int
+  vatAmountMinor   Int
+  grossAmountMinor Int
+  currency         String    @default("HUF")
+  pdfPath          String?
+  providerRef      String?
+  providerName     String    @default("mock")
+  idempotencyKey   String    @unique
+  failureReason    String?
+  notes            String?
+  createdById      String?
+  createdBy        User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  lines          InvoiceLine[]
+  financeEntries FinanceEntry[]
+  payments       Payment[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model InvoiceLine {
+  id             String  @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description    String
+  quantity       Int     @default(1)
+  unitPriceMinor Int
+  vatRate        Int     @default(27)
+  amountMinor    Int
+}
+
+/// Kézi fizetés-rögzítés, részteljesítéssel.
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountMinor Int
+  paidAt      DateTime
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Dokumentum-feldolgozás (Gemini-alapú kinyerés)
+// ─────────────────────────────────────────────────────────────────────────
+
+/// status: "queued" | "processing" | "needs_review" | "approved" | "failed"
+model Document {
+  id           String   @id @default(cuid())
+  filename     String
+  contentHash  String   @unique
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  status       String   @default("queued")
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  extractionRuns ExtractionRun[]
+  contract       Contract?
+
+  @@index([status])
+}
+
+/// provider: "gemini" | "mock"
+/// status: "running" | "succeeded" | "failed"
+model ExtractionRun {
+  id           String    @id @default(cuid())
+  documentId   String
+  document     Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  provider     String
+  status       String    @default("running")
+  resultJson   String?
+  usageJson    String?
+  errorMessage String?
+  confidence   Float?
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  @@index([documentId])
+}

@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { LayoutDashboard, CalendarDays, Wallet, FileText, Receipt, Database, Settings, LogOut } from "lucide-react";
+import { logoutAction } from "@/server/auth/actions";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { hu } from "@/lib/hu";
+import type { SessionUser } from "@/server/auth/session";
+import { can } from "@/lib/roles";
+import { cn } from "@/lib/utils";
+
+const NAV_ITEMS = [
+  { href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null },
+  { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
+  { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
+  { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
+  { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
+  { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
+  { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
+] as const;
+
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  const items = NAV_ITEMS.filter(
+    (item) => item.permission === null || can(user.role, item.permission),
+  );
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="hidden w-64 flex-col border-r bg-background md:flex">
+        <div className="flex h-16 items-center border-b px-6">
+          <span className="text-lg font-semibold">{hu.app.name}</span>
+        </div>
+        <nav className="flex-1 space-y-1 p-3">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href || pathname.startsWith(item.href + "/");
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="border-t p-3">
+          <div className="flex items-center gap-3 rounded-md px-2 py-2">
+            <Avatar className="size-8">
+              <AvatarFallback>{initials(user.name)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role]}</p>
+            </div>
+            <form action={logoutAction}>
+              <Button variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
+                <LogOut className="size-4" />
+              </Button>
+            </form>
+          </div>
+        </div>
+      </aside>
+      <div className="flex flex-1 flex-col">
+        <header className="flex h-16 items-center justify-between border-b bg-background px-4 md:hidden">
+          <span className="text-lg font-semibold">{hu.app.name}</span>
+          <form action={logoutAction}>
+            <Button variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
+              <LogOut className="size-4" />
+            </Button>
+          </form>
+        </header>
+        <main className="flex-1 overflow-auto p-4 md:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}
