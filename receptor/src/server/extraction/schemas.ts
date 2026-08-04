@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toDateOnly } from "@/lib/dates";
 import { toMinor } from "@/lib/money";
+import { ADMIN_NETWORK_SENTINEL } from "@/server/finance/schemas";
 
 export const approveExtractionSchema = z
   .object({
@@ -42,7 +43,7 @@ export const approveCostInvoiceSchema = z
   .object({
     documentId: z.string().min(1),
     categoryId: z.string().min(1, "Válasszon kategóriát."),
-    networkId: z.string().optional().default(""),
+    networkId: z.string().min(1, "Válasszon hálózatot, vagy jelölje Admin/központi költségnek."),
     date: z.string().min(1, "Kötelező mező."),
     description: z.string().min(1, "Kötelező mező."),
     amountMajor: z.coerce.number().min(0),
@@ -51,7 +52,7 @@ export const approveCostInvoiceSchema = z
   .transform((data) => ({
     documentId: data.documentId,
     categoryId: data.categoryId,
-    networkId: data.networkId,
+    networkId: data.networkId === ADMIN_NETWORK_SENTINEL ? null : data.networkId,
     date: toDateOnly(data.date),
     description: data.description,
     amountMinor: toMinor(data.amountMajor),

@@ -303,11 +303,12 @@ async function main() {
 
   // Néhány eseti (nem ismétlődő) kiadás is, hogy a kategóriák és a
   // hálózatonkénti bontás realisztikusabb legyen.
-  const oneOffExpenses = [
+  const oneOffExpenses: { id: string; networkId: string | null; category: string; amountMajor: number; monthsBack: number; description: string }[] = [
     { id: "seed-exp-1", networkId: demobox.id, category: "Karbantartás", amountMajor: 35_000, monthsBack: 0, description: "Alfa aluljáró — képernyő-csere" },
     { id: "seed-exp-2", networkId: mallscreen.id, category: "Karbantartás", amountMajor: 22_000, monthsBack: 1, description: "Kelet Pláza — kalibrálás" },
     { id: "seed-exp-3", networkId: demobox.id, category: "Marketing", amountMajor: 60_000, monthsBack: 0, description: "Demobox — értékesítési anyagok" },
     { id: "seed-exp-4", networkId: mallscreen.id, category: "Üzemeltetés", amountMajor: 40_000, monthsBack: 2, description: "Mallscreen — távfelügyeleti szoftver" },
+    { id: "seed-exp-5", networkId: null, category: "Üzemeltetés", amountMajor: 85_000, monthsBack: 0, description: "Admin — könyvelési díj (nem hálózathoz kötött, központi költség)" },
   ];
   for (const e of oneOffExpenses) {
     const monthStart = monthsAgo(now, e.monthsBack);

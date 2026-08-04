@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatPercent } from "@/lib/money";
 import type { AllTimeKpis, DashboardKpis } from "@/server/finance/queries";
 import { cn } from "@/lib/utils";
 
@@ -47,11 +47,16 @@ export function KpiCards({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">Összes fedezet</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Összes fedezet <span className="font-normal">(EBIT, D&A nélkül)</span>
+              </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-1">
               <p className={cn("text-3xl font-semibold", allTimeKpis.marginMinor < 0 && "text-destructive")}>
                 {formatMoney(allTimeKpis.marginMinor)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                EBIT-fedezethányad: {formatPercent(allTimeKpis.marginRatio)}
               </p>
             </CardContent>
           </Card>
@@ -81,12 +86,15 @@ export function KpiCards({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">Havi fedezet</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Havi fedezet <span className="font-normal">(EBIT, D&A nélkül)</span>
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-1">
               <p className={cn("text-3xl font-semibold", kpis.marginMinor < 0 && "text-destructive")}>
                 {formatMoney(kpis.marginMinor)}
               </p>
+              <p className="text-xs text-muted-foreground">EBIT-fedezethányad: {formatPercent(kpis.marginRatio)}</p>
               <ChangeBadge current={kpis.marginMinor} previous={kpis.prevMarginMinor} />
             </CardContent>
           </Card>
