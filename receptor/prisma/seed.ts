@@ -67,7 +67,7 @@ async function main() {
     update: {},
     create: {
       name: "Demobox",
-      description: "A Minta Média Kft. elsődleges DOOH hálózata",
+      description: "A MINTA MÉDIA KFT. elsődleges DOOH hálózata",
       slotCount: 6,
       slotDurationSec: 10,
       active: true,

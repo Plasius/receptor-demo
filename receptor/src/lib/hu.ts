@@ -5,7 +5,7 @@
 export const hu = {
   app: {
     name: "Receptor",
-    tagline: "Minta Média Kft. vállalatirányítási rendszer",
+    tagline: "MINTA MÉDIA KFT. vállalatirányítási rendszer",
   },
   nav: {
     dashboard: "Áttekintés",
