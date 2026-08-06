@@ -14,12 +14,20 @@ function shiftMonth(year: number, month0: number, delta: number) {
   return { year: d.getUTCFullYear(), month0: d.getUTCMonth() };
 }
 
-export function MonthPicker({ year, month0 }: { year: number; month0: number }) {
+export function MonthPicker({
+  year,
+  month0,
+  basePath = "/hataridok",
+}: {
+  year: number;
+  month0: number;
+  basePath?: string;
+}) {
   const prev = shiftMonth(year, month0, -1);
   const next = shiftMonth(year, month0, 1);
 
   function href(y: number, m0: number) {
-    return `/hataridok?year=${y}&month=${m0 + 1}`;
+    return `${basePath}?year=${y}&month=${m0 + 1}`;
   }
 
   return (

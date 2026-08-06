@@ -36,6 +36,8 @@ model User {
   invoices              Invoice[]
   deadlines             Deadline[]
   locationStatusChanges LocationStatusHistory[]
+  landlordPaymentsCreated  LandlordPayment[] @relation("LandlordPaymentCreatedBy")
+  landlordPaymentsApproved LandlordPayment[] @relation("LandlordPaymentApprovedBy")
 
   @@index([email])
 }
@@ -113,6 +115,7 @@ model Network {
   bookings               Booking[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
+  landlordPaymentLines   LandlordPaymentLine[]
 }
 
 /// status: "planned" | "active" | "suspended" | "closed"
@@ -146,6 +149,7 @@ model Location {
   recurringCostTemplates RecurringCostTemplate[]
   agreements             LocationAgreement[]
   statusHistory          LocationStatusHistory[]
+  landlordPaymentLines   LandlordPaymentLine[]
 
   @@index([networkId])
 }
@@ -181,6 +185,7 @@ model Landlord {
   updatedAt    DateTime @updatedAt
 
   frameworkContracts FrameworkContract[]
+  payments           LandlordPayment[]
 
   @@index([name])
 }
@@ -236,6 +241,58 @@ model LocationAgreement {
 
   @@index([locationId])
   @@index([frameworkContractId])
+}
+
+/// Bérbeadói kifizetési kör — EGY bérbeadó + EGY hónap (REQ-M7-14/M7-15).
+/// A @@unique([landlordId, periodStart]) strukturálisan zárja ki a duplikált
+/// kört ugyanarra a hónapra. Egy bérbeadó több hálózaton átívelő helyszínt is
+/// lefedhet — ilyenkor egyetlen kör jön létre, a sorai viszik tovább saját
+/// networkId-jukat a hálózatonkénti költség-attribúcióhoz.
+/// status: "draft" | "approved" | "paid"
+model LandlordPayment {
+  id               String    @id @default(cuid())
+  landlordId       String
+  landlord         Landlord  @relation(fields: [landlordId], references: [id], onDelete: Restrict)
+  periodStart      DateTime
+  status           String    @default("draft")
+  totalAmountMinor Int       @default(0)
+  createdById      String?
+  createdBy        User?     @relation("LandlordPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// A jóváhagyó nem lehet azonos a létrehozóval (4-szem elv) — actions.ts kényszeríti ki.
+  approvedById     String?
+  approvedBy       User?     @relation("LandlordPaymentApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  paidAt           DateTime?
+  paymentNote      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  lines LandlordPaymentLine[]
+
+  @@unique([landlordId, periodStart])
+  @@index([landlordId])
+  @@index([status])
+}
+
+/// Egy kifizetési kör egy helyszínre eső sora — csak AKTÍV egyedi
+/// szerződésekből generálódik (lezárt helyszín nem kap sort, FM-61). Az
+/// rentMinor a runRentAccrual-lal megegyező, résznapokra arányosított
+/// összeg; adjustmentMinor a jóváhagyott levonás/pótdíj (pl. hibaelhárítási
+/// kötbér), csak vázlat állapotban szerkeszthető.
+model LandlordPaymentLine {
+  id                String          @id @default(cuid())
+  landlordPaymentId String
+  landlordPayment   LandlordPayment @relation(fields: [landlordPaymentId], references: [id], onDelete: Cascade)
+  locationId        String
+  location          Location        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  networkId         String
+  network           Network         @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  rentMinor         Int
+  adjustmentMinor   Int             @default(0)
+  adjustmentNote    String?
+  createdAt         DateTime        @default(now())
+
+  @@index([landlordPaymentId])
 }
 
 /// Általános határidő-motor: bármilyen entitáshoz (FrameworkContract,

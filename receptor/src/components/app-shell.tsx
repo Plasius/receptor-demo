@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, CalendarClock, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, CalendarClock, Landmark, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
   { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
   { href: "/hataridok", label: hu.nav.hataridok, icon: CalendarClock, permission: null },
+  { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
   { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
 ] as const;
 
