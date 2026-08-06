@@ -28,12 +28,14 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  sessions       Session[]
-  auditLogs      AuditLog[]
-  documents      Document[]
-  bookings       Booking[]
-  financeEntries FinanceEntry[]
-  invoices       Invoice[]
+  sessions              Session[]
+  auditLogs             AuditLog[]
+  documents             Document[]
+  bookings              Booking[]
+  financeEntries        FinanceEntry[]
+  invoices              Invoice[]
+  deadlines             Deadline[]
+  locationStatusChanges LocationStatusHistory[]
 
   @@index([email])
 }
@@ -113,23 +115,152 @@ model Network {
   recurringCostTemplates RecurringCostTemplate[]
 }
 
+/// status: "planned" | "active" | "suspended" | "closed"
+/// alternativeSiteClaimStatus: "none" | "opened" | "waived" — REQ-M1-07: egy
+/// helyszín nem zárható le anélkül, hogy ez "opened" vagy "waived" ne legyen.
 model Location {
-  id        String   @id @default(cuid())
-  networkId String
-  network   Network  @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  name      String
-  address   String?
-  city      String?
-  note      String?
-  active    Boolean  @default(true)
+  id            String    @id @default(cuid())
+  networkId     String
+  network       Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  name          String
+  address       String?
+  city          String?
+  note          String?
+  status        String    @default("planned")
+  openedAt      DateTime?
+  closedAt      DateTime?
+  closureReason String?
+
+  alternativeSiteClaimStatus String    @default("none")
+  alternativeSiteClaimNotes  String?
+  /// A helyszín lezárásakor nyitott igény alapján kapcsolt pótlólagos helyszín.
+  replacementLocationId      String?   @unique
+  replacementLocation        Location? @relation("LocationReplacement", fields: [replacementLocationId], references: [id], onDelete: SetNull)
+  replacedBy                 Location? @relation("LocationReplacement")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   devices                Device[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
+  agreements             LocationAgreement[]
+  statusHistory          LocationStatusHistory[]
 
   @@index([networkId])
+}
+
+model LocationStatusHistory {
+  id          String   @id @default(cuid())
+  locationId  String
+  location    Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  fromStatus  String
+  toStatus    String
+  reason      String?
+  changedById String?
+  changedBy   User?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([locationId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Bérbeadók és szerződések
+// ─────────────────────────────────────────────────────────────────────────
+
+model Landlord {
+  id           String   @id @default(cuid())
+  name         String
+  taxId        String?
+  address      String?
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  frameworkContracts FrameworkContract[]
+
+  @@index([name])
+}
+
+/// Keretszerződés (KER) — a Bérbeadóval kötött átfogó megállapodás, NEM a
+/// hálózattal: egy hálózat helyszínei több különböző bérbeadóhoz is
+/// tartozhatnak. Egy bérbeadónak idővel több is lehet (megújítás) — az
+/// "aktuális" az, aminek endDate-je null vagy a jövőben van.
+model FrameworkContract {
+  id                      String    @id @default(cuid())
+  landlordId              String
+  landlord                Landlord  @relation(fields: [landlordId], references: [id], onDelete: Restrict)
+  startDate               DateTime
+  endDate                 DateTime?
+  /// Ennyi nappal a hosszabbítási határidő (extensionCutoffDate) előtt kezd
+  /// figyelmeztetni a Deadline-motor (REQ-M9-03).
+  extensionNoticeLeadDays Int       @default(180)
+  extensionCutoffDate     DateTime?
+  signedPdfPath           String?
+  defaultRentMinor        Int?
+  defaultPaymentTermDays  Int       @default(15)
+  notes                   String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  locationAgreements LocationAgreement[]
+
+  @@index([landlordId])
+}
+
+/// Egyedi szerződés (VALL) — egy adott Helyszínre. REQ-M1-02 kötelező
+/// tartalma: bérleti díj, fizetési mód és határnap, elhelyezési részletek,
+/// átadási feltételek, a bérbeadó karbantartási/hibaelhárítási kötelezettsége,
+/// aláírt PDF. Egy helyszínnek időben több is lehet (megújítás); az aktív az,
+/// aminek validTo-ja null vagy jövőbeli.
+model LocationAgreement {
+  id                        String            @id @default(cuid())
+  locationId                String
+  location                  Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  frameworkContractId       String
+  frameworkContract         FrameworkContract @relation(fields: [frameworkContractId], references: [id], onDelete: Restrict)
+  rentMinor                 Int?
+  paymentMethod             String?
+  dueDayOfMonth             Int               @default(1)
+  placementDetails          String?
+  handoverConditions        String?
+  landlordMaintenanceDuties String?
+  signedPdfPath             String?
+  validFrom                 DateTime
+  validTo                   DateTime?
+  createdAt                 DateTime          @default(now())
+  updatedAt                 DateTime          @updatedAt
+
+  @@index([locationId])
+  @@index([frameworkContractId])
+}
+
+/// Általános határidő-motor: bármilyen entitáshoz (FrameworkContract,
+/// LocationAgreement, Campaign proof-of-play stb.) köthető, mindig van
+/// felelőse (REQ-M9-02: felelős nélküli határidő nem menthető el).
+/// kind pl.: "framework_extension" | "agreement_expiry" | "proof_sent" |
+/// "proof_acceptance"
+model Deadline {
+  id             String    @id @default(cuid())
+  entityType     String
+  entityId       String
+  kind           String
+  dueAt          DateTime
+  ownerUserId    String
+  owner          User      @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  escalationTier Int       @default(0)
+  resolvedAt     DateTime?
+  outcome        String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([entityType, entityId, kind])
+  @@index([dueAt])
+  @@index([ownerUserId])
 }
 
 /// Eszköztípus műszaki alapértelmezései a kreatív-ellenőrzéshez: allowedFormats

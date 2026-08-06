@@ -14,7 +14,6 @@ export const locationSchema = z.object({
   address: z.string().optional().default(""),
   city: z.string().optional().default(""),
   note: z.string().optional().default(""),
-  active: z.boolean(),
 });
 
 export const deviceTypeSchema = z.object({

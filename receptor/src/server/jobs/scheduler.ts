@@ -85,6 +85,16 @@ async function checkCampaignMonthlyInvoicing(): Promise<void> {
   await enqueueJob("campaign_monthly_invoice", {});
 }
 
+async function enqueueDailyDeadlineSweep(): Promise<void> {
+  await enqueueJob("deadline_sweep", {});
+}
+
+async function checkRentAccrual(): Promise<void> {
+  const today = new Date();
+  if (today.getUTCDate() !== 1) return;
+  await enqueueJob("rent_accrual", {});
+}
+
 /**
  * Elindítja az in-process ütemezőt. Idempotens: Next.js dev-módban a
  * hot-reload többször is meghívhatja a modult, de a globalThis-flag miatt
@@ -108,6 +118,14 @@ export function startScheduler(): void {
 
   cron.schedule("0 4 * * *", () => {
     checkCampaignMonthlyInvoicing().catch((e) => logger.error({ err: e }, "havi kampány-számlázási hiba"));
+  });
+
+  cron.schedule("0 5 * * *", () => {
+    enqueueDailyDeadlineSweep().catch((e) => logger.error({ err: e }, "határidő-seprés hiba"));
+  });
+
+  cron.schedule("0 3 * * *", () => {
+    checkRentAccrual().catch((e) => logger.error({ err: e }, "bérleti díj elhatárolási hiba"));
   });
 
   logger.info("scheduler elindítva");

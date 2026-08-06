@@ -15,6 +15,7 @@ export const hu = {
     dokumentumok: "Dokumentumok",
     szamlazas: "Számlázás",
     torzsadatok: "Törzsadatok",
+    hataridok: "Határidők",
     beallitasok: "Beállítások",
     logout: "Kijelentkezés",
   },
@@ -132,5 +133,15 @@ export const hu = {
     needsReview: "Jóváhagyásra vár",
     approved: "Jóváhagyva",
     failed: "Sikertelen",
+  },
+  deadline: {
+    singular: "Határidő",
+    plural: "Határidők",
+    kind: {
+      framework_extension: "Keretszerződés hosszabbítás",
+      agreement_expiry: "Egyedi szerződés lejárat",
+      proof_sent: "Igazoló kép küldése",
+      proof_acceptance: "Elfogadási ablak",
+    } as Record<string, string>,
   },
 } as const;

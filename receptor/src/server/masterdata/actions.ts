@@ -82,7 +82,7 @@ export async function updateNetworkAction(id: string, formData: FormData): Promi
 
 export async function createLocationAction(formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
-  const parsed = locationSchema.safeParse(formToRecord(formData, ["active"]));
+  const parsed = locationSchema.safeParse(formToRecord(formData));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
 
   const location = await prisma.location.create({ data: parsed.data });
@@ -93,7 +93,7 @@ export async function createLocationAction(formData: FormData): Promise<ActionRe
 
 export async function updateLocationAction(id: string, formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
-  const parsed = locationSchema.safeParse(formToRecord(formData, ["active"]));
+  const parsed = locationSchema.safeParse(formToRecord(formData));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
 
   const before = await prisma.location.findUnique({ where: { id } });

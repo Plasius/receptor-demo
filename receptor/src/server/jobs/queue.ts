@@ -6,7 +6,9 @@ export type JobType =
   | "extraction"
   | "invoice_issue"
   | "invoice_status_check"
-  | "campaign_monthly_invoice";
+  | "campaign_monthly_invoice"
+  | "deadline_sweep"
+  | "rent_accrual";
 
 /** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
 export async function enqueueJob(

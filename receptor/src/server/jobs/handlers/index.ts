@@ -3,6 +3,8 @@ import type { JobType } from "@/server/jobs/queue";
 import { runRecurringCostGeneration } from "./recurring-costs";
 import { runExtraction } from "./extraction";
 import { runInvoiceIssue, runInvoiceStatusCheck, runCampaignMonthlyInvoice } from "./invoicing";
+import { runDeadlineSweep } from "./deadlines";
+import { runRentAccrual } from "./rent-accrual";
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
@@ -18,6 +20,12 @@ export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
   },
   campaign_monthly_invoice: async () => {
     await runCampaignMonthlyInvoice();
+  },
+  deadline_sweep: async () => {
+    await runDeadlineSweep();
+  },
+  rent_accrual: async () => {
+    await runRentAccrual();
   },
 };
 

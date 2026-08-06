@@ -1,0 +1,52 @@
+"use client";
+
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+const HU_MONTHS = [
+  "Január", "Február", "Március", "Április", "Május", "Június",
+  "Július", "Augusztus", "Szeptember", "Október", "November", "December",
+];
+
+function shiftMonth(year: number, month0: number, delta: number) {
+  const d = new Date(Date.UTC(year, month0 + delta, 1));
+  return { year: d.getUTCFullYear(), month0: d.getUTCMonth() };
+}
+
+export function MonthPicker({ year, month0 }: { year: number; month0: number }) {
+  const prev = shiftMonth(year, month0, -1);
+  const next = shiftMonth(year, month0, 1);
+
+  function href(y: number, m0: number) {
+    return `/hataridok?year=${y}&month=${m0 + 1}`;
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        variant="outline"
+        size="icon"
+        nativeButton={false}
+        render={
+          <Link href={href(prev.year, prev.month0)} aria-label="Előző hónap">
+            <ChevronLeft className="size-4" />
+          </Link>
+        }
+      />
+      <span className="min-w-36 text-center text-sm font-medium">
+        {HU_MONTHS[month0]} {year}
+      </span>
+      <Button
+        variant="outline"
+        size="icon"
+        nativeButton={false}
+        render={
+          <Link href={href(next.year, next.month0)} aria-label="Következő hónap">
+            <ChevronRight className="size-4" />
+          </Link>
+        }
+      />
+    </div>
+  );
+}

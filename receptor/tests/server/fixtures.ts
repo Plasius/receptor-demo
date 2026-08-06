@@ -12,6 +12,57 @@ export async function createTestNetwork(slotCount = 6) {
   });
 }
 
+export async function createTestLocation(networkId: string, status = "planned") {
+  return prisma.location.create({
+    data: { networkId, name: unique("Teszt-helyszín"), status },
+  });
+}
+
+export async function createTestLandlord() {
+  return prisma.landlord.create({ data: { name: unique("Teszt Bérbeadó Kft.") } });
+}
+
+export async function createTestFrameworkContract(params: {
+  landlordId: string;
+  startDate: Date;
+  extensionCutoffDate?: Date;
+  defaultRentMinor?: number;
+}) {
+  return prisma.frameworkContract.create({
+    data: {
+      landlordId: params.landlordId,
+      startDate: params.startDate,
+      extensionCutoffDate: params.extensionCutoffDate,
+      defaultRentMinor: params.defaultRentMinor,
+    },
+  });
+}
+
+/** Egy TELJES (minden REQ-M1-02 mezőt kitöltő) egyedi szerződés, aláírt PDF-fel — az aktiválási kapu átengedi. */
+export async function createCompleteAgreement(params: {
+  locationId: string;
+  frameworkContractId: string;
+  rentMinor?: number;
+  validFrom: Date;
+  validTo?: Date;
+}) {
+  return prisma.locationAgreement.create({
+    data: {
+      locationId: params.locationId,
+      frameworkContractId: params.frameworkContractId,
+      rentMinor: params.rentMinor ?? 100000,
+      paymentMethod: "Átutalás",
+      dueDayOfMonth: 10,
+      placementDetails: "Teszt elhelyezés",
+      handoverConditions: "Teszt átadási feltétel",
+      landlordMaintenanceDuties: "Teszt karbantartási kötelezettség",
+      signedPdfPath: "/storage/contracts/teszt.pdf",
+      validFrom: params.validFrom,
+      validTo: params.validTo,
+    },
+  });
+}
+
 export async function createTestClient() {
   return prisma.client.create({ data: { name: unique("Teszt Ügyfél Kft.") } });
 }

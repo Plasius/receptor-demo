@@ -31,6 +31,8 @@ function monthsAgo(base: Date, n: number): Date {
 }
 
 async function main() {
+  const now = new Date();
+
   // ── Felhasználók ──────────────────────────────────────────────────────
   const admin = await prisma.user.upsert({
     where: { email: "admin@example.hu" },
@@ -137,7 +139,7 @@ async function main() {
     const location = await prisma.location.upsert({
       where: { id },
       update: {},
-      create: { id, networkId, name, city: "Budapest", address, active: true },
+      create: { id, networkId, name, city: "Budapest", address, status: "active", openedAt: new Date() },
     });
     const slug = id.replace("seed-", "").replace(/[^a-zA-Z0-9]+/g, "").toUpperCase().slice(0, 6);
     for (let i = 1; i <= screens; i++) {
@@ -189,7 +191,7 @@ async function main() {
     1,
     0,
   );
-  await upsertLocation(
+  const locGamma = await upsertLocation(
     "seed-Gamma tér",
     demobox.id,
     "Gamma tér",
@@ -205,7 +207,7 @@ async function main() {
     2,
     0,
   );
-  await upsertLocation(
+  const locNyugat = await upsertLocation(
     "seed-NyugatCenter",
     mallscreen.id,
     "Nyugat City Center",
@@ -213,6 +215,127 @@ async function main() {
     1,
     1,
   );
+
+  // ── Bérbeadók + keret- és egyedi szerződések ─────────────────────────
+  // Demobox mindhárom helyszíne EGY bérbeadóhoz tartozik ("Demo Box") —
+  // ez a hálózat sajátossága, nem a modell megkötése. A Mallscreen két
+  // helyszíne viszont KÜLÖNBÖZŐ bérbeadóktól van bérelve, hogy ez a valós
+  // eset (egy hálózaton belül több bérbeadó) is látszódjon a törzsadatok
+  // között.
+  const landlordDemoBox = await prisma.landlord.upsert({
+    where: { id: "seed-landlord-demobox" },
+    update: {},
+    create: {
+      id: "seed-landlord-demobox",
+      name: "Demo Box Kft.",
+      taxId: "13579246-2-41",
+      address: "1051 Budapest, Példa utca 1.",
+      contactName: "Kiss Béla",
+      contactEmail: "bela.kiss@demobox.hu",
+      contactPhone: "+36 30 111 2233",
+    },
+  });
+  const landlordArena = await prisma.landlord.upsert({
+    where: { id: "seed-landlord-kelet" },
+    update: {},
+    create: {
+      id: "seed-landlord-kelet",
+      name: "Kelet Pláza Ingatlan Kft.",
+      taxId: "24681357-2-42",
+      address: "1087 Budapest, Margaréta út 9.",
+      contactName: "Varga Eszter",
+      contactEmail: "eszter.varga@keletplaza.hu",
+    },
+  });
+  const landlordNyugat = await prisma.landlord.upsert({
+    where: { id: "seed-landlord-nyugatcenter" },
+    update: {},
+    create: {
+      id: "seed-landlord-nyugatcenter",
+      name: "Nyugat Ingatlan Zrt.",
+      taxId: "97531864-2-44",
+      address: "1062 Budapest, Bodza út 1-3.",
+      contactName: "Molnár Gábor",
+      contactEmail: "gabor.molnar@nyugatcenter.hu",
+    },
+  });
+
+  // A Demo Box keretszerződés hosszabbítási határideje szándékosan a
+  // közeljövőben van, hogy a /hataridok oldal ne üresen induljon —
+  // ez adja a "tier 2/3" (heti/napi) eszkalációs példát.
+  const fcDemoBox = await prisma.frameworkContract.upsert({
+    where: { id: "seed-fc-demobox" },
+    update: {},
+    create: {
+      id: "seed-fc-demobox",
+      landlordId: landlordDemoBox.id,
+      startDate: utcDate(2024, 8, 1),
+      extensionNoticeLeadDays: 180,
+      extensionCutoffDate: new Date(now.getTime() + 75 * DAY),
+      defaultRentMinor: 30_000_00,
+      defaultPaymentTermDays: 15,
+      notes: "Keretszerződés — budapesti aluljárók (Alfa, Béta tér, Gamma tér).",
+    },
+  });
+  const fcArena = await prisma.frameworkContract.upsert({
+    where: { id: "seed-fc-kelet" },
+    update: {},
+    create: {
+      id: "seed-fc-kelet",
+      landlordId: landlordArena.id,
+      startDate: utcDate(2025, 2, 1),
+      extensionNoticeLeadDays: 180,
+      extensionCutoffDate: utcDate(2028, 1, 31),
+      defaultRentMinor: 45_000_00,
+      defaultPaymentTermDays: 15,
+    },
+  });
+  const fcNyugat = await prisma.frameworkContract.upsert({
+    where: { id: "seed-fc-nyugatcenter" },
+    update: {},
+    create: {
+      id: "seed-fc-nyugatcenter",
+      landlordId: landlordNyugat.id,
+      startDate: utcDate(2025, 5, 1),
+      extensionNoticeLeadDays: 180,
+      extensionCutoffDate: utcDate(2028, 4, 30),
+      defaultRentMinor: 38_000_00,
+      defaultPaymentTermDays: 15,
+    },
+  });
+
+  async function upsertAgreement(
+    id: string,
+    locationId: string,
+    frameworkContractId: string,
+    rentMinor: number,
+    placementDetails: string,
+  ) {
+    await prisma.locationAgreement.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        locationId,
+        frameworkContractId,
+        rentMinor,
+        paymentMethod: "Átutalás",
+        dueDayOfMonth: 10,
+        placementDetails,
+        handoverConditions: "A bérbeadó üzemkész, áramellátással rendelkező felületet ad át.",
+        landlordMaintenanceDuties: "A bérbeadó felel az aluljáró/tér közös területeinek állagáért és megvilágításáért.",
+        validFrom: utcDate(2024, 8, 1),
+      },
+    });
+  }
+
+  await upsertAgreement("seed-agr-alfa", locAlfa.id, fcDemoBox.id, 30_000_00, "Alfa tér aluljáró, Bodza út felőli fal.");
+  await upsertAgreement("seed-agr-deak", locBeta.id, fcDemoBox.id, 30_000_00, "Béta téri aluljáró, metró-átjáró fala.");
+  await upsertAgreement("seed-agr-kalvin", locGamma.id, fcDemoBox.id, 30_000_00, "Gamma téri aluljáró, metró-átszállófolyosó.");
+  await upsertAgreement("seed-agr-arena", locKelet.id, fcArena.id, 45_000_00, "Kelet Pláza főbejárat, jobb oldali fal.");
+  await upsertAgreement("seed-agr-nyugatcenter", locNyugat.id, fcNyugat.id, 38_000_00, "NyugatCenter mozi felőli szárny, előtér.");
+
+  console.log("Bérbeadók és szerződések létrehozva.");
 
   console.log("Hálózatok és helyszínek létrehozva.");
 
@@ -309,7 +432,6 @@ async function main() {
   // A sablonokból a valódi scheduler-logikával megegyező módon generálunk
   // tételeket a folyó hónapra és a két megelőző hónapra — így a dashboard
   // gördülő 12 hónapos grafikonja és a hálózatonkénti bontás sem üres.
-  const now = new Date();
   for (let monthsBack = 0; monthsBack <= 2; monthsBack++) {
     const monthStart = monthsAgo(now, monthsBack);
     for (const t of recurringTemplates) {
