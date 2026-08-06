@@ -30,8 +30,16 @@ export default async function KampanyokPage() {
           totalMonthlyPriceMinor: c.totalMonthlyPriceMinor,
           documentId: c.documentId,
           hasInvoices: c.hasInvoices,
+          approvalStatus: c.approvalStatus,
+          createdById: c.createdById,
+          createdByName: c.createdByName,
+          approvedByName: c.approvedByName,
+          firstPublicationDate: c.firstPublicationDate ? c.firstPublicationDate.toISOString().slice(0, 10) : null,
+          proofSentAt: c.proofSentAt ? c.proofSentAt.toISOString().slice(0, 10) : null,
+          acceptanceStatus: c.acceptanceStatus,
         }))}
         canEdit={canEdit}
+        currentUserId={user.id}
       />
     </div>
   );

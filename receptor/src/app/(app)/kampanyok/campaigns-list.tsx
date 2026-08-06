@@ -1,9 +1,18 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { updateCampaignStatusAction } from "@/server/campaign/actions";
+import {
+  updateCampaignStatusAction,
+  approveCampaignAction,
+  setFirstPublicationDateAction,
+  recordProofSentAction,
+  recordAcceptanceAction,
+} from "@/server/campaign/actions";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -11,6 +20,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -36,6 +53,13 @@ type CampaignRow = {
   totalMonthlyPriceMinor: number;
   documentId: string | null;
   hasInvoices: boolean;
+  approvalStatus: string;
+  createdById: string | null;
+  createdByName: string | null;
+  approvedByName: string | null;
+  firstPublicationDate: string | null;
+  proofSentAt: string | null;
+  acceptanceStatus: string;
 };
 
 const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "destructive"> = {
@@ -47,11 +71,17 @@ const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "dest
   closed: "secondary",
 };
 
+const ACCEPTANCE_VARIANT: Record<string, "outline" | "secondary" | "default"> = {
+  pending: "outline",
+  accepted: "default",
+  objected: "secondary",
+};
+
 function StatusCell({ campaignId, status, canEdit }: { campaignId: string; status: string; canEdit: boolean }) {
   const [pending, startTransition] = useTransition();
 
   if (!canEdit) {
-    return <Badge variant={STATUS_VARIANT[status] ?? "outline"}>{hu.campaign.status[status as keyof typeof hu.campaign.status] ?? status}</Badge>;
+    return <Badge variant={STATUS_VARIANT[status] ?? "outline"}>{hu.campaign.status[status] ?? status}</Badge>;
   }
 
   function handleChange(value: string | null) {
@@ -63,12 +93,7 @@ function StatusCell({ campaignId, status, canEdit }: { campaignId: string; statu
   }
 
   return (
-    <Select
-      items={hu.campaign.status}
-      value={status}
-      onValueChange={handleChange}
-      disabled={pending}
-    >
+    <Select items={hu.campaign.status} value={status} onValueChange={handleChange} disabled={pending}>
       <SelectTrigger className="h-8 w-56">
         <SelectValue />
       </SelectTrigger>
@@ -83,7 +108,144 @@ function StatusCell({ campaignId, status, canEdit }: { campaignId: string; statu
   );
 }
 
-export function CampaignsList({ campaigns, canEdit }: { campaigns: CampaignRow[]; canEdit: boolean }) {
+function ApprovalCell({ campaign, canEdit, currentUserId }: { campaign: CampaignRow; canEdit: boolean; currentUserId: string }) {
+  const [pending, startTransition] = useTransition();
+  const isApproved = campaign.approvalStatus === "approved";
+  const isSelfCreated = campaign.createdById !== null && campaign.createdById === currentUserId;
+
+  function handleApprove() {
+    startTransition(async () => {
+      const result = await approveCampaignAction(campaign.id);
+      if (result.ok) toast.success("Kampány jóváhagyva.");
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Badge variant={isApproved ? "default" : "outline"}>{hu.campaign.approvalStatus[campaign.approvalStatus]}</Badge>
+      {campaign.createdByName && <span className="text-xs text-muted-foreground">Felvette: {campaign.createdByName}</span>}
+      {isApproved && campaign.approvedByName && (
+        <span className="text-xs text-muted-foreground">Jóváhagyta: {campaign.approvedByName}</span>
+      )}
+      {canEdit && !isApproved && (
+        <>
+          <Button size="sm" variant="outline" onClick={handleApprove} disabled={pending || isSelfCreated}>
+            {hu.campaign.approve}
+          </Button>
+          {isSelfCreated && <span className="text-xs text-muted-foreground">{hu.campaign.selfApprovalError}</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ProofOfPlayCell({ campaign, canEdit }: { campaign: CampaignRow; canEdit: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const [dateOpen, setDateOpen] = useState(false);
+
+  function handleSetDate(formData: FormData) {
+    startTransition(async () => {
+      const result = await setFirstPublicationDateAction(formData);
+      if (result.ok) {
+        toast.success("Közzététel rögzítve.");
+        setDateOpen(false);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  function handleProofSent() {
+    startTransition(async () => {
+      const result = await recordProofSentAction(campaign.id);
+      if (result.ok) toast.success("Igazoló kép elküldése rögzítve.");
+      else toast.error(result.error);
+    });
+  }
+
+  function handleAcceptance(acceptanceStatus: "accepted" | "objected") {
+    startTransition(async () => {
+      const formData = new FormData();
+      formData.set("campaignId", campaign.id);
+      formData.set("acceptanceStatus", acceptanceStatus);
+      const result = await recordAcceptanceAction(formData);
+      if (result.ok) toast.success("Rögzítve.");
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      {campaign.firstPublicationDate ? (
+        <span>{hu.campaign.firstPublicationDate}: {formatDate(campaign.firstPublicationDate)}</span>
+      ) : canEdit ? (
+        <Dialog open={dateOpen} onOpenChange={setDateOpen}>
+          <DialogTrigger render={<Button size="sm" variant="outline">{hu.campaign.setFirstPublicationDate}</Button>} />
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{hu.campaign.setFirstPublicationDate} — {campaign.title}</DialogTitle>
+            </DialogHeader>
+            <form action={handleSetDate} className="space-y-4">
+              <input type="hidden" name="campaignId" value={campaign.id} />
+              <div className="space-y-2">
+                <Label htmlFor={`fpd-${campaign.id}`}>{hu.campaign.firstPublicationDate}</Label>
+                <Input id={`fpd-${campaign.id}`} name="firstPublicationDate" type="date" required />
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={pending}>{hu.common.save}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      )}
+
+      {campaign.firstPublicationDate && (
+        <>
+          {campaign.proofSentAt ? (
+            <span>{hu.campaign.proofSentAt}: {formatDate(campaign.proofSentAt)}</span>
+          ) : (
+            canEdit && (
+              <Button size="sm" variant="outline" onClick={handleProofSent} disabled={pending}>
+                {hu.campaign.recordProofSent}
+              </Button>
+            )
+          )}
+
+          {campaign.proofSentAt && (
+            <div className="flex items-center gap-2">
+              <Badge variant={ACCEPTANCE_VARIANT[campaign.acceptanceStatus]}>
+                {hu.campaign.acceptanceStatus[campaign.acceptanceStatus]}
+              </Badge>
+              {canEdit && campaign.acceptanceStatus === "pending" && (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => handleAcceptance("accepted")} disabled={pending}>
+                    {hu.campaign.acceptCampaign}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => handleAcceptance("objected")} disabled={pending}>
+                    {hu.campaign.objectCampaign}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function CampaignsList({
+  campaigns,
+  canEdit,
+  currentUserId,
+}: {
+  campaigns: CampaignRow[];
+  canEdit: boolean;
+  currentUserId: string;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -100,12 +262,14 @@ export function CampaignsList({ campaigns, canEdit }: { campaigns: CampaignRow[]
               <TableHead>Havi díj</TableHead>
               <TableHead>Időszak</TableHead>
               <TableHead>{hu.common.status}</TableHead>
+              <TableHead>Jóváhagyás</TableHead>
+              <TableHead>Proof-of-play</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {campaigns.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={9} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
@@ -122,6 +286,12 @@ export function CampaignsList({ campaigns, canEdit }: { campaigns: CampaignRow[]
                 </TableCell>
                 <TableCell>
                   <StatusCell campaignId={c.id} status={c.status} canEdit={canEdit} />
+                </TableCell>
+                <TableCell>
+                  <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />
+                </TableCell>
+                <TableCell>
+                  <ProofOfPlayCell campaign={c} canEdit={canEdit} />
                 </TableCell>
               </TableRow>
             ))}

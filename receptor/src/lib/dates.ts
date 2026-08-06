@@ -40,6 +40,19 @@ export function formatDateTime(date: Date | string): string {
 }
 
 export function toDateOnly(date: Date | string): Date {
+  if (typeof date === "string") {
+    // Egy puszta "ÉÉÉÉ-HH-NN" stringet (pl. <input type="date"> értéke) a
+    // date-fns parseISO a szerver HELYI időzónájában éjfélként értelmez, nem
+    // UTC-ként — ez Europe/Budapest-en (UTC+2/+1) egy nappal korábbi UTC
+    // dátumot ad vissza. Ezt a leggyakoribb esetet explicit UTC-ként
+    // parse-oljuk; a többi (idő-/zóna-komponenst tartalmazó) formátum
+    // marad a parseISO + UTC-újraépítés útján.
+    const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (dateOnlyMatch) {
+      const [, year, month, day] = dateOnlyMatch;
+      return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    }
+  }
   const d = typeof date === "string" ? parseISO(date) : date;
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
@@ -87,6 +100,18 @@ export function monthRange(year: number, month0: number): { start: Date; end: Da
   const start = new Date(Date.UTC(year, month0, 1));
   const end = new Date(Date.UTC(year, month0 + 1, 1));
   return { start, end };
+}
+
+/** `date`-hez `days` MUNKANAPot ad hozzá (hétvége kihagyva; munkaszüneti napok nélkül). */
+export function addWorkingDays(date: Date, days: number): Date {
+  let result = date;
+  let added = 0;
+  while (added < days) {
+    result = addDays(result, 1);
+    const weekday = result.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) added++;
+  }
+  return result;
 }
 
 export function daysInRange(start: Date, end: Date): Date[] {

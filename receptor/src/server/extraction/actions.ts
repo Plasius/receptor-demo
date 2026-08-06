@@ -115,6 +115,7 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
           startDate: data.startDate,
           endDate: data.endDate,
           status: data.status,
+          createdById: actor.id,
         },
       });
 

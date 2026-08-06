@@ -1,7 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, daysInRange, monthRange, overlapDays, rangesOverlap } from "@/lib/dates";
+import { addWorkingDays, daysBetween, daysInRange, monthRange, overlapDays, rangesOverlap, toDateOnly } from "@/lib/dates";
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+describe("toDateOnly", () => {
+  it("parses a bare 'YYYY-MM-DD' (e.g. <input type=date> value) as UTC midnight, regardless of server timezone", () => {
+    // Ez a regressziós teszt: a date-fns parseISO egy puszta dátum-stringet
+    // a szerver HELYI időzónájában éjfélként értelmez, nem UTC-ként — ez egy
+    // pozitív UTC-eltolású időzónában (pl. Europe/Budapest) egy nappal
+    // KORÁBBI UTC dátumot eredményezett a getUTCDate()-tel való
+    // újraépítéskor. toDateOnly-nak ettől függetlenül a pontos naptári napot
+    // kell visszaadnia.
+    const result = toDateOnly("2026-08-05");
+    expect(result.toISOString()).toBe("2026-08-05T00:00:00.000Z");
+  });
+
+  it("still handles a full ISO datetime string via UTC reconstruction", () => {
+    const result = toDateOnly("2026-08-05T13:45:00.000Z");
+    expect(result.toISOString()).toBe("2026-08-05T00:00:00.000Z");
+  });
+
+  it("passes a Date object through unchanged (already UTC-normalized)", () => {
+    const result = toDateOnly(d("2026-08-05"));
+    expect(result.toISOString()).toBe("2026-08-05T00:00:00.000Z");
+  });
+});
+
+describe("addWorkingDays", () => {
+  it("skips the weekend when counting from a Friday", () => {
+    const friday = d("2026-08-14");
+    expect(addWorkingDays(friday, 2).toISOString().slice(0, 10)).toBe("2026-08-18"); // Tuesday
+  });
+
+  it("counts consecutive weekdays normally mid-week", () => {
+    const monday = d("2026-08-10");
+    expect(addWorkingDays(monday, 2).toISOString().slice(0, 10)).toBe("2026-08-12"); // Wednesday
+  });
+});
 
 describe("rangesOverlap", () => {
   it("touching ranges do not overlap (half-open [start, end))", () => {

@@ -63,6 +63,12 @@ export async function createCompleteAgreement(params: {
   });
 }
 
+export async function createTestUser(role: "admin" | "finance" | "operator" | "viewer" = "admin") {
+  return prisma.user.create({
+    data: { email: `${unique("teszt")}@example.test`, passwordHash: "x", name: unique("Teszt Felhasználó"), role },
+  });
+}
+
 export async function createTestClient() {
   return prisma.client.create({ data: { name: unique("Teszt Ügyfél Kft.") } });
 }
@@ -98,6 +104,9 @@ export async function createTestCampaign(params: {
   startDate: Date;
   endDate: Date;
   status?: string;
+  approvalStatus?: string;
+  createdById?: string | null;
+  firstPublicationDate?: Date | null;
 }) {
   return prisma.campaign.create({
     data: {
@@ -106,6 +115,13 @@ export async function createTestCampaign(params: {
       startDate: params.startDate,
       endDate: params.endDate,
       status: params.status ?? "fulfilling",
+      // Alapból jóváhagyott + közzétett — a meglévő tesztek (számlázás, ütemezés)
+      // nem a 4-szem-elv/proof-of-play kapukat vizsgálják; azoknak saját
+      // tesztjeik explicit felülírják ezeket a mezőket.
+      approvalStatus: params.approvalStatus ?? "approved",
+      createdById: params.createdById ?? null,
+      firstPublicationDate:
+        params.firstPublicationDate === undefined ? params.startDate : params.firstPublicationDate,
     },
   });
 }

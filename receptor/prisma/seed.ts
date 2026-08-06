@@ -537,6 +537,13 @@ async function main() {
       startDate: paidPeriodStart,
       endDate: paidPeriodEnd,
       status: "closed",
+      createdById: operatorUser.id,
+      approvalStatus: "approved",
+      approvedById: admin.id,
+      approvedAt: paidPeriodStart,
+      firstPublicationDate: paidPeriodStart,
+      proofSentAt: new Date(paidPeriodStart.getTime() + 2 * DAY),
+      acceptanceStatus: "accepted",
     },
   });
   await prisma.booking.upsert({
@@ -634,6 +641,10 @@ async function main() {
       startDate: dueStart,
       endDate: dueEnd,
       status: "fulfilling",
+      // Szándékosan MÉG NEM jóváhagyott (4-szem elv demó) és nincs rögzített
+      // közzétételi dátuma (számla-kiállítási kapu demó) — ez mutatja meg a
+      // Kampányok oldalon mindkét Phase 3 vezérlést élesben.
+      createdById: operatorUser.id,
     },
   });
   await prisma.booking.upsert({
@@ -716,6 +727,13 @@ async function main() {
       startDate: receivableStart,
       endDate: receivableEnd,
       status: "fulfilling",
+      createdById: operatorUser.id,
+      approvalStatus: "approved",
+      approvedById: admin.id,
+      approvedAt: receivableStart,
+      firstPublicationDate: receivableStart,
+      proofSentAt: new Date(receivableStart.getTime() + 2 * DAY),
+      acceptanceStatus: "accepted",
     },
   });
   await prisma.booking.upsert({
@@ -798,6 +816,7 @@ async function main() {
       startDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
       endDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 2, 1),
       status: "contract_pending_reply",
+      createdById: operatorUser.id,
     },
   });
 
