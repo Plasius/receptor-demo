@@ -3,12 +3,23 @@ import cron from "node-cron";
 import { prisma } from "@/server/db/client";
 import { jobHandlers } from "@/server/jobs/handlers";
 import { enqueueJob } from "@/server/jobs/queue";
+import { logger } from "@/server/logger";
 
 const MAX_BATCH = 10;
 
 function backoffMinutes(attempts: number): number {
   // 1, 2, 4, 8, 16... perc, felső korláttal.
   return Math.min(60, 2 ** attempts);
+}
+
+const globalForScheduler = globalThis as unknown as {
+  schedulerStarted?: boolean;
+  schedulerLastTickAt?: Date;
+};
+
+/** Az utolsó sikeresen lefutott percenkénti job-feldolgozási ciklus időpontja — a /api/health innen olvassa ki, hogy a scheduler nem akadt-e el. */
+export function getSchedulerLastTickAt(): Date | null {
+  return globalForScheduler.schedulerLastTickAt ?? null;
 }
 
 async function processPendingJobs(): Promise<void> {
@@ -27,6 +38,7 @@ async function processPendingJobs(): Promise<void> {
         where: { id: job.id },
         data: { status: "failed", lastError: `Nincs kezelő ehhez a job-típushoz: ${job.type}` },
       });
+      logger.error({ jobId: job.id, jobType: job.type }, "nincs kezelő ehhez a job-típushoz");
       continue;
     }
 
@@ -36,6 +48,7 @@ async function processPendingJobs(): Promise<void> {
       const payload = JSON.parse(job.payloadJson) as Record<string, unknown>;
       await handler(payload);
       await prisma.job.update({ where: { id: job.id }, data: { status: "succeeded" } });
+      logger.info({ jobId: job.id, jobType: job.type }, "job sikeresen lefutott");
     } catch (e) {
       const attempts = job.attempts + 1;
       const lastError = e instanceof Error ? e.message : String(e);
@@ -49,8 +62,11 @@ async function processPendingJobs(): Promise<void> {
           runAt: failed ? job.runAt : new Date(Date.now() + backoffMinutes(attempts) * 60_000),
         },
       });
+      logger.warn({ jobId: job.id, jobType: job.type, attempts, failed, err: lastError }, "job futási hiba");
     }
   }
+
+  globalForScheduler.schedulerLastTickAt = new Date();
 }
 
 async function checkRecurringCosts(): Promise<void> {
@@ -69,8 +85,6 @@ async function checkCampaignMonthlyInvoicing(): Promise<void> {
   await enqueueJob("campaign_monthly_invoice", {});
 }
 
-const globalForScheduler = globalThis as unknown as { schedulerStarted?: boolean };
-
 /**
  * Elindítja az in-process ütemezőt. Idempotens: Next.js dev-módban a
  * hot-reload többször is meghívhatja a modult, de a globalThis-flag miatt
@@ -81,20 +95,20 @@ export function startScheduler(): void {
   globalForScheduler.schedulerStarted = true;
 
   cron.schedule("* * * * *", () => {
-    processPendingJobs().catch((e) => console.error("[scheduler] job feldolgozási hiba:", e));
+    processPendingJobs().catch((e) => logger.error({ err: e }, "job feldolgozási hiba"));
   });
 
   cron.schedule("0 3 * * *", () => {
-    checkRecurringCosts().catch((e) => console.error("[scheduler] ismétlődő költség ellenőrzési hiba:", e));
+    checkRecurringCosts().catch((e) => logger.error({ err: e }, "ismétlődő költség ellenőrzési hiba"));
   });
 
   cron.schedule("0 6 * * *", () => {
-    enqueueDailyInvoiceStatusCheck().catch((e) => console.error("[scheduler] számla-státusz job hiba:", e));
+    enqueueDailyInvoiceStatusCheck().catch((e) => logger.error({ err: e }, "számla-státusz job hiba"));
   });
 
   cron.schedule("0 4 * * *", () => {
-    checkCampaignMonthlyInvoicing().catch((e) => console.error("[scheduler] havi kampány-számlázási hiba:", e));
+    checkCampaignMonthlyInvoicing().catch((e) => logger.error({ err: e }, "havi kampány-számlázási hiba"));
   });
 
-  console.log("[scheduler] elindítva.");
+  logger.info("scheduler elindítva");
 }

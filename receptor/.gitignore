@@ -53,3 +53,7 @@ prisma/dev.db*
 # receptor: uploaded documents & generated invoice PDFs
 /storage/
 
+# receptor: local backups & restore-test log (generated on the deploy host)
+/backups/
+/deploy/restore-test.log
+
