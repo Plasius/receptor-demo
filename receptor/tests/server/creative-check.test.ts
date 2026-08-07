@@ -37,6 +37,8 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 10,
       formats: ["mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(false);
     expect(result.issues[0]).toMatch(/nincs rögzítve aktív eszköz/);
@@ -56,6 +58,8 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 15,
       formats: ["mov", "mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(true);
     expect(result.issues).toHaveLength(0);
@@ -75,6 +79,8 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 5,
       formats: ["mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(false);
     expect(result.issues.some((i) => i.includes("Felbontás-eltérés"))).toBe(true);
@@ -94,6 +100,8 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 5,
       formats: ["mov", "mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(false);
     expect(result.issues.some((i) => i.includes("Formátum-eltérés"))).toBe(true);
@@ -117,6 +125,8 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 20,
       formats: ["mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(false);
     expect(result.issues.some((i) => i.includes("Túl hosszú") && i.includes("10 másodperc"))).toBe(true);
@@ -137,8 +147,52 @@ describe("checkVideoAgainstNetwork", () => {
       heightPx: 1080,
       durationSec: 5,
       formats: ["mp4"],
+      codecName: "h264",
+      fps: 30,
     });
     expect(result.passed).toBe(true);
     expect(result.deviceCount).toBe(1);
+  });
+
+  it("fails when the codec is not H.264 (REQ-M4-06)", async () => {
+    const network = await createTestNetwork();
+    const deviceType = await prisma.deviceType.create({
+      data: { name: `Teszt-Codec-${Date.now()}`, allowedFormats: "mp4" },
+    });
+    await createLocationWithDevices(network.id, [
+      { deviceTypeId: deviceType.id, resolutionWidth: 1920, resolutionHeight: 1080 },
+    ]);
+
+    const result = await checkVideoAgainstNetwork(network.id, {
+      widthPx: 1920,
+      heightPx: 1080,
+      durationSec: 5,
+      formats: ["mp4"],
+      codecName: "hevc",
+      fps: 30,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.issues.some((i) => i.includes("Kodek-eltérés"))).toBe(true);
+  });
+
+  it("fails when fps is outside the 24-60 range (REQ-M4-06)", async () => {
+    const network = await createTestNetwork();
+    const deviceType = await prisma.deviceType.create({
+      data: { name: `Teszt-Fps-${Date.now()}`, allowedFormats: "mp4" },
+    });
+    await createLocationWithDevices(network.id, [
+      { deviceTypeId: deviceType.id, resolutionWidth: 1920, resolutionHeight: 1080 },
+    ]);
+
+    const result = await checkVideoAgainstNetwork(network.id, {
+      widthPx: 1920,
+      heightPx: 1080,
+      durationSec: 5,
+      formats: ["mp4"],
+      codecName: "h264",
+      fps: 15,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.issues.some((i) => i.includes("Képkockasebesség-eltérés"))).toBe(true);
   });
 });

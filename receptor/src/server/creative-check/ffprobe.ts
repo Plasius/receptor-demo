@@ -17,7 +17,21 @@ export type VideoProbeResult = {
    * pontegyezést).
    */
   formats: string[];
+  /** REQ-M4-06: a videó-stream kodekje, kisbetűsen (pl. "h264"). */
+  codecName: string | null;
+  /** REQ-M4-06: képkocka/mp, az r_frame_rate törtből számolva (pl. "30000/1001" -> 29.97). */
+  fps: number | null;
 };
+
+/** "30000/1001" vagy "30/1" alakú ffprobe-tört stringet decimális fps-re alakít. */
+function parseFrameRate(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const [numRaw, denRaw] = raw.split("/");
+  const num = Number(numRaw);
+  const den = denRaw ? Number(denRaw) : 1;
+  if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return null;
+  return num / den;
+}
 
 /**
  * A feltöltött videó ideiglenes fájlba írása, ffprobe-bal való elemzése,
@@ -57,7 +71,14 @@ export async function probeVideo(buffer: Buffer, originalFilename: string): Prom
 
     const parsed = JSON.parse(stdout) as {
       format?: { duration?: string; format_name?: string };
-      streams?: { codec_type?: string; width?: number; height?: number }[];
+      streams?: {
+        codec_type?: string;
+        width?: number;
+        height?: number;
+        codec_name?: string;
+        r_frame_rate?: string;
+        avg_frame_rate?: string;
+      }[];
     };
 
     const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
@@ -69,12 +90,16 @@ export async function probeVideo(buffer: Buffer, originalFilename: string): Prom
     const formats = (parsed.format?.format_name ? parsed.format.format_name.split(",") : [fallbackExt])
       .map((f) => f.trim().toLowerCase())
       .filter(Boolean);
+    const codecName = videoStream.codec_name?.trim().toLowerCase() ?? null;
+    const fps = parseFrameRate(videoStream.r_frame_rate) ?? parseFrameRate(videoStream.avg_frame_rate);
 
     return {
       widthPx: videoStream.width,
       heightPx: videoStream.height,
       durationSec,
       formats,
+      codecName,
+      fps,
     };
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { daysBetween } from "@/lib/dates";
 import { computeProofSentDueAt, computeAcceptanceDueAt, isAcceptanceAutoCloseDue } from "@/server/campaign/queries";
+import { STATUTORY_DEADLINE_TYPES, computeStatutoryEscalationTier } from "@/server/compliance/statutory";
 
 /**
  * Napi seprés: minden aktív keretszerződés hosszabbítási határidejéhez és
@@ -80,6 +81,38 @@ export async function runDeadlineSweep(): Promise<void> {
   }
 
   await sweepProofOfPlayDeadlines(defaultOwner.id, now);
+  await sweepStatutoryDeadlines(defaultOwner.id, now);
+}
+
+/**
+ * REQ-M8-06: hatósági határidők — mindegyik típusra egyetlen, folyamatosan
+ * a következő esedékességre "gördülő" Deadline sor. Csak akkor mozdul
+ * tovább a következő periódusra, ha a jelenlegi már lejárt — így a
+ * felhasználó a jelenlegi perióduson belül szabadon lezárhatja
+ * (resolveDeadlineAction), anélkül hogy a sweep felülírná.
+ */
+async function sweepStatutoryDeadlines(defaultOwnerId: string, now: Date): Promise<void> {
+  for (const type of STATUTORY_DEADLINE_TYPES) {
+    const existing = await prisma.deadline.findUnique({
+      where: { entityType_entityId_kind: { entityType: "StatutoryObligation", entityId: type.entityId, kind: type.kind } },
+    });
+    if (existing && existing.dueAt >= now) continue;
+
+    const dueAt = type.nextDueAt(now);
+    const escalationTier = computeStatutoryEscalationTier(dueAt, now);
+    await prisma.deadline.upsert({
+      where: { entityType_entityId_kind: { entityType: "StatutoryObligation", entityId: type.entityId, kind: type.kind } },
+      update: { dueAt, escalationTier, ownerUserId: defaultOwnerId, resolvedAt: null, outcome: null },
+      create: {
+        entityType: "StatutoryObligation",
+        entityId: type.entityId,
+        kind: type.kind,
+        dueAt,
+        ownerUserId: defaultOwnerId,
+        escalationTier,
+      },
+    });
+  }
 }
 
 /**

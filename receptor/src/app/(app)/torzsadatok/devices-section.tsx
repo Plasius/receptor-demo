@@ -67,6 +67,13 @@ type Device = {
   resolutionWidth: number;
   resolutionHeight: number;
   active: boolean;
+  serialNumber: string | null;
+  model: string | null;
+  installDate: string | null;
+  warrantyUntil: string | null;
+  playerIdentifier: string | null;
+  routerIdentifier: string | null;
+  simIdentifier: string | null;
   capex: DeviceCapex[];
 };
 
@@ -151,6 +158,45 @@ function DeviceForm({
             defaultValue={device?.resolutionHeight ?? 1080}
             required
           />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="serialNumber">Sorozatszám</Label>
+          <Input id="serialNumber" name="serialNumber" defaultValue={device?.serialNumber ?? ""} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="model">Modell</Label>
+          <Input id="model" name="model" defaultValue={device?.model ?? ""} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="installDateRaw">Telepítés dátuma</Label>
+          <Input id="installDateRaw" name="installDateRaw" type="date" defaultValue={device?.installDate ?? ""} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="warrantyUntilRaw">Garancia lejárata</Label>
+          <Input
+            id="warrantyUntilRaw"
+            name="warrantyUntilRaw"
+            type="date"
+            defaultValue={device?.warrantyUntil ?? ""}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="playerIdentifier">Lejátszó azonosító</Label>
+          <Input id="playerIdentifier" name="playerIdentifier" defaultValue={device?.playerIdentifier ?? ""} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="routerIdentifier">Router azonosító</Label>
+          <Input id="routerIdentifier" name="routerIdentifier" defaultValue={device?.routerIdentifier ?? ""} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="simIdentifier">SIM azonosító</Label>
+          <Input id="simIdentifier" name="simIdentifier" defaultValue={device?.simIdentifier ?? ""} />
         </div>
       </div>
       <div className="flex items-center gap-2">

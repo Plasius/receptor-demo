@@ -107,6 +107,13 @@ async function checkDeviceAmortization(): Promise<void> {
   await enqueueJob("device_amortization", {});
 }
 
+/** REQ-M12-09: heti ütemezett export — minden hétfőn. */
+async function checkScheduledExport(): Promise<void> {
+  const today = new Date();
+  if (today.getUTCDay() !== 1) return;
+  await enqueueJob("scheduled_export", {});
+}
+
 /**
  * Elindítja az in-process ütemezőt. Idempotens: Next.js dev-módban a
  * hot-reload többször is meghívhatja a modult, de a globalThis-flag miatt
@@ -146,6 +153,10 @@ export function startScheduler(): void {
 
   cron.schedule("0 3 * * *", () => {
     checkDeviceAmortization().catch((e) => logger.error({ err: e }, "écsökkenési hiba"));
+  });
+
+  cron.schedule("0 6 * * *", () => {
+    checkScheduledExport().catch((e) => logger.error({ err: e }, "ütemezett export hiba"));
   });
 
   logger.info("scheduler elindítva");

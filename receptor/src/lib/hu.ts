@@ -17,6 +17,7 @@ export const hu = {
     torzsadatok: "Törzsadatok",
     hataridok: "Határidők",
     kifizetesek: "Kifizetések",
+    megfeleles: "Megfelelés",
     beallitasok: "Beállítások",
     logout: "Kijelentkezés",
   },
@@ -162,6 +163,13 @@ export const hu = {
     markPaid: "Kifizetettnek jelölés",
     selfApprovalError: "A jóváhagyó nem lehet azonos a létrehozóval.",
   },
+  audit: {
+    action: {
+      create: "Létrehozás",
+      update: "Módosítás",
+      delete: "Törlés",
+    } as Record<string, string>,
+  },
   deadline: {
     singular: "Határidő",
     plural: "Határidők",
@@ -170,6 +178,11 @@ export const hu = {
       agreement_expiry: "Egyedi szerződés lejárat",
       proof_sent: "Igazoló kép küldése",
       proof_acceptance: "Elfogadási ablak",
+      statutory_vat: "ÁFA-bevallás",
+      statutory_socho: "Szocho-bevallás",
+      statutory_tao: "TAO-bevallás",
+      statutory_annual_report: "Éves beszámoló letétbe helyezése",
+      statutory_ad_tax: "Reklámadó-bevallás",
     } as Record<string, string>,
   },
 } as const;

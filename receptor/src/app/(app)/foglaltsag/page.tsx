@@ -10,7 +10,7 @@ import { NetworkMonthPicker } from "./network-month-picker";
 import { NewBookingButton } from "./new-booking-button";
 import { SlotCalendar } from "./slot-calendar";
 import { BookingsList } from "./bookings-list";
-import { CapacityView } from "./capacity-view";
+import { CapacityView, ConsolidatedCapacityTable } from "./capacity-view";
 import { DailyBroadcastList } from "./daily-broadcast-list";
 
 type SearchParams = {
@@ -60,10 +60,17 @@ export default async function FoglaltsagPage({
     })
     .then((rows) => rows.map((r) => r.mediaName));
 
-  const [calendar, capacity, dailySlots] = await Promise.all([
+  const [calendar, capacity, dailySlots, allNetworksCapacity] = await Promise.all([
     getMonthCalendar(network.id, monthStart, monthEnd, network.slotCount),
     getCapacity(network.id, network.slotCount, monthStart, monthEnd),
     getDailyBroadcastList(network.id, selectedDate, network.slotCount),
+    Promise.all(
+      networks.map(async (n) => ({
+        networkId: n.id,
+        networkName: n.name,
+        capacity: await getCapacity(n.id, n.slotCount, monthStart, monthEnd),
+      })),
+    ),
   ]);
 
   const bookings = await prisma.booking.findMany({
@@ -122,8 +129,9 @@ export default async function FoglaltsagPage({
           />
         </TabsContent>
 
-        <TabsContent value="kapacitas" className="pt-4">
+        <TabsContent value="kapacitas" className="space-y-4 pt-4">
           <CapacityView capacity={capacity} slotCount={network.slotCount} />
+          <ConsolidatedCapacityTable rows={allNetworksCapacity} />
         </TabsContent>
 
         <TabsContent value="napi" className="pt-4">

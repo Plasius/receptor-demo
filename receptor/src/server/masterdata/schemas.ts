@@ -25,14 +25,38 @@ export const deviceTypeSchema = z.object({
   maxDurationSecRaw: z.string().optional().default(""),
 });
 
-export const deviceSchema = z.object({
-  assetId: z.string().min(1, "Kötelező mező."),
-  locationId: z.string().min(1, "Válasszon helyszínt."),
-  deviceTypeId: z.string().min(1, "Válasszon eszköztípust."),
-  resolutionWidth: z.coerce.number().int().min(1, "Kötelező mező."),
-  resolutionHeight: z.coerce.number().int().min(1, "Kötelező mező."),
-  active: z.boolean(),
-});
+export const deviceSchema = z
+  .object({
+    assetId: z.string().min(1, "Kötelező mező."),
+    locationId: z.string().min(1, "Válasszon helyszínt."),
+    deviceTypeId: z.string().min(1, "Válasszon eszköztípust."),
+    resolutionWidth: z.coerce.number().int().min(1, "Kötelező mező."),
+    resolutionHeight: z.coerce.number().int().min(1, "Kötelező mező."),
+    active: z.boolean(),
+    // REQ-M2-01 törzsadat-mezők — mind opcionális.
+    serialNumber: z.string().optional().default(""),
+    model: z.string().optional().default(""),
+    installDateRaw: z.string().optional().default(""),
+    warrantyUntilRaw: z.string().optional().default(""),
+    playerIdentifier: z.string().optional().default(""),
+    routerIdentifier: z.string().optional().default(""),
+    simIdentifier: z.string().optional().default(""),
+  })
+  .transform((v) => ({
+    assetId: v.assetId,
+    locationId: v.locationId,
+    deviceTypeId: v.deviceTypeId,
+    resolutionWidth: v.resolutionWidth,
+    resolutionHeight: v.resolutionHeight,
+    active: v.active,
+    serialNumber: v.serialNumber || null,
+    model: v.model || null,
+    installDate: v.installDateRaw ? toDateOnly(v.installDateRaw) : null,
+    warrantyUntil: v.warrantyUntilRaw ? toDateOnly(v.warrantyUntilRaw) : null,
+    playerIdentifier: v.playerIdentifier || null,
+    routerIdentifier: v.routerIdentifier || null,
+    simIdentifier: v.simIdentifier || null,
+  }));
 
 /// REQ-M2-02: eszközre eső beruházási tétel — vétel + telepítés + kábelezés
 /// + egyéb, élettartammal. A havi écsökkenés-jobb ebből számol lineáris

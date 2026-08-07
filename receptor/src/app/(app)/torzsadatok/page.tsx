@@ -150,6 +150,13 @@ export default async function TorzsadatokPage() {
               resolutionWidth: d.resolutionWidth,
               resolutionHeight: d.resolutionHeight,
               active: d.active,
+              serialNumber: d.serialNumber,
+              model: d.model,
+              installDate: d.installDate ? d.installDate.toISOString().slice(0, 10) : null,
+              warrantyUntil: d.warrantyUntil ? d.warrantyUntil.toISOString().slice(0, 10) : null,
+              playerIdentifier: d.playerIdentifier,
+              routerIdentifier: d.routerIdentifier,
+              simIdentifier: d.simIdentifier,
               capex: d.capex.map((c) => ({
                 id: c.id,
                 purchaseMinor: c.purchaseMinor,

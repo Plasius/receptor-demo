@@ -10,7 +10,8 @@ export type JobType =
   | "deadline_sweep"
   | "rent_accrual"
   | "landlord_payment_draft"
-  | "device_amortization";
+  | "device_amortization"
+  | "scheduled_export";
 
 /** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
 export async function enqueueJob(

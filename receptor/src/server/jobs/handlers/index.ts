@@ -7,6 +7,7 @@ import { runDeadlineSweep } from "./deadlines";
 import { runRentAccrual } from "./rent-accrual";
 import { runLandlordPaymentDrafts } from "./landlord-payments";
 import { runDeviceAmortization } from "./device-amortization";
+import { runScheduledExport } from "./scheduled-export";
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
@@ -34,6 +35,9 @@ export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
   },
   device_amortization: async () => {
     await runDeviceAmortization();
+  },
+  scheduled_export: async () => {
+    await runScheduledExport();
   },
 };
 

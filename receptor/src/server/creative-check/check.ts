@@ -4,10 +4,15 @@ import type { VideoProbeResult } from "./ffprobe";
 
 export type CreativeCheckResult = {
   passed: boolean;
-  probe: { widthPx: number; heightPx: number; durationSec: number; formats: string[] };
+  probe: { widthPx: number; heightPx: number; durationSec: number; formats: string[]; codecName: string | null; fps: number | null };
   issues: string[];
   deviceCount: number;
 };
+
+/** REQ-M4-06: kodek- és képkocka-korlátok — ezek a hálózattól/eszköztípustól függetlenül, globálisan érvényesek (a felbontás/formátum/hossz viszont, ahogy eddig is, eszköztípusonként konfigurált). */
+const REQUIRED_CODEC = "h264";
+const MIN_FPS = 24;
+const MAX_FPS = 60;
 
 /**
  * A kinyert videó-jellemzőket veti össze a célhálózat AKTÍV eszközeivel.
@@ -62,6 +67,20 @@ export async function checkVideoAgainstNetwork(
         `Túl hosszú: a videó ${probe.durationSec} másodperc, a legszigorúbb eszköztípus-limit ${strictestLimit} másodperc.`,
       );
     }
+  }
+
+  if (probe.codecName !== REQUIRED_CODEC) {
+    issues.push(
+      `Kodek-eltérés: csak ${REQUIRED_CODEC.toUpperCase()} kodek fogadható el, a feltöltött fájl kodekje: ${probe.codecName ?? "ismeretlen"}.`,
+    );
+  }
+
+  if (probe.fps === null) {
+    issues.push("A képkockasebesség nem állapítható meg a fájlból.");
+  } else if (probe.fps < MIN_FPS || probe.fps > MAX_FPS) {
+    issues.push(
+      `Képkockasebesség-eltérés: ${MIN_FPS}–${MAX_FPS} fps fogadható el, a feltöltött fájl ${probe.fps.toFixed(2)} fps.`,
+    );
   }
 
   return {

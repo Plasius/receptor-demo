@@ -349,8 +349,20 @@ model Device {
   resolutionWidth  Int
   resolutionHeight Int
   active           Boolean    @default(true)
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+
+  /// REQ-M2-01: eszköz-törzsadat — mindegyik opcionális, hogy a meglévő
+  /// eszközök visszamenőlegesen ne törjenek, de a hiányosak a heti
+  /// adatminőségi jelentésben (REQ-M12-10) "árva" eszközként jelennek meg.
+  serialNumber     String?
+  model            String?
+  installDate      DateTime?
+  warrantyUntil    DateTime?
+  playerIdentifier String?
+  routerIdentifier String?
+  simIdentifier    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   capex DeviceCapex[]
 
