@@ -42,7 +42,14 @@ export function NetworkBreakdownTable({ rows }: { rows: NetworkBreakdownRow[] })
               <TableRow key={row.networkId}>
                 <TableCell className="font-medium">{row.networkName}</TableCell>
                 <TableCell>{formatMoney(row.incomeMinor)}</TableCell>
-                <TableCell>{formatMoney(row.expenseMinor)}</TableCell>
+                <TableCell>
+                  {formatMoney(row.expenseMinor)}
+                  {row.allocatedOverheadMinor !== 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      ebből allokált központi költség: {formatMoney(row.allocatedOverheadMinor)}
+                    </p>
+                  )}
+                </TableCell>
                 <TableCell className={cn(row.marginMinor < 0 && "text-destructive")}>
                   {formatMoney(row.marginMinor)}
                 </TableCell>

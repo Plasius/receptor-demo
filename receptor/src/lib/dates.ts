@@ -12,6 +12,8 @@ import {
 
 export const TIMEZONE = "Europe/Budapest";
 
+export { addDays };
+
 const DATE_FORMATTER = new Intl.DateTimeFormat("hu-HU", {
   timeZone: TIMEZONE,
   year: "numeric",

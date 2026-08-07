@@ -69,6 +69,22 @@ export async function createTestUser(role: "admin" | "finance" | "operator" | "v
   });
 }
 
+export async function createTestDeviceType() {
+  return prisma.deviceType.create({ data: { name: unique("Teszt eszköztípus") } });
+}
+
+export async function createTestDevice(params: { locationId: string; deviceTypeId: string }) {
+  return prisma.device.create({
+    data: {
+      assetId: unique("TESZT-DEV"),
+      locationId: params.locationId,
+      deviceTypeId: params.deviceTypeId,
+      resolutionWidth: 1920,
+      resolutionHeight: 1080,
+    },
+  });
+}
+
 export async function createTestClient() {
   return prisma.client.create({ data: { name: unique("Teszt Ügyfél Kft.") } });
 }

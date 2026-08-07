@@ -216,6 +216,26 @@ async function main() {
     1,
   );
 
+  // ── Eszköz-beruházás (CAPEX) példa — REQ-M2-02 ───────────────────────
+  const alfaScreen = await prisma.device.findFirstOrThrow({
+    where: { locationId: locAlfa.id, deviceTypeId: screenType.id },
+  });
+  await prisma.deviceCapex.upsert({
+    where: { id: "seed-capex-alfa-screen" },
+    update: {},
+    create: {
+      id: "seed-capex-alfa-screen",
+      deviceId: alfaScreen.id,
+      purchaseMinor: 1_800_000_00,
+      installationMinor: 150_000_00,
+      cablingMinor: 80_000_00,
+      ancillaryMinor: 0,
+      usefulLifeMonths: 60,
+      purchaseDate: utcDate(2024, 9, 1),
+      notes: "Kijelző + tartókonzol + telepítés (2024. szeptember).",
+    },
+  });
+
   // ── Bérbeadók + keret- és egyedi szerződések ─────────────────────────
   // Demobox mindhárom helyszíne EGY bérbeadóhoz tartozik ("Demo Box") —
   // ez a hálózat sajátossága, nem a modell megkötése. A Mallscreen két

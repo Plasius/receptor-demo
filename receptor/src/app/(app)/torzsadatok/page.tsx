@@ -2,6 +2,8 @@ import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { getNetworkSummaries } from "@/server/masterdata/queries";
 import { getActiveAgreement } from "@/server/contracts/queries";
+import { computeMonthlyAmortizationMinor, computeCapexTotalMinor } from "@/server/finance/capex";
+import { monthRange } from "@/lib/dates";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hu } from "@/lib/hu";
@@ -16,7 +18,7 @@ import { ClientsSection } from "./clients-section";
 export default async function TorzsadatokPage() {
   await requirePermission("manageMasterData");
 
-  const [networkSummaries, locations, deviceTypes, devices, clients, landlordRows, frameworkContracts] =
+  const [networkSummaries, locations, deviceTypes, devices, clients, landlordRows, frameworkContracts, costInvoiceDocuments] =
     await Promise.all([
       getNetworkSummaries(),
       prisma.location.findMany({
@@ -25,7 +27,7 @@ export default async function TorzsadatokPage() {
       }),
       prisma.deviceType.findMany({ orderBy: { name: "asc" } }),
       prisma.device.findMany({
-        include: { location: { include: { network: true } }, deviceType: true },
+        include: { location: { include: { network: true } }, deviceType: true, capex: true },
         orderBy: { assetId: "asc" },
       }),
       prisma.client.findMany({ orderBy: { name: "asc" } }),
@@ -34,7 +36,15 @@ export default async function TorzsadatokPage() {
         include: { frameworkContracts: { include: { locationAgreements: true }, orderBy: { startDate: "desc" } } },
       }),
       prisma.frameworkContract.findMany({ include: { landlord: true }, orderBy: { startDate: "desc" } }),
+      prisma.document.findMany({
+        where: { purpose: "cost_invoice", status: "approved" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, filename: true },
+      }),
     ]);
+
+  const now = new Date();
+  const { start: currentMonthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
   const locationsWithAgreement = await Promise.all(
     locations.map(async (l) => {
@@ -140,9 +150,23 @@ export default async function TorzsadatokPage() {
               resolutionWidth: d.resolutionWidth,
               resolutionHeight: d.resolutionHeight,
               active: d.active,
+              capex: d.capex.map((c) => ({
+                id: c.id,
+                purchaseMinor: c.purchaseMinor,
+                installationMinor: c.installationMinor,
+                cablingMinor: c.cablingMinor,
+                ancillaryMinor: c.ancillaryMinor,
+                totalMinor: computeCapexTotalMinor(c),
+                usefulLifeMonths: c.usefulLifeMonths,
+                purchaseDate: c.purchaseDate.toISOString().slice(0, 10),
+                monthlyAmortizationMinor: computeMonthlyAmortizationMinor(c, currentMonthStart) ?? 0,
+                supplierDocumentId: c.supplierDocumentId,
+                notes: c.notes,
+              })),
             }))}
             locations={locations.map((l) => ({ id: l.id, name: l.name, networkName: l.network.name }))}
             deviceTypes={deviceTypes.map((d) => ({ id: d.id, name: d.name }))}
+            documents={costInvoiceDocuments.map((doc) => ({ id: doc.id, name: doc.filename }))}
           />
         </TabsContent>
         <TabsContent value="clients" className="pt-4">

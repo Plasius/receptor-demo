@@ -6,6 +6,7 @@ import { runInvoiceIssue, runInvoiceStatusCheck, runCampaignMonthlyInvoice } fro
 import { runDeadlineSweep } from "./deadlines";
 import { runRentAccrual } from "./rent-accrual";
 import { runLandlordPaymentDrafts } from "./landlord-payments";
+import { runDeviceAmortization } from "./device-amortization";
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
@@ -30,6 +31,9 @@ export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
   },
   landlord_payment_draft: async () => {
     await runLandlordPaymentDrafts();
+  },
+  device_amortization: async () => {
+    await runDeviceAmortization();
   },
 };
 

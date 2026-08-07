@@ -352,8 +352,35 @@ model Device {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
+  capex DeviceCapex[]
+
   @@index([locationId])
   @@index([deviceTypeId])
+}
+
+/// REQ-M2-02: egy eszközre eső beruházási tétel (vétel + telepítés + kábelezés
+/// + egyéb) és annak élettartama — a scheduler ebből képez havi lineáris
+/// écsökkenési FinanceEntry-t (nem cash-tétel: a tényleges kiadás a
+/// vásárláskor történt, ez csak az EBIT-et terheli utólag, D&A-ként). Egy
+/// eszközre időben több tétel is felvehető (pl. utólagos kábelezés-bővítés),
+/// mindegyik saját ütemezéssel amortizálódik.
+model DeviceCapex {
+  id                 String    @id @default(cuid())
+  deviceId           String
+  device             Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  purchaseMinor      Int
+  installationMinor  Int       @default(0)
+  cablingMinor       Int       @default(0)
+  ancillaryMinor     Int       @default(0)
+  supplierDocumentId String?
+  supplierDocument   Document? @relation(fields: [supplierDocumentId], references: [id], onDelete: SetNull)
+  usefulLifeMonths   Int
+  purchaseDate       DateTime
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([deviceId])
 }
 
 model Client {
@@ -645,6 +672,7 @@ model Document {
   extractionRuns ExtractionRun[]
   campaign       Campaign?
   financeEntry   FinanceEntry?
+  deviceCapex    DeviceCapex[]
 
   @@index([status])
   @@index([purpose])

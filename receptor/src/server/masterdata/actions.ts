@@ -9,6 +9,7 @@ import {
   locationSchema,
   deviceTypeSchema,
   deviceSchema,
+  deviceCapexSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
 import { findBookingBlockingSlotReduction } from "@/server/booking/queries";
@@ -173,6 +174,30 @@ export async function deleteDeviceAction(id: string): Promise<ActionResult> {
 
   await prisma.device.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Device", entityId: id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+// ── Eszköz-beruházás (CAPEX) ───────────────────────────────────────────
+
+export async function createDeviceCapexAction(formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const parsed = deviceCapexSchema.safeParse(formToRecord(formData));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+
+  const capex = await prisma.deviceCapex.create({ data: parsed.data });
+  await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceCapex", entityId: capex.id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+export async function deleteDeviceCapexAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.deviceCapex.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen beruházási tétel." };
+
+  await prisma.deviceCapex.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "DeviceCapex", entityId: id });
   revalidatePath("/torzsadatok");
   return { ok: true };
 }
