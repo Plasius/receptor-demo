@@ -170,6 +170,7 @@ export const hu = {
     expectedPlays: "Elvárt",
     deliveryRatio: "Teljesítés",
     belowGuarantee: "97% alatt",
+    downloadReport: "Igazolás (PDF)",
   },
   audit: {
     action: {

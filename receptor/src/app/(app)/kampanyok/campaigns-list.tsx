@@ -9,6 +9,7 @@ import {
   recordProofSentAction,
   recordAcceptanceAction,
 } from "@/server/campaign/actions";
+import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,7 +70,15 @@ type CampaignRow = {
 };
 
 /** Machine-measured delivery for the current month, alongside the client sign-off columns. */
-function DeliveryCell({ delivery }: { delivery: CampaignRow["delivery"] }) {
+function DeliveryCell({
+  delivery,
+  campaignId,
+  period,
+}: {
+  delivery: CampaignRow["delivery"];
+  campaignId: string;
+  period: string;
+}) {
   if (!delivery || delivery.expectedPlays === 0) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
@@ -81,6 +90,17 @@ function DeliveryCell({ delivery }: { delivery: CampaignRow["delivery"] }) {
         {delivery.deliveredPlays.toLocaleString("hu-HU")} / {delivery.expectedPlays.toLocaleString("hu-HU")}
       </p>
       {delivery.belowGuarantee && <Badge variant="destructive">{hu.signage.belowGuarantee}</Badge>}
+      {/* The report reads persisted aggregates, so it only exists once the
+          daily aggregation job has run for the period. */}
+      <a
+        className="inline-flex items-center gap-1 underline"
+        href={`/api/proof-of-play/${campaignId}/${period}/pdf`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <Download className="size-3" />
+        {hu.signage.downloadReport}
+      </a>
     </div>
   );
 }
@@ -264,10 +284,12 @@ export function CampaignsList({
   campaigns,
   canEdit,
   currentUserId,
+  period,
 }: {
   campaigns: CampaignRow[];
   canEdit: boolean;
   currentUserId: string;
+  period: string;
 }) {
   return (
     <Card>
@@ -315,7 +337,7 @@ export function CampaignsList({
                   <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />
                 </TableCell>
                 <TableCell>
-                  <DeliveryCell delivery={c.delivery} />
+                  <DeliveryCell delivery={c.delivery} campaignId={c.id} period={period} />
                 </TableCell>
                 <TableCell>
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />

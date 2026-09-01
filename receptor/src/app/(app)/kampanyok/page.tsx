@@ -52,6 +52,7 @@ export default async function KampanyokPage() {
         }))}
         canEdit={canEdit}
         currentUserId={user.id}
+        period={`${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}`}
       />
     </div>
   );
