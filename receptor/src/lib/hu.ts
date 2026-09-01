@@ -186,6 +186,7 @@ export const hu = {
       agreement_expiry: "Egyedi szerződés lejárat",
       proof_sent: "Igazoló kép küldése",
       proof_acceptance: "Elfogadási ablak",
+      delivery_shortfall: "Teljesítési hiány (97% alatt)",
       statutory_vat: "ÁFA-bevallás",
       statutory_socho: "Szocho-bevallás",
       statutory_tao: "TAO-bevallás",

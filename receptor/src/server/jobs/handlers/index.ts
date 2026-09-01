@@ -8,6 +8,9 @@ import { runRentAccrual } from "./rent-accrual";
 import { runLandlordPaymentDrafts } from "./landlord-payments";
 import { runDeviceAmortization } from "./device-amortization";
 import { runScheduledExport } from "./scheduled-export";
+import { runPlayLogAggregate } from "./playlog-aggregate";
+import { runDeliveryRunRateCheck } from "./delivery-runrate";
+import { runPlayLogPurge } from "./playlog-purge";
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
@@ -38,6 +41,15 @@ export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
   },
   scheduled_export: async () => {
     await runScheduledExport();
+  },
+  playlog_aggregate: async () => {
+    await runPlayLogAggregate();
+  },
+  delivery_runrate_check: async () => {
+    await runDeliveryRunRateCheck();
+  },
+  playlog_purge: async () => {
+    await runPlayLogPurge();
   },
 };
 

@@ -3,7 +3,7 @@ import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
 import { hu } from "@/lib/hu";
 import { listCampaigns } from "@/server/campaign/queries";
-import { getCampaignDeliveryForMonth } from "@/server/signage/queries";
+import { getCampaignDelivery } from "@/server/signage/queries";
 import { monthRange } from "@/lib/dates";
 import { CampaignsList } from "./campaigns-list";
 
@@ -12,13 +12,14 @@ export default async function KampanyokPage() {
   const canEdit = can(user.role, "manageCampaigns");
 
   // Delivery is measured against the calendar month because the 97% guarantee
-  // is itself monthly (FM-03). Computed live from PlayLog here; Phase 4
-  // persists the same figures so they outlive the 60-day raw-log purge.
+  // is itself monthly (FM-03). getCampaignDelivery reads live PlayLog for the
+  // current month and the persisted rollup for past ones, so the figures stay
+  // correct after the 60-day raw-log purge.
   const now = new Date();
   const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
   const [campaigns, delivery] = await Promise.all([
     listCampaigns(),
-    getCampaignDeliveryForMonth(monthStart, monthEnd),
+    getCampaignDelivery(monthStart, monthEnd, now),
   ]);
 
   return (

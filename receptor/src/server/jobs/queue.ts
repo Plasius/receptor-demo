@@ -11,7 +11,10 @@ export type JobType =
   | "rent_accrual"
   | "landlord_payment_draft"
   | "device_amortization"
-  | "scheduled_export";
+  | "scheduled_export"
+  | "playlog_aggregate"
+  | "delivery_runrate_check"
+  | "playlog_purge";
 
 /** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
 export async function enqueueJob(

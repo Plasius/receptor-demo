@@ -509,3 +509,214 @@ export async function getCampaignDeliveryForMonth(
   }
   return result;
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// Monthly aggregation, run-rate projection and retention
+// ─────────────────────────────────────────────────────────────────────────
+
+export type CampaignNetworkAggregate = {
+  campaignId: string;
+  networkId: string;
+  expectedPlayCount: number;
+  playCount: number;
+  playedMs: number;
+  deliveryRatio: number;
+  deviceCount: number;
+};
+
+/**
+ * Per campaign and network figures for one month, ready to persist.
+ *
+ * Includes pairs that delivered nothing but were expected to: a campaign that
+ * played zero times is exactly the case the 97% guarantee exists to catch, so
+ * it must produce a row rather than being absent from the rollup.
+ */
+export async function computeCampaignNetworkAggregates(
+  monthStart: Date,
+  monthEnd: Date,
+): Promise<CampaignNetworkAggregate[]> {
+  const delivered = await prisma.playLog.groupBy({
+    by: ["campaignId", "networkId"],
+    where: { campaignId: { not: null }, hourStart: { gte: monthStart, lt: monthEnd } },
+    _sum: { playCount: true, playedMs: true },
+  });
+
+  const bookings = await prisma.booking.findMany({
+    where: {
+      campaignId: { not: null },
+      status: { not: "cancelled" },
+      startDate: { lt: monthEnd },
+      endDate: { gt: monthStart },
+    },
+    include: { network: true },
+  });
+
+  const deviceCounts = new Map<string, number>();
+  for (const networkId of new Set([...bookings.map((b) => b.networkId), ...delivered.map((d) => d.networkId)])) {
+    deviceCounts.set(networkId, await countActiveDevices(networkId));
+  }
+
+  const key = (campaignId: string, networkId: string) => `${campaignId}::${networkId}`;
+  const rows = new Map<string, CampaignNetworkAggregate>();
+
+  for (const booking of bookings) {
+    if (!booking.campaignId) continue;
+    const k = key(booking.campaignId, booking.networkId);
+    const deviceCount = deviceCounts.get(booking.networkId) ?? 0;
+    const expected = computeExpectedPlayCount({
+      playsPerHourPerSlot: computePlaysPerHourPerSlot(booking.network.slotCount, booking.network.slotDurationSec),
+      hours: computeOverlapHours(booking.startDate, booking.endDate, monthStart, monthEnd),
+      deviceCount,
+    });
+    const existing = rows.get(k);
+    rows.set(k, {
+      campaignId: booking.campaignId,
+      networkId: booking.networkId,
+      // A campaign may hold several slots on one network; each is sold separately.
+      expectedPlayCount: (existing?.expectedPlayCount ?? 0) + expected,
+      playCount: existing?.playCount ?? 0,
+      playedMs: existing?.playedMs ?? 0,
+      deliveryRatio: 0,
+      deviceCount,
+    });
+  }
+
+  for (const row of delivered) {
+    if (!row.campaignId) continue;
+    const k = key(row.campaignId, row.networkId);
+    const existing = rows.get(k);
+    rows.set(k, {
+      campaignId: row.campaignId,
+      networkId: row.networkId,
+      expectedPlayCount: existing?.expectedPlayCount ?? 0,
+      playCount: row._sum.playCount ?? 0,
+      playedMs: row._sum.playedMs ?? 0,
+      deliveryRatio: 0,
+      deviceCount: existing?.deviceCount ?? deviceCounts.get(row.networkId) ?? 0,
+    });
+  }
+
+  return [...rows.values()].map((r) => ({
+    ...r,
+    deliveryRatio: computeDeliveryRatio(r.playCount, r.expectedPlayCount),
+  }));
+}
+
+export type DeliveryProjection = {
+  campaignId: string;
+  deliveredPlays: number;
+  expectedPlays: number;
+  elapsedFraction: number;
+  projectedPlays: number;
+  projectedRatio: number;
+  belowGuarantee: boolean;
+};
+
+/**
+ * Minimum share of the month that must have elapsed before a projection is
+ * trusted. On day one a handful of missing plays extrapolates to an enormous
+ * apparent shortfall, and an alert nobody can act on is an alert people learn
+ * to ignore.
+ */
+const MIN_ELAPSED_FRACTION_FOR_PROJECTION = 24 / (30 * 24);
+
+/**
+ * Projects month-end delivery from the run rate so far (FM-03 asks for a daily
+ * projection rather than a post-hoc monthly check, because by month end the
+ * shortfall is already contractual).
+ */
+export function projectDelivery(params: {
+  campaignId: string;
+  deliveredPlays: number;
+  expectedPlays: number;
+  monthStart: Date;
+  monthEnd: Date;
+  now: Date;
+}): DeliveryProjection | null {
+  const { campaignId, deliveredPlays, expectedPlays, monthStart, monthEnd, now } = params;
+  if (expectedPlays <= 0) return null;
+  // Guard against unusable inputs: NaN would compare false against the
+  // guarantee threshold and silently suppress a real shortfall alert.
+  if (!Number.isFinite(now.getTime()) || !Number.isFinite(monthStart.getTime()) || !Number.isFinite(monthEnd.getTime())) {
+    return null;
+  }
+  if (!Number.isFinite(deliveredPlays)) return null;
+
+  const totalMs = monthEnd.getTime() - monthStart.getTime();
+  const elapsedMs = Math.min(Math.max(now.getTime() - monthStart.getTime(), 0), totalMs);
+  const elapsedFraction = totalMs > 0 ? elapsedMs / totalMs : 0;
+  if (elapsedFraction < MIN_ELAPSED_FRACTION_FOR_PROJECTION) return null;
+
+  const projectedPlays = Math.round(deliveredPlays / elapsedFraction);
+  const projectedRatio = computeDeliveryRatio(projectedPlays, expectedPlays);
+
+  return {
+    campaignId,
+    deliveredPlays,
+    expectedPlays,
+    elapsedFraction,
+    projectedPlays,
+    projectedRatio,
+    belowGuarantee: projectedRatio < DELIVERY_GUARANTEE_RATIO,
+  };
+}
+
+/** Delivery for a past month, read from the persisted rollup rather than raw logs (which are purged at 60 days). */
+export async function getPersistedCampaignDelivery(monthStart: Date): Promise<Map<string, CampaignDeliveryRow>> {
+  const rows = await prisma.campaignPlayAggregate.findMany({ where: { periodStart: monthStart } });
+
+  const byCampaign = new Map<string, CampaignDeliveryRow>();
+  for (const row of rows) {
+    const existing = byCampaign.get(row.campaignId);
+    const deliveredPlays = (existing?.deliveredPlays ?? 0) + row.playCount;
+    const expectedPlays = (existing?.expectedPlays ?? 0) + row.expectedPlayCount;
+    const deliveryRatio = computeDeliveryRatio(deliveredPlays, expectedPlays);
+    byCampaign.set(row.campaignId, {
+      campaignId: row.campaignId,
+      deliveredPlays,
+      expectedPlays,
+      deliveryRatio,
+      belowGuarantee: expectedPlays > 0 && deliveryRatio < DELIVERY_GUARANTEE_RATIO,
+    });
+  }
+  return byCampaign;
+}
+
+/**
+ * Delivery for any month: live from PlayLog for the current month (aggregates
+ * are only refreshed daily), from the persisted rollup for past months (raw
+ * rows may already be gone).
+ */
+export async function getCampaignDelivery(
+  monthStart: Date,
+  monthEnd: Date,
+  now: Date = new Date(),
+): Promise<Map<string, CampaignDeliveryRow>> {
+  const isCurrentMonth = now >= monthStart && now < monthEnd;
+  return isCurrentMonth
+    ? getCampaignDeliveryForMonth(monthStart, monthEnd)
+    : getPersistedCampaignDelivery(monthStart);
+}
+
+/** Distinct UTC month starts present in PlayLog older than the retention horizon. */
+export async function findPurgeableMonths(now: Date = new Date()): Promise<Date[]> {
+  const cutoff = new Date(now.getTime() - PLAY_LOG_RETENTION_DAYS * 24 * 3_600_000);
+  const oldest = await prisma.playLog.findFirst({
+    where: { hourStart: { lt: cutoff } },
+    orderBy: { hourStart: "asc" },
+    select: { hourStart: true },
+  });
+  if (!oldest) return [];
+
+  const months: Date[] = [];
+  const cutoffMonth = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth(), 1));
+  let cursor = new Date(Date.UTC(oldest.hourStart.getUTCFullYear(), oldest.hourStart.getUTCMonth(), 1));
+
+  // Only whole months strictly before the cutoff's own month are purgeable —
+  // the cutoff month still contains rows inside the retention window.
+  while (cursor < cutoffMonth) {
+    months.push(cursor);
+    cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
+  }
+  return months;
+}

@@ -107,6 +107,21 @@ async function checkDeviceAmortization(): Promise<void> {
   await enqueueJob("device_amortization", {});
 }
 
+async function enqueuePlayLogAggregate(): Promise<void> {
+  await enqueueJob("playlog_aggregate", {});
+}
+
+async function enqueueDeliveryRunRateCheck(): Promise<void> {
+  await enqueueJob("delivery_runrate_check", {});
+}
+
+/** Retention purge — a hónap első napján, miután az aggregálás lefutott. */
+async function checkPlayLogPurge(): Promise<void> {
+  const today = new Date();
+  if (today.getUTCDate() !== 1) return;
+  await enqueueJob("playlog_purge", {});
+}
+
 /** REQ-M12-09: heti ütemezett export — minden hétfőn. */
 async function checkScheduledExport(): Promise<void> {
   const today = new Date();
@@ -157,6 +172,20 @@ export function startScheduler(): void {
 
   cron.schedule("0 6 * * *", () => {
     checkScheduledExport().catch((e) => logger.error({ err: e }, "ütemezett export hiba"));
+  });
+
+  cron.schedule("0 2 * * *", () => {
+    enqueuePlayLogAggregate().catch((e) => logger.error({ err: e }, "lejátszás-aggregálási hiba"));
+  });
+
+  cron.schedule("0 7 * * *", () => {
+    enqueueDeliveryRunRateCheck().catch((e) => logger.error({ err: e }, "teljesítés-vetítési hiba"));
+  });
+
+  // 8:00 — jóval a 2:00-s aggregálás után, hogy a purge sose előzze meg azt
+  // az összesítést, amitől a saját biztonsági feltétele függ.
+  cron.schedule("0 8 1 * *", () => {
+    checkPlayLogPurge().catch((e) => logger.error({ err: e }, "lejátszás-napló purge hiba"));
   });
 
   logger.info("scheduler elindítva");
