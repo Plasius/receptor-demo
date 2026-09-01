@@ -144,7 +144,10 @@ describe("runDeadlineSweep — proof-of-play (REQ: 48h proof-sent + 2 working da
     });
     await runDeadlineSweep();
 
-    await prisma.campaign.update({ where: { id: campaign.id }, data: { proofSentAt: d("2026-08-11") } });
+    // Relative to "now", not a hard-coded date: the assertion below requires the
+    // 2-working-day acceptance window to still be OPEN, which a fixed past date
+    // stops satisfying as soon as real time moves past it.
+    await prisma.campaign.update({ where: { id: campaign.id }, data: { proofSentAt: new Date() } });
     await runDeadlineSweep();
 
     const proofSent = await prisma.deadline.findUnique({

@@ -69,3 +69,13 @@ npm run start
 
 Lásd: [DEPLOY.md](./DEPLOY.md) — systemd, Caddy, biztonsági mentés, Docker nélküli
 otthoni szerveres telepítéshez.
+
+## Kód-konvenciók
+
+A kód, az API-k, az adatbázis-séma és az új kódkommentek **angolul** vannak, a
+felhasználói felület **magyarul** (`src/lib/hu.ts`). A magyar↔angol
+szakszó-megfeleltetést és a konvenció részleteit lásd:
+[`docs/glossary.md`](docs/glossary.md).
+
+Az Android lejátszó és a Receptor közti interfész-szerződés:
+[`docs/player-api.md`](docs/player-api.md).
