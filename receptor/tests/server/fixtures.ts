@@ -85,6 +85,23 @@ export async function createTestDevice(params: { locationId: string; deviceTypeI
   });
 }
 
+export async function createTestMediaAsset(params: { widthPx?: number; heightPx?: number; durationSec?: number } = {}) {
+  const hash = unique("hash");
+  return prisma.mediaAsset.create({
+    data: {
+      filename: `${hash}.mp4`,
+      contentHash: hash,
+      mimeType: "video/mp4",
+      sizeBytes: 1024,
+      storagePath: `/storage/media/${hash}.mp4`,
+      mediaType: "video",
+      durationSec: params.durationSec ?? 10,
+      widthPx: params.widthPx ?? 1920,
+      heightPx: params.heightPx ?? 1080,
+    },
+  });
+}
+
 export async function createTestClient() {
   return prisma.client.create({ data: { name: unique("Teszt Ügyfél Kft.") } });
 }

@@ -1,0 +1,154 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/server/db/client";
+import {
+  getDeviceNetwork,
+  getActiveBookingsForDate,
+  countActiveDevices,
+  buildPlaylistSlots,
+  hashPlaylist,
+} from "@/server/signage/queries";
+import {
+  createTestNetwork,
+  createTestLocation,
+  createTestDeviceType,
+  createTestDevice,
+  createTestClient,
+  createTestBooking,
+  createTestMediaAsset,
+} from "./fixtures";
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+async function networkWithDevice() {
+  const network = await createTestNetwork();
+  const location = await createTestLocation(network.id, "active");
+  const deviceType = await createTestDeviceType();
+  const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+  return { network, location, device };
+}
+
+describe("getDeviceNetwork", () => {
+  it("resolves a device to its network through its location", async () => {
+    const { network, device } = await networkWithDevice();
+    const resolved = await getDeviceNetwork(device.id);
+    expect(resolved?.id).toBe(network.id);
+  });
+
+  it("returns null for an unknown device rather than throwing", async () => {
+    expect(await getDeviceNetwork("does-not-exist")).toBeNull();
+  });
+});
+
+describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
+  it("includes a booking on its start date and excludes it on its end date", async () => {
+    const { network } = await networkWithDevice();
+    const client = await createTestClient();
+    await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+
+    expect(await getActiveBookingsForDate(network.id, d("2026-09-01"))).toHaveLength(1);
+    expect(await getActiveBookingsForDate(network.id, d("2026-09-30"))).toHaveLength(1);
+    // End date is exclusive — this is the boundary that decides whether a
+    // screen is still playing a finished campaign.
+    expect(await getActiveBookingsForDate(network.id, d("2026-10-01"))).toHaveLength(0);
+    expect(await getActiveBookingsForDate(network.id, d("2026-08-31"))).toHaveLength(0);
+  });
+
+  it("excludes cancelled bookings", async () => {
+    const { network } = await networkWithDevice();
+    const client = await createTestClient();
+    await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 1,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+      status: "cancelled",
+    });
+    expect(await getActiveBookingsForDate(network.id, d("2026-09-15"))).toHaveLength(0);
+  });
+
+  it("carries the bound media through to the playlist, with its content hash", async () => {
+    const { network } = await networkWithDevice();
+    const client = await createTestClient();
+    const media = await createTestMediaAsset();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 2,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+
+    const bookings = await getActiveBookingsForDate(network.id, d("2026-09-15"));
+    const slots = buildPlaylistSlots(
+      { slotCount: network.slotCount, slotDurationSec: network.slotDurationSec, programmaticSlotIndex: null },
+      bookings,
+    );
+
+    expect(slots[2].kind).toBe("direct");
+    expect(slots[2].media?.contentHash).toBe(media.contentHash);
+    expect(slots[2].media?.url).toBe(`/api/player/media/${media.id}`);
+  });
+});
+
+describe("countActiveDevices", () => {
+  it("counts only active devices on the network — the expected-play multiplier", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+    const inactive = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+    await prisma.device.update({ where: { id: inactive.id }, data: { active: false } });
+
+    expect(await countActiveDevices(network.id)).toBe(1);
+  });
+});
+
+describe("end-to-end playlist resolution", () => {
+  it("resolves a mixed loop: sold slots, an empty slot and the reserved programmatic slot", async () => {
+    const { network, device } = await networkWithDevice();
+    const client = await createTestClient();
+    const media = await createTestMediaAsset();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.network.update({ where: { id: network.id }, data: { programmaticSlotIndex: 5 } });
+
+    const resolvedNetwork = await getDeviceNetwork(device.id);
+    expect(resolvedNetwork).not.toBeNull();
+
+    const loop = {
+      slotCount: resolvedNetwork!.slotCount,
+      slotDurationSec: resolvedNetwork!.slotDurationSec,
+      programmaticSlotIndex: resolvedNetwork!.programmaticSlotIndex,
+    };
+    const bookings = await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15"));
+    const slots = buildPlaylistSlots(loop, bookings);
+
+    expect(slots).toHaveLength(6);
+    expect(slots[0].kind).toBe("direct");
+    expect(slots[1].kind).toBe("empty");
+    expect(slots[5].kind).toBe("programmatic");
+
+    // The hash must be reproducible from a second independent resolution,
+    // otherwise players would re-download media on every poll.
+    const again = buildPlaylistSlots(loop, await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15")));
+    expect(hashPlaylist(loop, again)).toBe(hashPlaylist(loop, slots));
+  });
+});

@@ -28,18 +28,21 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  sessions              Session[]
-  auditLogs             AuditLog[]
-  documents             Document[]
-  bookings              Booking[]
-  financeEntries        FinanceEntry[]
-  invoices              Invoice[]
-  deadlines             Deadline[]
-  locationStatusChanges LocationStatusHistory[]
-  landlordPaymentsCreated  LandlordPayment[] @relation("LandlordPaymentCreatedBy")
-  landlordPaymentsApproved LandlordPayment[] @relation("LandlordPaymentApprovedBy")
-  campaignsCreated         Campaign[]        @relation("CampaignCreatedBy")
-  campaignsApproved        Campaign[]        @relation("CampaignApprovedBy")
+  sessions                   Session[]
+  auditLogs                  AuditLog[]
+  documents                  Document[]
+  bookings                   Booking[]
+  financeEntries             FinanceEntry[]
+  invoices                   Invoice[]
+  deadlines                  Deadline[]
+  locationStatusChanges      LocationStatusHistory[]
+  landlordPaymentsCreated    LandlordPayment[]       @relation("LandlordPaymentCreatedBy")
+  landlordPaymentsApproved   LandlordPayment[]       @relation("LandlordPaymentApprovedBy")
+  campaignsCreated           Campaign[]              @relation("CampaignCreatedBy")
+  campaignsApproved          Campaign[]              @relation("CampaignApprovedBy")
+  mediaAssets                MediaAsset[]
+  playLogCorrectionsMade     PlayLogCorrection[]     @relation("PlayLogCorrectionRequestedBy")
+  playLogCorrectionsApproved PlayLogCorrection[]     @relation("PlayLogCorrectionApprovedBy")
 
   @@index([email])
 }
@@ -104,20 +107,26 @@ model Job {
 // ─────────────────────────────────────────────────────────────────────────
 
 model Network {
-  id              String   @id @default(cuid())
-  name            String   @unique
-  description     String?
-  slotCount       Int      @default(6)
-  slotDurationSec Int      @default(10)
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  name                  String   @unique
+  description           String?
+  slotCount             Int      @default(6)
+  slotDurationSec       Int      @default(10)
+  /// Index of the loop slot reserved for programmatic (SSP) demand, or null when
+  /// every slot is direct-sold. Expressed as an index rather than a hardcoded
+  /// "5 direct + 1 programmatic" rule so slotCount stays configurable per
+  /// network (REQ-M13-02) — Demobox is 6x10s, Mallscreen is 4x15s.
+  programmaticSlotIndex Int?
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   locations              Location[]
   bookings               Booking[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
   landlordPaymentLines   LandlordPaymentLine[]
+  playLogs               PlayLog[]
 }
 
 /// status: "planned" | "active" | "suspended" | "closed"
@@ -361,10 +370,43 @@ model Device {
   routerIdentifier String?
   simIdentifier    String?
 
+  // ── Signage player: registration ──────────────────────────────────────
+  /// Single-use, operator-generated token the Android player exchanges for a
+  /// permanent secret. Cleared/marked used on successful registration.
+  registrationToken          String?   @unique
+  registrationTokenExpiresAt DateTime?
+  registrationTokenUsedAt    DateTime?
+  /// SHA-256 of the device bearer secret — deliberately NOT bcrypt. The secret
+  /// is 256 bits of machine randomness, so there is nothing to brute-force;
+  /// bcrypt would only burn CPU on every 60s heartbeat. User passwords stay
+  /// bcrypt (see User.passwordHash). Null means the device is revoked.
+  playerSecretHash           String?
+  registeredAt               DateTime?
+
+  // ── Signage player: runtime telemetry (latest sample only) ────────────
+  // Online/offline is derived from lastSeenAt age, never stored, and uptime
+  // history is derived from PlayLog coverage — so no health-history table.
+  lastSeenAt           DateTime?
+  lastSeenIp           String?
+  playerAppVersion     String?
+  /// serverTime - device sentAt, in seconds. FM-30 names unsynchronised device
+  /// clocks as a cause of evidence loss, so drift is measured every heartbeat.
+  lastClockOffsetSec   Int?
+  /// Playlist hash the device reports actually running. Differing from the
+  /// current server-side hash means booked content is not live yet (FM-59).
+  lastPlaylistVersion  String?
+  lastFreeStorageBytes BigInt?
+  lastFreeMemoryBytes  BigInt?
+  lastUptimeSec        Int?
+  lastScreenOn         Boolean?
+  lastNetworkType      String?
+  lastPlaybackError    String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  capex DeviceCapex[]
+  capex    DeviceCapex[]
+  playLogs PlayLog[]
 
   @@index([locationId])
   @@index([deviceTypeId])
@@ -470,6 +512,8 @@ model Campaign {
   bookings       Booking[]
   invoices       Invoice[]
   financeEntries FinanceEntry[]
+  playLogs       PlayLog[]
+  playAggregates CampaignPlayAggregate[]
 
   @@index([clientId])
 }
@@ -483,28 +527,33 @@ model Campaign {
 /// networkId + slotIndex mellett, átfedő [startDate, endDate) intervallumon,
 /// status != "cancelled" esetén áll fenn.
 model Booking {
-  id          String    @id @default(cuid())
-  networkId   String
-  network     Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  slotIndex   Int
-  startDate   DateTime
-  endDate     DateTime
-  mediaName   String
-  clientId    String
-  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  campaignId  String?
-  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  id           String      @id @default(cuid())
+  networkId    String
+  network      Network     @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  slotIndex    Int
+  startDate    DateTime
+  endDate      DateTime
+  mediaName    String
+  /// The actual creative file served to players. mediaName stays as the human
+  /// label; this is what playout binds to. Nullable so pre-signage bookings and
+  /// not-yet-supplied creatives remain valid.
+  mediaAssetId String?
+  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  clientId     String
+  client       Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   /// Fillérben. Kampányhoz kötött foglalásnál ez a HAVI díj (a kampány
   /// minden hónapban, amikor a foglalás aktív, újra számlázza ugyanezt az
   /// összeget) — nem a teljes időszak egyszeri ára.
-  priceMinor  Int       @default(0)
-  currency    String    @default("HUF")
-  status      String    @default("tentative")
-  notes       String?
-  createdById String?
-  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  priceMinor   Int         @default(0)
+  currency     String      @default("HUF")
+  status       String      @default("tentative")
+  notes        String?
+  createdById  String?
+  createdBy    User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
   /// Kreatív-ellenőrzés eredménye — a videófájlt magát NEM tároljuk, csak az
   /// ellenőrzés kimenetét. status: "passed" | "failed" | null (még nem
@@ -515,10 +564,141 @@ model Booking {
   creativeCheckedAt    DateTime?
 
   financeEntries FinanceEntry[]
+  playLogs       PlayLog[]
 
   @@index([networkId, slotIndex, startDate, endDate])
   @@index([clientId])
   @@index([campaignId])
+  @@index([mediaAssetId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Signage / CMS layer (own Android player backend)
+// ─────────────────────────────────────────────────────────────────────────
+
+/// An advertising creative stored locally under storage/media/, addressed by
+/// content hash. Distinct from Document, which holds paperwork (contracts,
+/// cost invoices) and runs through the Gemini extraction pipeline.
+/// mediaType: "image" | "video"
+model MediaAsset {
+  id           String   @id @default(cuid())
+  filename     String
+  contentHash  String   @unique
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  mediaType    String
+  /// For video this is probed via ffprobe; for images the operator sets it,
+  /// since a still has no intrinsic duration.
+  durationSec  Int
+  widthPx      Int
+  heightPx     Int
+  codecName    String?
+  fps          Float?
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  bookings Booking[]
+  playLogs PlayLog[]
+
+  @@index([mediaType])
+}
+
+/// Proof of play, aggregated to ONE ROW PER DEVICE PER SLOT PER HOUR rather
+/// than per individual play. At 20 screens x 6 slots x 60 plays/hour x 24h,
+/// per-play rows would be ~5.2M/month against ~86k/month hourly — and hourly
+/// granularity is still sufficient evidence for the 97% delivery guarantee.
+///
+/// networkId and campaignId are denormalised so the record survives deletion
+/// of the booking it came from: proof of play must outlive the sales record.
+///
+/// slotKind: "direct" | "programmatic" | "fallback"
+model PlayLog {
+  id           String      @id @default(cuid())
+  deviceId     String
+  /// Restrict, not Cascade: deleting a screen must not silently destroy the
+  /// proof that it played something (FM-30). Deactivate the device instead.
+  device       Device      @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  networkId    String
+  network      Network     @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  bookingId    String?
+  booking      Booking?    @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  mediaAssetId String?
+  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  slotIndex    Int
+  slotKind     String      @default("direct")
+  /// Broadsign Air play id for the programmatic slot. The authoritative proof
+  /// for that slot is the player's own confirm_playback call to Broadsign;
+  /// this copy exists purely for revenue reconciliation.
+  externalRef  String?
+  /// Exact UTC hour bucket this row accounts for.
+  hourStart    DateTime
+  playCount    Int
+  playedMs     Int
+  errorCount   Int         @default(0)
+  reportedAt   DateTime    @default(now())
+
+  corrections PlayLogCorrection[]
+
+  /// The entire idempotency story: a device returning from an outage may
+  /// resubmit its whole buffer and the endpoint upserts on this key, so counts
+  /// land exactly once no matter how many times they are sent.
+  @@unique([deviceId, slotIndex, hourStart])
+  @@index([bookingId, hourStart])
+  @@index([campaignId, hourStart])
+  @@index([networkId, hourStart])
+  @@index([hourStart])
+}
+
+/// Monthly rollup of PlayLog per campaign and network. Raw PlayLog rows are
+/// purged after 60 days; these aggregates are kept indefinitely and are the
+/// permanent evidence behind billing and the 97% delivery guarantee (FM-03).
+model CampaignPlayAggregate {
+  id                String   @id @default(cuid())
+  campaignId        String
+  campaign          Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  periodStart       DateTime
+  networkId         String
+  /// playsPerHourPerSlot x hours in period x number of active devices.
+  /// Never a hardcoded 60 — see computePlaysPerHourPerSlot.
+  expectedPlayCount Int
+  playCount         Int
+  playedMs          Int
+  /// playCount / expectedPlayCount. Below 0.97 exposes us to pro-rata fee loss
+  /// and free make-good inventory under VALL 7.1.
+  deliveryRatio     Float
+  deviceCount       Int
+  computedAt        DateTime @default(now())
+
+  @@unique([campaignId, periodStart, networkId])
+  @@index([periodStart])
+}
+
+/// REQ-M3-08 / FM-30: a manual correction to reported play data. The original
+/// values are retained rather than overwritten, and the approver must differ
+/// from the requester (four-eyes), so corrected telemetry keeps its
+/// evidentiary value in a dispute.
+model PlayLogCorrection {
+  id                 String    @id @default(cuid())
+  playLogId          String
+  playLog            PlayLog   @relation(fields: [playLogId], references: [id], onDelete: Cascade)
+  originalPlayCount  Int
+  originalPlayedMs   Int
+  correctedPlayCount Int
+  correctedPlayedMs  Int
+  reason             String
+  requestedById      String?
+  requestedBy        User?     @relation("PlayLogCorrectionRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedById       String?
+  approvedBy         User?     @relation("PlayLogCorrectionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([playLogId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────

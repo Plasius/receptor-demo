@@ -16,6 +16,10 @@
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
 import bcrypt from "bcryptjs";
+import { createHash, randomBytes } from "node:crypto";
+import { deflateSync, crc32 } from "node:zlib";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 const adapter = new PrismaBetterSqlite3({
   url: process.env.DATABASE_URL ?? "file:./prisma/dev.db",
@@ -860,6 +864,112 @@ async function main() {
       createdById: operatorUser.id,
     },
   });
+
+
+  // ── Signage / CMS layer ───────────────────────────────────────────────
+  // Demobox reserves its 6th slot (index 5) for programmatic demand;
+  // Mallscreen leaves programmaticSlotIndex null so both configurations are
+  // visible from day one. Set explicitly because the upserts above use
+  // `update: {}` and would not touch an already-seeded row.
+  await prisma.network.update({
+    where: { id: demobox.id },
+    data: { programmaticSlotIndex: 5 },
+  });
+  await prisma.network.update({
+    where: { id: mallscreen.id },
+    data: { programmaticSlotIndex: null },
+  });
+
+  // Real, servable media files rather than dangling storagePath rows: the
+  // player API must be testable end to end (download + content-hash check)
+  // before the Android app exists. Generated as solid-colour PNGs with zlib
+  // so seeding needs no ffmpeg and no extra dependency — a solid image
+  // compresses to a few KB even at full portrait resolution.
+  const MEDIA_DIR = path.join(process.cwd(), "storage", "media");
+  mkdirSync(MEDIA_DIR, { recursive: true });
+
+  function pngChunk(type: string, body: Buffer): Buffer {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(body.length);
+    const typeAndBody = Buffer.concat([Buffer.from(type, "ascii"), body]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(typeAndBody) >>> 0);
+    return Buffer.concat([len, typeAndBody, crc]);
+  }
+
+  function solidPng(width: number, height: number, rgb: [number, number, number]): Buffer {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(width, 0);
+    ihdr.writeUInt32BE(height, 4);
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 2; // colour type: truecolour RGB
+    // Each scanline is prefixed with filter byte 0, then width RGB triples.
+    const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: width }, () => Buffer.from(rgb)))]);
+    const raw = Buffer.concat(Array.from({ length: height }, () => row));
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      pngChunk("IHDR", ihdr),
+      pngChunk("IDAT", deflateSync(raw)),
+      pngChunk("IEND", Buffer.alloc(0)),
+    ]);
+  }
+
+  async function upsertMedia(id: string, label: string, rgb: [number, number, number], w: number, h: number) {
+    const buffer = solidPng(w, h, rgb);
+    const contentHash = createHash("sha256").update(buffer).digest("hex");
+    const storagePath = path.join(MEDIA_DIR, `${contentHash}.png`);
+    writeFileSync(storagePath, buffer);
+    return prisma.mediaAsset.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        filename: `${label}.png`,
+        contentHash,
+        mimeType: "image/png",
+        sizeBytes: buffer.length,
+        storagePath,
+        mediaType: "image",
+        durationSec: 10,
+        widthPx: w,
+        heightPx: h,
+        uploadedById: operatorUser.id,
+      },
+    });
+  }
+
+  const mediaPixel = await upsertMedia("seed-media-pixel", "pixel_promo_v1", [220, 60, 60], 1920, 1080);
+  const mediaZoldkert = await upsertMedia("seed-media-zoldkert", "zoldkert_popup_v1", [60, 160, 90], 1920, 1080);
+  const mediaKavezo = await upsertMedia("seed-media-kavezo", "minta_kavezo_kampany_v1", [70, 90, 200], 1920, 1080);
+
+  // Bind creatives to the bookings that drive today's loop. Explicit updates
+  // for the same `update: {}` reason as the networks above.
+  await prisma.booking.update({ where: { id: "seed-booking-due" }, data: { mediaAssetId: mediaPixel.id } });
+  await prisma.booking.update({ where: { id: "seed-booking-receivable" }, data: { mediaAssetId: mediaZoldkert.id } });
+  await prisma.booking.update({ where: { id: "seed-booking-1" }, data: { mediaAssetId: mediaKavezo.id } });
+
+  // One screen carries a pending registration token so the player API can be
+  // exercised with curl before any Android build exists. The token is printed
+  // below; it is single-use and expires in 7 days.
+  const seedRegistrationToken = randomBytes(32).toString("base64url");
+  const registrationTarget = await prisma.device.findFirst({
+    where: { location: { networkId: demobox.id } },
+    orderBy: { assetId: "asc" },
+  });
+  if (registrationTarget) {
+    await prisma.device.update({
+      where: { id: registrationTarget.id },
+      data: {
+        registrationToken: seedRegistrationToken,
+        registrationTokenExpiresAt: new Date(now.getTime() + 7 * DAY),
+        registrationTokenUsedAt: null,
+        playerSecretHash: null,
+        registeredAt: null,
+      },
+    });
+    console.log(`Signage: médiatár + Demobox programmatic slot (index 5) beállítva.`);
+    console.log(`Signage: regisztrációs token a(z) ${registrationTarget.assetId} eszközhöz: ${seedRegistrationToken}`);
+  }
 
   console.log("Foglalások, szerződések és számlák létrehozva.");
   console.log("Seed kész.");
