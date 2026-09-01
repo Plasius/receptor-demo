@@ -7,6 +7,14 @@ import { writeAuditLog } from "@/server/audit/log";
 import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
+import { monthRange } from "@/lib/dates";
+import {
+  getActiveBookingsForDate,
+  buildPlaylistSlots,
+  hashPlaylist,
+  computePlaysPerHourPerSlot,
+  SIMULATED_PLAY_MARKER,
+} from "@/server/signage/queries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -191,4 +199,108 @@ export async function getRegistrationTokenAction(
     return { ok: false, error: "Nincs érvényes, felhasználatlan regisztrációs token." };
   }
   return { ok: true, token: device.registrationToken };
+}
+
+/**
+ * Development helper: makes a screen behave as though a real Android player
+ * were reporting — a heartbeat plus hourly play logs for whatever its network
+ * has booked so far this month.
+ *
+ * Exists so the backend can be exercised end to end before the player app is
+ * written. Two deliberate guardrails, because this system's value rests on its
+ * play data being trustworthy evidence:
+ *
+ *  1. It refuses to run in production. Proof of play underpins billing and the
+ *     97% delivery guarantee; a button that manufactures it must not exist on
+ *     a live deployment.
+ *  2. Every row it writes carries externalRef = "SIMULATED", so fabricated data
+ *     can always be told apart from what a real screen reported.
+ */
+export async function simulatePlayerReportAction(deviceId: string): Promise<ActionResult> {
+  if (process.env.NODE_ENV === "production") {
+    return { ok: false, error: "Szimuláció éles környezetben nem futtatható." };
+  }
+  const actor = await requirePermission("manageMasterData");
+
+  const device = await prisma.device.findUnique({
+    where: { id: deviceId },
+    include: { location: { include: { network: true } } },
+  });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+
+  const network = device.location.network;
+  const now = new Date();
+  const { start: monthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
+
+  const loop = {
+    slotCount: network.slotCount,
+    slotDurationSec: network.slotDurationSec,
+    programmaticSlotIndex: network.programmaticSlotIndex,
+  };
+  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(network.id, now));
+  const playlistVersion = hashPlaylist(loop, slots);
+  const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
+
+  // Present as a registered, healthy player so the fleet view is coherent —
+  // otherwise the row reads "not registered" while reporting telemetry.
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: {
+      registeredAt: device.registeredAt ?? now,
+      lastSeenAt: now,
+      lastSeenIp: "127.0.0.1",
+      playerAppVersion: "szimulátor",
+      lastPlaylistVersion: playlistVersion,
+      lastClockOffsetSec: 0,
+      lastFreeStorageBytes: BigInt(12_884_901_888),
+      lastFreeMemoryBytes: BigInt(512_000_000),
+      lastUptimeSec: Math.floor((now.getTime() - monthStart.getTime()) / 1000),
+      lastScreenOn: true,
+      lastNetworkType: "wifi",
+      lastPlaybackError: null,
+    },
+  });
+
+  // One row per booked slot per completed hour so far this month, which is what
+  // a real player would have uploaded by now.
+  const booked = slots.filter((s) => s.kind === "direct");
+  let written = 0;
+
+  for (let hour = new Date(monthStart); hour < now; hour = new Date(hour.getTime() + 3_600_000)) {
+    if (hour.getTime() + 3_600_000 > now.getTime()) break; // only completed hours
+    for (const slot of booked) {
+      const bookingId = slot.bookingId;
+      const booking = bookingId ? await prisma.booking.findUnique({ where: { id: bookingId } }) : null;
+      await prisma.playLog.upsert({
+        where: {
+          deviceId_slotIndex_hourStart: { deviceId, slotIndex: slot.slotIndex, hourStart: hour },
+        },
+        update: {},
+        create: {
+          deviceId,
+          networkId: network.id,
+          bookingId,
+          campaignId: booking?.campaignId ?? null,
+          mediaAssetId: slot.media?.id ?? null,
+          slotIndex: slot.slotIndex,
+          slotKind: "direct",
+          externalRef: SIMULATED_PLAY_MARKER,
+          hourStart: hour,
+          // Slightly under a perfect loop, as a real screen would be.
+          playCount: perHour - 2,
+          playedMs: (perHour - 2) * network.slotDurationSec * 1000,
+          errorCount: 0,
+        },
+      });
+      written += 1;
+    }
+  }
+
+  await writeAuditLog({ userId: actor.id, action: "update", entityType: "Device", entityId: deviceId });
+  revalidatePath("/lejatszok");
+  revalidatePath("/kampanyok");
+
+  return written === 0
+    ? { ok: false, error: "Nincs mit jelenteni: ezen a hálózaton nincs aktív, kreatívval ellátott foglalás." }
+    : { ok: true };
 }

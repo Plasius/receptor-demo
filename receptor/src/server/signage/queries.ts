@@ -12,6 +12,12 @@ import { prisma } from "@/server/db/client";
  * helpers at the bottom only assemble inputs for them.
  */
 
+/**
+ * Marks simulated play logs so fabricated rows stay identifiable forever, even
+ * if a development database is later copied somewhere it shouldn't be.
+ */
+export const SIMULATED_PLAY_MARKER = "SIMULATED";
+
 /** Raw PlayLog rows are purged after this many days; aggregates are kept forever. */
 export const PLAY_LOG_RETENTION_DAYS = 60;
 

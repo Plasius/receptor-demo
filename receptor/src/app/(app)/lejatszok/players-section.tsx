@@ -2,7 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { issueRegistrationTokenAction, revokePlayerAction, getRegistrationTokenAction } from "@/server/signage/actions";
+import {
+  issueRegistrationTokenAction,
+  revokePlayerAction,
+  getRegistrationTokenAction,
+  simulatePlayerReportAction,
+} from "@/server/signage/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,7 +64,15 @@ function uptime(sec: number | null): string {
   return days > 0 ? `${days} nap ${hours} óra` : `${hours} óra`;
 }
 
-export function PlayersSection({ players, canEdit }: { players: PlayerRow[]; canEdit: boolean }) {
+export function PlayersSection({
+  players,
+  canEdit,
+  canSimulate,
+}: {
+  players: PlayerRow[];
+  canEdit: boolean;
+  canSimulate: boolean;
+}) {
   const [pending, startTransition] = useTransition();
   const [tokenDialog, setTokenDialog] = useState<{ assetId: string; token: string } | null>(null);
 
@@ -85,6 +98,14 @@ export function PlayersSection({ players, canEdit }: { players: PlayerRow[]; can
       const revealed = await getRegistrationTokenAction(player.id);
       if (revealed.ok) setTokenDialog({ assetId: player.assetId, token: revealed.token });
       else toast.error(revealed.error);
+    });
+  }
+
+  function handleSimulate(player: PlayerRow) {
+    startTransition(async () => {
+      const result = await simulatePlayerReportAction(player.id);
+      if (result.ok) toast.success(`${player.assetId}: szimulált jelentés rögzítve.`);
+      else toast.error(result.error);
     });
   }
 
@@ -118,6 +139,21 @@ export function PlayersSection({ players, canEdit }: { players: PlayerRow[]; can
                 {drifting.map((p) => p.assetId).join(", ")}
               </p>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {canSimulate && (
+        <Card>
+          <CardContent className="pt-6 text-sm">
+            <p className="font-medium">Fejlesztői szimuláció</p>
+            <p className="text-muted-foreground">
+              A „Szimulált jelentés” gomb úgy viselkedik, mintha az adott képernyőn futna az Android lejátszó:
+              heartbeat-et küld, és a hónap eddig eltelt óráira lejátszási adatot ír a hálózat aktív, kreatívval
+              ellátott foglalásaira. Így a háttérfeladatok és a teljesítés-nézet az Android app elkészülte előtt is
+              végigpróbálhatók. A szimulált sorok tartósan meg vannak jelölve (<code>externalRef = SIMULATED</code>),
+              és éles környezetben a funkció nem fut le.
+            </p>
           </CardContent>
         </Card>
       )}
@@ -193,6 +229,11 @@ export function PlayersSection({ players, canEdit }: { players: PlayerRow[]; can
                     {canEdit && p.status !== "unregistered" && (
                       <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleRevoke(p)}>
                         Visszavonás
+                      </Button>
+                    )}
+                    {canSimulate && canEdit && (
+                      <Button variant="secondary" size="sm" disabled={pending} onClick={() => handleSimulate(p)}>
+                        Szimulált jelentés
                       </Button>
                     )}
                   </TableCell>

@@ -26,6 +26,7 @@ export default async function LejatszokPage() {
             : null,
         }))}
         canEdit={canEdit}
+        canSimulate={process.env.NODE_ENV !== "production"}
       />
     </div>
   );
