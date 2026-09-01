@@ -1,0 +1,79 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/server/db/client";
+import { authenticateDevice, clientIpFrom } from "@/server/signage/player-auth";
+import { heartbeatRequestSchema } from "@/server/signage/schemas";
+import { getActiveBookingsForDate, buildPlaylistSlots, hashPlaylist } from "@/server/signage/queries";
+
+const NEXT_HEARTBEAT_SECONDS = 60;
+/** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
+const CLOCK_DRIFT_WARNING_SEC = 60;
+
+/**
+ * POST /api/player/heartbeat
+ *
+ * Liveness plus self-reported health. Android is sandboxed and cannot expose
+ * SNMP or a node_exporter-style agent, so the player reports its own vitals
+ * here instead. Only the latest sample is kept — uptime history is derivable
+ * from PlayLog coverage, so no health-history table is needed.
+ */
+export async function POST(req: Request) {
+  const auth = await authenticateDevice(req);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { device } = auth;
+
+  let body: unknown = {};
+  try {
+    body = await req.json();
+  } catch {
+    // A heartbeat with no body still proves liveness, which is its main job.
+    body = {};
+  }
+
+  const parsed = heartbeatRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid request body.", issues: parsed.error.issues.map((i) => i.message) },
+      { status: 422 },
+    );
+  }
+  const h = parsed.data;
+
+  const now = new Date();
+  const clockOffsetSec = h.sentAt ? Math.round((now.getTime() - new Date(h.sentAt).getTime()) / 1000) : null;
+
+  await prisma.device.update({
+    where: { id: device.id },
+    data: {
+      lastSeenAt: now,
+      lastSeenIp: clientIpFrom(req),
+      playerAppVersion: h.appVersion ?? undefined,
+      lastPlaylistVersion: h.playlistVersion ?? undefined,
+      lastClockOffsetSec: clockOffsetSec,
+      lastFreeStorageBytes: h.freeStorageBytes !== undefined ? BigInt(Math.trunc(h.freeStorageBytes)) : undefined,
+      lastFreeMemoryBytes: h.freeMemoryBytes !== undefined ? BigInt(Math.trunc(h.freeMemoryBytes)) : undefined,
+      lastUptimeSec: h.uptimeSec ?? undefined,
+      lastScreenOn: h.screenOn ?? undefined,
+      lastNetworkType: h.networkType ?? undefined,
+      lastPlaybackError: h.lastPlaybackError ?? null,
+    },
+  });
+
+  // Returned so a device running stale content can react within one heartbeat
+  // rather than waiting out its full playlist poll interval (FM-59).
+  const loop = {
+    slotCount: device.slotCount,
+    slotDurationSec: device.slotDurationSec,
+    programmaticSlotIndex: device.programmaticSlotIndex,
+  };
+  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(device.networkId, now));
+  const playlistVersion = hashPlaylist(loop, slots);
+
+  return NextResponse.json({
+    serverTime: now.toISOString(),
+    clockOffsetSec,
+    clockDriftWarning: clockOffsetSec !== null && Math.abs(clockOffsetSec) > CLOCK_DRIFT_WARNING_SEC,
+    nextHeartbeatSeconds: NEXT_HEARTBEAT_SECONDS,
+    playlistVersion,
+    commands: [],
+  });
+}

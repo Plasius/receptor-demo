@@ -61,8 +61,12 @@ registration token.
 | `404` | Unknown resource (e.g. media id) |
 | `409` | Registration token already consumed |
 | `410` | Registration token expired |
+| `416` | Unsatisfiable `Range` on a media request |
 | `422` | Schema violation in the request body |
-| `429` | Polling too frequently (see `nextPollSeconds`) |
+| `503` | Media row exists but the file is missing from storage |
+
+There is deliberately no rate limiting: the fleet is ~20 devices on a polling
+schedule the server itself dictates via `nextPollSeconds` / `nextHeartbeatSeconds`.
 
 ---
 
@@ -154,7 +158,9 @@ slot list from `Booking` rows valid for the current day (`status != cancelled`,
       "bookingId": null,
       "campaignId": null,
       "media": null,
-      "fallbackMedia": { /* same shape, played if the SSP returns nothing */ }
+      // Per-network house creative (Network.fallbackMediaAssetId), returned on
+      // every slot that has no media of its own. null when unconfigured.
+      "fallbackMedia": { /* same shape as "media" */ }
     },
     {
       "slotIndex": 2,
@@ -271,12 +277,21 @@ delivery guarantee.
 ```jsonc
 // 200 response
 {
-  "accepted": 2,
-  "duplicatesIgnored": 0,      // existing (deviceId, slotIndex, hourStart)
-  "rejected": [],              // [{ index, reason }]
+  "created": 2,                // new (deviceId, slotIndex, hourStart) rows
+  "updated": 0,                // hours that already existed and were overwritten
+  "rejected": [],              // [{ index, reason }] — see reasons below
   "serverTime": "2026-09-01T10:05:00.000Z"
 }
 ```
+
+Rejection reasons: `future_hour`, `older_than_retention`, `not_hour_aligned`,
+`slot_index_out_of_range`, `invalid_timestamp`. Rejections are per entry — the
+valid entries in the same batch are still stored.
+
+An entry naming a `bookingId` the server no longer knows is **accepted**, not
+rejected: the booking may legitimately have been deleted since the device
+cached its playlist, and the play still happened. The row keeps its
+denormalised `networkId` so the evidence stays attributable.
 
 **Idempotency.** `PlayLog` carries `@@unique([deviceId, slotIndex, hourStart])`. The endpoint
 upserts: resubmitting an already-uploaded hour **overwrites that same row** rather than

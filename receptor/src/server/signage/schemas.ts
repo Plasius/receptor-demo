@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+/**
+ * Request schemas for the player API. These describe what an Android device
+ * sends, so they are intentionally strict: a malformed play-log batch must be
+ * rejected loudly rather than silently distorting proof-of-play evidence.
+ *
+ * Contract reference: docs/player-api.md
+ */
+
+export const registerRequestSchema = z.object({
+  registrationToken: z.string().min(1),
+  hardware: z
+    .object({
+      androidVersion: z.string().optional(),
+      manufacturer: z.string().optional(),
+      model: z.string().optional(),
+      appVersion: z.string().optional(),
+      screenWidthPx: z.coerce.number().int().positive().optional(),
+      screenHeightPx: z.coerce.number().int().positive().optional(),
+    })
+    .optional()
+    .default({}),
+});
+
+export const heartbeatRequestSchema = z.object({
+  /** Device-clock timestamp. Compared against server time to measure drift (FM-30). */
+  sentAt: z.string().datetime().optional(),
+  appVersion: z.string().optional(),
+  playlistVersion: z.string().optional(),
+  uptimeSec: z.coerce.number().int().nonnegative().optional(),
+  freeStorageBytes: z.coerce.number().nonnegative().optional(),
+  totalStorageBytes: z.coerce.number().nonnegative().optional(),
+  freeMemoryBytes: z.coerce.number().nonnegative().optional(),
+  screenOn: z.boolean().optional(),
+  networkType: z.enum(["wifi", "ethernet", "cellular"]).optional(),
+  lastPlaybackError: z.string().max(500).nullish(),
+  pendingPlayLogHours: z.coerce.number().int().nonnegative().optional(),
+});
+
+export const playLogEntrySchema = z.object({
+  /** Must be an exact UTC hour — enforced further by checkHourStart. */
+  hourStart: z.string().datetime(),
+  slotIndex: z.coerce.number().int().nonnegative(),
+  bookingId: z.string().nullish(),
+  mediaAssetId: z.string().nullish(),
+  kind: z.enum(["direct", "programmatic", "fallback"]).optional().default("direct"),
+  /** Broadsign Air play id; reconciliation only, the authoritative proof is their confirm_playback. */
+  externalRef: z.string().nullish(),
+  playCount: z.coerce.number().int().nonnegative(),
+  playedMs: z.coerce.number().int().nonnegative(),
+  errorCount: z.coerce.number().int().nonnegative().optional().default(0),
+});
+
+export const playLogRequestSchema = z.object({
+  /** Batched hours. Capped so one device cannot submit an unbounded payload. */
+  entries: z.array(playLogEntrySchema).min(1).max(2000),
+});
+
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+export type HeartbeatRequest = z.infer<typeof heartbeatRequestSchema>;
+export type PlayLogEntry = z.infer<typeof playLogEntrySchema>;

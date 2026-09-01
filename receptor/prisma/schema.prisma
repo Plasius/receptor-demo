@@ -107,19 +107,24 @@ model Job {
 // ─────────────────────────────────────────────────────────────────────────
 
 model Network {
-  id                    String   @id @default(cuid())
-  name                  String   @unique
+  id                    String      @id @default(cuid())
+  name                  String      @unique
   description           String?
-  slotCount             Int      @default(6)
-  slotDurationSec       Int      @default(10)
+  slotCount             Int         @default(6)
+  slotDurationSec       Int         @default(10)
   /// Index of the loop slot reserved for programmatic (SSP) demand, or null when
   /// every slot is direct-sold. Expressed as an index rather than a hardcoded
   /// "5 direct + 1 programmatic" rule so slotCount stays configurable per
   /// network (REQ-M13-02) — Demobox is 6x10s, Mallscreen is 4x15s.
   programmaticSlotIndex Int?
-  active                Boolean  @default(true)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  /// House/filler creative played on unsold slots and on the programmatic slot
+  /// when the SSP returns nothing. Without it those slots go black, which in a
+  /// retail venue reads as a broken screen rather than as empty inventory.
+  fallbackMediaAssetId  String?
+  fallbackMediaAsset    MediaAsset? @relation("NetworkFallbackMedia", fields: [fallbackMediaAssetId], references: [id], onDelete: SetNull)
+  active                Boolean     @default(true)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
 
   locations              Location[]
   bookings               Booking[]
@@ -600,8 +605,9 @@ model MediaAsset {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookings Booking[]
-  playLogs PlayLog[]
+  bookings            Booking[]
+  playLogs            PlayLog[]
+  fallbackForNetworks Network[] @relation("NetworkFallbackMedia")
 
   @@index([mediaType])
 }

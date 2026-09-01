@@ -1,0 +1,443 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { prisma } from "@/server/db/client";
+import { POST as register } from "@/app/api/player/register/route";
+import { GET as playlist } from "@/app/api/player/playlist/route";
+import { POST as heartbeat } from "@/app/api/player/heartbeat/route";
+import { POST as playlog } from "@/app/api/player/playlog/route";
+import { GET as media } from "@/app/api/player/media/[id]/route";
+import { generateRegistrationToken } from "@/server/signage/player-auth";
+import {
+  createTestNetwork,
+  createTestLocation,
+  createTestDeviceType,
+  createTestDevice,
+  createTestClient,
+  createTestBooking,
+} from "./fixtures";
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+const BASE = "http://localhost/api/player";
+
+function post(url: string, body: unknown, secret?: string) {
+  return new Request(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function get(url: string, secret?: string, headers: Record<string, string> = {}) {
+  return new Request(url, { headers: { ...(secret ? { Authorization: `Bearer ${secret}` } : {}), ...headers } });
+}
+
+/** A device carrying a fresh, unused registration token. */
+async function provisionDevice(opts: { expiresAt?: Date; slotCount?: number } = {}) {
+  const network = await createTestNetwork(opts.slotCount ?? 6);
+  const location = await createTestLocation(network.id, "active");
+  const deviceType = await createTestDeviceType();
+  const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+  const token = generateRegistrationToken();
+  await prisma.device.update({
+    where: { id: device.id },
+    data: {
+      registrationToken: token,
+      registrationTokenExpiresAt: opts.expiresAt ?? new Date(Date.now() + 7 * 24 * 3600_000),
+    },
+  });
+  return { network, location, device, token };
+}
+
+/** Provision and register in one step, returning the live bearer secret. */
+async function registeredDevice(opts: { slotCount?: number } = {}) {
+  const ctx = await provisionDevice(opts);
+  const res = await register(post(`${BASE}/register`, { registrationToken: ctx.token }));
+  const body = await res.json();
+  return { ...ctx, secret: body.deviceSecret as string };
+}
+
+describe("POST /api/player/register", () => {
+  it("exchanges a valid token for a secret and marks the device registered", async () => {
+    const { token, device } = await provisionDevice();
+    const res = await register(post(`${BASE}/register`, { registrationToken: token }));
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.deviceId).toBe(device.id);
+    expect(typeof body.deviceSecret).toBe("string");
+    expect(body.deviceSecret.length).toBeGreaterThan(20);
+
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.registeredAt).not.toBeNull();
+    expect(after.registrationTokenUsedAt).not.toBeNull();
+    // Only the hash is persisted — the plaintext secret exists solely in the response.
+    expect(after.playerSecretHash).not.toBeNull();
+    expect(after.playerSecretHash).not.toBe(body.deviceSecret);
+  });
+
+  it("refuses to reuse a token (409) so a leaked token cannot mint a second credential", async () => {
+    const { token } = await provisionDevice();
+    await register(post(`${BASE}/register`, { registrationToken: token }));
+    const second = await register(post(`${BASE}/register`, { registrationToken: token }));
+    expect(second.status).toBe(409);
+  });
+
+  it("rejects an expired token with 410", async () => {
+    const { token } = await provisionDevice({ expiresAt: new Date(Date.now() - 1000) });
+    const res = await register(post(`${BASE}/register`, { registrationToken: token }));
+    expect(res.status).toBe(410);
+  });
+
+  it("rejects an unknown token with 401", async () => {
+    const res = await register(post(`${BASE}/register`, { registrationToken: "not-a-real-token" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects a deactivated device with 403", async () => {
+    const { token, device } = await provisionDevice();
+    await prisma.device.update({ where: { id: device.id }, data: { active: false } });
+    const res = await register(post(`${BASE}/register`, { registrationToken: token }));
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects a malformed body with 422", async () => {
+    const res = await register(post(`${BASE}/register`, { nope: true }));
+    expect(res.status).toBe(422);
+  });
+});
+
+describe("player authentication", () => {
+  it("rejects a request with no bearer token", async () => {
+    expect((await playlist(get(`${BASE}/playlist`))).status).toBe(401);
+  });
+
+  it("rejects an unknown bearer token", async () => {
+    expect((await playlist(get(`${BASE}/playlist`, "totally-wrong"))).status).toBe(401);
+  });
+
+  it("rejects a revoked credential — clearing the hash locks the device out", async () => {
+    const { secret, device } = await registeredDevice();
+    expect((await playlist(get(`${BASE}/playlist`, secret))).status).toBe(200);
+
+    await prisma.device.update({ where: { id: device.id }, data: { playerSecretHash: null } });
+    expect((await playlist(get(`${BASE}/playlist`, secret))).status).toBe(401);
+  });
+
+  it("rejects a deactivated device with 403 rather than 401", async () => {
+    const { secret, device } = await registeredDevice();
+    await prisma.device.update({ where: { id: device.id }, data: { active: false } });
+    const res = await playlist(get(`${BASE}/playlist`, secret));
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /api/player/playlist", () => {
+  it("returns one slot per configured slot with contiguous offsets", async () => {
+    const { secret } = await registeredDevice();
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+
+    expect(body.slots).toHaveLength(6);
+    expect(body.loop).toMatchObject({ slotCount: 6, slotDurationSec: 10, loopDurationSec: 60, playsPerHourPerSlot: 60 });
+    expect(body.slots.map((s: { startOffsetSec: number }) => s.startOffsetSec)).toEqual([0, 10, 20, 30, 40, 50]);
+    expect(typeof body.nextPollSeconds).toBe("number");
+  });
+
+  it("keeps playlistVersion stable while nothing changes, and moves when a booking appears", async () => {
+    const { secret, network } = await registeredDevice();
+    const first = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    const second = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(second.playlistVersion).toBe(first.playlistVersion);
+
+    const client = await createTestClient();
+    await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: new Date(Date.now() - 86_400_000),
+      endDate: new Date(Date.now() + 86_400_000),
+    });
+
+    const third = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(third.playlistVersion).not.toBe(first.playlistVersion);
+    expect(third.slots[0].kind).toBe("direct");
+  });
+});
+
+describe("POST /api/player/heartbeat", () => {
+  it("records liveness and self-reported health", async () => {
+    const { secret, device } = await registeredDevice();
+    const res = await heartbeat(
+      post(`${BASE}/heartbeat`, {
+        sentAt: new Date().toISOString(),
+        appVersion: "1.2.3",
+        uptimeSec: 1000,
+        freeStorageBytes: 5_000_000_000,
+        screenOn: true,
+        networkType: "wifi",
+      }, secret),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.clockDriftWarning).toBe(false);
+    expect(typeof body.playlistVersion).toBe("string");
+
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.lastSeenAt).not.toBeNull();
+    expect(after.playerAppVersion).toBe("1.2.3");
+    expect(after.lastNetworkType).toBe("wifi");
+    expect(after.lastFreeStorageBytes).toBe(BigInt(5_000_000_000));
+  });
+
+  it("flags a drifting device clock, which would otherwise corrupt play-log timestamps (FM-30)", async () => {
+    const { secret, device } = await registeredDevice();
+    const skewed = new Date(Date.now() - 10 * 60_000).toISOString();
+    const body = await (await heartbeat(post(`${BASE}/heartbeat`, { sentAt: skewed }, secret))).json();
+
+    expect(body.clockDriftWarning).toBe(true);
+    expect(body.clockOffsetSec).toBeGreaterThan(500);
+
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.lastClockOffsetSec).toBeGreaterThan(500);
+  });
+
+  it("still counts as liveness when the body is empty", async () => {
+    const { secret } = await registeredDevice();
+    const req = new Request(`${BASE}/heartbeat`, { method: "POST", headers: { Authorization: `Bearer ${secret}` } });
+    expect((await heartbeat(req)).status).toBe(200);
+  });
+});
+
+describe("POST /api/player/playlog", () => {
+  const hourAgo = () => {
+    const d = new Date(Date.now() - 3600_000);
+    d.setUTCMinutes(0, 0, 0);
+    return d;
+  };
+
+  it("creates one row for a reported hour", async () => {
+    const { secret, device } = await registeredDevice();
+    const hourStart = hourAgo();
+    const res = await playlog(
+      post(`${BASE}/playlog`, { entries: [{ hourStart: hourStart.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000 }] }, secret),
+    );
+    const body = await res.json();
+    expect(body).toMatchObject({ created: 1, updated: 0, rejected: [] });
+
+    const rows = await prisma.playLog.findMany({ where: { deviceId: device.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].playCount).toBe(60);
+  });
+
+  it("is idempotent: replaying the same hour never double-counts", async () => {
+    const { secret, device } = await registeredDevice();
+    const entry = { hourStart: hourAgo().toISOString(), slotIndex: 1, playCount: 60, playedMs: 600000 };
+
+    // A device coming back from an outage may resend, and may resend again if
+    // the acknowledgement is lost. Neither may inflate the evidence.
+    for (let i = 0; i < 4; i++) {
+      await playlog(post(`${BASE}/playlog`, { entries: [entry] }, secret));
+    }
+
+    const rows = await prisma.playLog.findMany({ where: { deviceId: device.id, slotIndex: 1 } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].playCount).toBe(60);
+  });
+
+  it("reports a replay as updated rather than created", async () => {
+    const { secret } = await registeredDevice();
+    const entry = { hourStart: hourAgo().toISOString(), slotIndex: 2, playCount: 60, playedMs: 600000 };
+    const first = await (await playlog(post(`${BASE}/playlog`, { entries: [entry] }, secret))).json();
+    const second = await (await playlog(post(`${BASE}/playlog`, { entries: [entry] }, secret))).json();
+    expect(first).toMatchObject({ created: 1, updated: 0 });
+    expect(second).toMatchObject({ created: 0, updated: 1 });
+  });
+
+  it("lets a device correct its own earlier figure for the same hour", async () => {
+    const { secret, device } = await registeredDevice();
+    const hourStart = hourAgo().toISOString();
+    await playlog(post(`${BASE}/playlog`, { entries: [{ hourStart, slotIndex: 3, playCount: 58, playedMs: 580000 }] }, secret));
+    await playlog(post(`${BASE}/playlog`, { entries: [{ hourStart, slotIndex: 3, playCount: 60, playedMs: 600000 }] }, secret));
+
+    const row = await prisma.playLog.findFirstOrThrow({ where: { deviceId: device.id, slotIndex: 3 } });
+    expect(row.playCount).toBe(60);
+  });
+
+  it("accepts a large backlog from a long outage in one batch", async () => {
+    const { secret, device } = await registeredDevice();
+    const base = hourAgo().getTime();
+    const entries = Array.from({ length: 48 }, (_, i) => ({
+      hourStart: new Date(base - i * 3600_000).toISOString(),
+      slotIndex: 0,
+      playCount: 60,
+      playedMs: 600000,
+    }));
+
+    const body = await (await playlog(post(`${BASE}/playlog`, { entries }, secret))).json();
+    expect(body.created).toBe(48);
+    expect(body.rejected).toEqual([]);
+    expect(await prisma.playLog.count({ where: { deviceId: device.id } })).toBe(48);
+  });
+
+  it("rejects out-of-window and misaligned hours without discarding the valid ones", async () => {
+    const { secret, device } = await registeredDevice();
+    const valid = hourAgo();
+    const future = new Date(Date.now() + 5 * 3600_000);
+    future.setUTCMinutes(0, 0, 0);
+    const tooOld = new Date(Date.now() - 70 * 24 * 3600_000);
+    tooOld.setUTCMinutes(0, 0, 0);
+    const misaligned = new Date(Date.now() - 2 * 3600_000);
+    misaligned.setUTCMinutes(30, 0, 0);
+
+    const body = await (
+      await playlog(
+        post(`${BASE}/playlog`, {
+          entries: [
+            { hourStart: valid.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000 },
+            { hourStart: future.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000 },
+            { hourStart: tooOld.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000 },
+            { hourStart: misaligned.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000 },
+          ],
+        }, secret),
+      )
+    ).json();
+
+    expect(body.created).toBe(1);
+    expect(body.rejected.map((r: { reason: string }) => r.reason)).toEqual([
+      "future_hour",
+      "older_than_retention",
+      "not_hour_aligned",
+    ]);
+    expect(await prisma.playLog.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it("rejects a slot index outside the network's configured loop", async () => {
+    const { secret } = await registeredDevice({ slotCount: 4 });
+    const body = await (
+      await playlog(
+        post(`${BASE}/playlog`, { entries: [{ hourStart: hourAgo().toISOString(), slotIndex: 9, playCount: 1, playedMs: 1 }] }, secret),
+      )
+    ).json();
+    expect(body.rejected[0].reason).toBe("slot_index_out_of_range");
+  });
+
+  it("still records a play whose booking has since been deleted", async () => {
+    const { secret, device } = await registeredDevice();
+    const body = await (
+      await playlog(
+        post(`${BASE}/playlog`, {
+          entries: [{ hourStart: hourAgo().toISOString(), slotIndex: 0, bookingId: "deleted-booking", playCount: 60, playedMs: 600000 }],
+        }, secret),
+      )
+    ).json();
+
+    expect(body.created).toBe(1);
+    const row = await prisma.playLog.findFirstOrThrow({ where: { deviceId: device.id } });
+    expect(row.bookingId).toBeNull();
+    // The network is denormalised, so the evidence stays attributable.
+    expect(row.networkId).not.toBeNull();
+  });
+});
+
+describe("GET /api/player/media/[id]", () => {
+  async function storedAsset() {
+    const dir = mkdtempSync(path.join(tmpdir(), "receptor-media-test-"));
+    // Unique per call: contentHash is a unique column, so a constant payload
+    // would collide as soon as a second test asks for an asset.
+    const bytes = Buffer.from(`fake creative payload for range testing ${randomUUID()}`, "utf-8");
+    const contentHash = createHash("sha256").update(bytes).digest("hex");
+    const storagePath = path.join(dir, `${contentHash}.mp4`);
+    writeFileSync(storagePath, bytes);
+
+    const asset = await prisma.mediaAsset.create({
+      data: {
+        filename: "test.mp4",
+        contentHash,
+        mimeType: "video/mp4",
+        sizeBytes: bytes.length,
+        storagePath,
+        mediaType: "video",
+        durationSec: 10,
+        widthPx: 1920,
+        heightPx: 1080,
+      },
+    });
+    return { asset, bytes };
+  }
+
+  it("serves the file with its content hash as ETag", async () => {
+    const { secret } = await registeredDevice();
+    const { asset, bytes } = await storedAsset();
+
+    const res = await media(get(`${BASE}/media/${asset.id}`, secret), { params: Promise.resolve({ id: asset.id }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe(`"${asset.contentHash}"`);
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("returns 304 when the player already holds the current bytes", async () => {
+    const { secret } = await registeredDevice();
+    const { asset } = await storedAsset();
+
+    const res = await media(
+      get(`${BASE}/media/${asset.id}`, secret, { "If-None-Match": `"${asset.contentHash}"` }),
+      { params: Promise.resolve({ id: asset.id }) },
+    );
+    expect(res.status).toBe(304);
+  });
+
+  it("serves a byte range so an interrupted download can resume", async () => {
+    const { secret } = await registeredDevice();
+    const { asset, bytes } = await storedAsset();
+
+    const res = await media(get(`${BASE}/media/${asset.id}`, secret, { Range: "bytes=0-9" }), {
+      params: Promise.resolve({ id: asset.id }),
+    });
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-range")).toBe(`bytes 0-9/${bytes.length}`);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(bytes.subarray(0, 10));
+  });
+
+  it("rejects an unsatisfiable range with 416", async () => {
+    const { secret } = await registeredDevice();
+    const { asset } = await storedAsset();
+    const res = await media(get(`${BASE}/media/${asset.id}`, secret, { Range: "bytes=99999-100000" }), {
+      params: Promise.resolve({ id: asset.id }),
+    });
+    expect(res.status).toBe(416);
+  });
+
+  it("returns 503, not 404, when the row exists but the file is gone — a restore that missed the media archive", async () => {
+    const { secret } = await registeredDevice();
+    const asset = await prisma.mediaAsset.create({
+      data: {
+        filename: "missing.mp4",
+        contentHash: createHash("sha256").update(`missing-${Date.now()}`).digest("hex"),
+        mimeType: "video/mp4",
+        sizeBytes: 10,
+        storagePath: "/nonexistent/path/missing.mp4",
+        mediaType: "video",
+        durationSec: 10,
+        widthPx: 1920,
+        heightPx: 1080,
+      },
+    });
+    const res = await media(get(`${BASE}/media/${asset.id}`, secret), { params: Promise.resolve({ id: asset.id }) });
+    expect(res.status).toBe(503);
+  });
+
+  it("requires authentication", async () => {
+    const { asset } = await storedAsset();
+    const res = await media(get(`${BASE}/media/${asset.id}`), { params: Promise.resolve({ id: asset.id }) });
+    expect(res.status).toBe(401);
+  });
+});
