@@ -17,6 +17,8 @@ export const hu = {
     torzsadatok: "Törzsadatok",
     hataridok: "Határidők",
     kifizetesek: "Kifizetések",
+    mediatar: "Médiatár",
+    lejatszok: "Lejátszók",
     megfeleles: "Megfelelés",
     beallitasok: "Beállítások",
     logout: "Kijelentkezés",
@@ -162,6 +164,12 @@ export const hu = {
     approve: "Jóváhagyás",
     markPaid: "Kifizetettnek jelölés",
     selfApprovalError: "A jóváhagyó nem lehet azonos a létrehozóval.",
+  },
+  signage: {
+    deliveredPlays: "Lejátszások",
+    expectedPlays: "Elvárt",
+    deliveryRatio: "Teljesítés",
+    belowGuarantee: "97% alatt",
   },
   audit: {
     action: {

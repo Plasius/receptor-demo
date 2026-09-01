@@ -60,6 +60,16 @@ export default async function FoglaltsagPage({
     })
     .then((rows) => rows.map((r) => r.mediaName));
 
+  // Deliberately unfiltered: a network mixes screen and totem resolutions, so
+  // filtering by dimension here would hide legitimate creatives. Mismatches are
+  // caught by creative validation (server/creative-check), which knows which
+  // devices a booking actually reaches.
+  const mediaAssets = await prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } });
+  const mediaOptions = mediaAssets.map((m) => ({
+    id: m.id,
+    label: `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
+  }));
+
   const [calendar, capacity, dailySlots, allNetworksCapacity] = await Promise.all([
     getMonthCalendar(network.id, monthStart, monthEnd, network.slotCount),
     getCapacity(network.id, network.slotCount, monthStart, monthEnd),
@@ -85,7 +95,13 @@ export default async function FoglaltsagPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader title={hu.nav.foglaltsag} description={`${network.name} — ${network.slotCount} slot × ${network.slotDurationSec} mp`} />
         {canEdit && (
-          <NewBookingButton networkId={network.id} slotCount={network.slotCount} clients={clients} mediaNames={mediaNames} />
+          <NewBookingButton
+            networkId={network.id}
+            slotCount={network.slotCount}
+            clients={clients}
+            mediaNames={mediaNames}
+            mediaAssets={mediaOptions}
+          />
         )}
       </div>
       <NetworkMonthPicker networks={networks} selectedNetworkId={network.id} year={year} month0={month0} />
@@ -108,6 +124,7 @@ export default async function FoglaltsagPage({
             }))}
             clients={clients}
             mediaNames={mediaNames}
+            mediaAssets={mediaOptions}
             canEdit={canEdit}
           />
         </TabsContent>

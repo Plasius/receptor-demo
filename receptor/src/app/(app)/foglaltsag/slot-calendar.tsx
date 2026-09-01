@@ -6,7 +6,7 @@ import { createBookingAction, updateBookingAction, cancelBookingAction } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BookingForm, type BookingFormValues } from "./booking-form";
+import { BookingForm, type BookingFormValues, type MediaOption } from "./booking-form";
 import type { CalendarSlotEntry } from "@/server/booking/queries";
 
 type DayData = {
@@ -28,6 +28,7 @@ export function SlotCalendar({
   days,
   clients,
   mediaNames,
+  mediaAssets,
   canEdit,
 }: {
   networkId: string;
@@ -35,6 +36,7 @@ export function SlotCalendar({
   days: DayData[];
   clients: { id: string; name: string }[];
   mediaNames: string[];
+  mediaAssets: MediaOption[];
   canEdit: boolean;
 }) {
   const [dialogState, setDialogState] = useState<
@@ -161,6 +163,7 @@ export function SlotCalendar({
                 slotCount={slotCount}
                 clients={clients}
                 mediaNames={mediaNames}
+                mediaAssets={mediaAssets}
                 initial={
                   {
                     slotIndex: dialogState.slotIndex,
@@ -183,6 +186,7 @@ export function SlotCalendar({
                 slotCount={slotCount}
                 clients={clients}
                 mediaNames={mediaNames}
+                mediaAssets={mediaAssets}
                 initial={{
                   id: dialogState.bookingId,
                   slotIndex: dialogState.slotIndex,
@@ -190,6 +194,7 @@ export function SlotCalendar({
                   endDate: dialogState.entry.endDate,
                   clientId: dialogState.entry.clientId,
                   mediaName: dialogState.entry.mediaName,
+                  mediaAssetId: dialogState.entry.mediaAssetId ?? "",
                   priceMinor: dialogState.entry.priceMinor,
                   notes: dialogState.entry.notes ?? "",
                   status: dialogState.entry.status as BookingFormValues["status"],

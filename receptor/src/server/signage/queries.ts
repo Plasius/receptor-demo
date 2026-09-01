@@ -280,3 +280,232 @@ export async function getActiveBookingsForDate(networkId: string, date: Date): P
 export async function countActiveDevices(networkId: string): Promise<number> {
   return prisma.device.count({ where: { active: true, location: { networkId } } });
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// Admin views
+// ─────────────────────────────────────────────────────────────────────────
+
+/** Hours two half-open intervals overlap. Screens run 24/7, so hours are the natural unit for expected plays. */
+export function computeOverlapHours(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): number {
+  const start = Math.max(aStart.getTime(), bStart.getTime());
+  const end = Math.min(aEnd.getTime(), bEnd.getTime());
+  if (end <= start) return 0;
+  return (end - start) / 3_600_000;
+}
+
+export type MediaUsage = { bookingId: string; slotIndex: number; networkName: string; campaignTitle: string | null };
+
+export type MediaLibraryRow = {
+  id: string;
+  filename: string;
+  mediaType: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSec: number;
+  widthPx: number;
+  heightPx: number;
+  codecName: string | null;
+  fps: number | null;
+  contentHash: string;
+  createdAt: Date;
+  uploadedByName: string | null;
+  usedBy: MediaUsage[];
+  fallbackForNetworks: string[];
+};
+
+/** Media library with usage, so an operator can see what a creative is bound to before deleting it. */
+export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
+  const assets = await prisma.mediaAsset.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      uploadedBy: true,
+      fallbackForNetworks: { select: { name: true } },
+      bookings: {
+        where: { status: { not: "cancelled" } },
+        include: { network: { select: { name: true } }, campaign: { select: { title: true } } },
+      },
+    },
+  });
+
+  return assets.map((a) => ({
+    id: a.id,
+    filename: a.filename,
+    mediaType: a.mediaType,
+    mimeType: a.mimeType,
+    sizeBytes: a.sizeBytes,
+    durationSec: a.durationSec,
+    widthPx: a.widthPx,
+    heightPx: a.heightPx,
+    codecName: a.codecName,
+    fps: a.fps,
+    contentHash: a.contentHash,
+    createdAt: a.createdAt,
+    uploadedByName: a.uploadedBy?.name ?? null,
+    usedBy: a.bookings.map((b) => ({
+      bookingId: b.id,
+      slotIndex: b.slotIndex,
+      networkName: b.network.name,
+      campaignTitle: b.campaign?.title ?? null,
+    })),
+    fallbackForNetworks: a.fallbackForNetworks.map((n) => n.name),
+  }));
+}
+
+export type PlayerRow = {
+  id: string;
+  assetId: string;
+  locationName: string;
+  networkName: string;
+  active: boolean;
+  status: DeviceStatus;
+  lastSeenAt: Date | null;
+  lastSeenIp: string | null;
+  playerAppVersion: string | null;
+  clockOffsetSec: number | null;
+  clockDriftWarning: boolean;
+  reportedPlaylistVersion: string | null;
+  currentPlaylistVersion: string | null;
+  playlistUpToDate: boolean | null;
+  freeStorageBytes: number | null;
+  freeMemoryBytes: number | null;
+  uptimeSec: number | null;
+  screenOn: boolean | null;
+  networkType: string | null;
+  lastPlaybackError: string | null;
+  hasPendingRegistrationToken: boolean;
+  registrationTokenExpiresAt: Date | null;
+};
+
+/** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
+const CLOCK_DRIFT_WARNING_SEC = 60;
+
+/**
+ * The player fleet with derived runtime state.
+ *
+ * The expected playlist version is resolved per network (not per device), so a
+ * network's loop is only computed once however many screens it has.
+ */
+export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> {
+  const devices = await prisma.device.findMany({
+    orderBy: { assetId: "asc" },
+    include: { location: { include: { network: true } } },
+  });
+
+  const versionByNetwork = new Map<string, string>();
+  for (const networkId of new Set(devices.map((d) => d.location.networkId))) {
+    const network = devices.find((d) => d.location.networkId === networkId)!.location.network;
+    const loop = {
+      slotCount: network.slotCount,
+      slotDurationSec: network.slotDurationSec,
+      programmaticSlotIndex: network.programmaticSlotIndex,
+    };
+    const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(networkId, now));
+    versionByNetwork.set(networkId, hashPlaylist(loop, slots));
+  }
+
+  return devices.map((d) => {
+    const status = deriveDeviceStatus(d, now);
+    const currentPlaylistVersion = versionByNetwork.get(d.location.networkId) ?? null;
+    return {
+      id: d.id,
+      assetId: d.assetId,
+      locationName: d.location.name,
+      networkName: d.location.network.name,
+      active: d.active,
+      status,
+      lastSeenAt: d.lastSeenAt,
+      lastSeenIp: d.lastSeenIp,
+      playerAppVersion: d.playerAppVersion,
+      clockOffsetSec: d.lastClockOffsetSec,
+      clockDriftWarning: d.lastClockOffsetSec !== null && Math.abs(d.lastClockOffsetSec) > CLOCK_DRIFT_WARNING_SEC,
+      reportedPlaylistVersion: d.lastPlaylistVersion,
+      currentPlaylistVersion,
+      // Only meaningful once the device has reported a version at all.
+      playlistUpToDate: d.lastPlaylistVersion ? d.lastPlaylistVersion === currentPlaylistVersion : null,
+      freeStorageBytes: d.lastFreeStorageBytes === null ? null : Number(d.lastFreeStorageBytes),
+      freeMemoryBytes: d.lastFreeMemoryBytes === null ? null : Number(d.lastFreeMemoryBytes),
+      uptimeSec: d.lastUptimeSec,
+      screenOn: d.lastScreenOn,
+      networkType: d.lastNetworkType,
+      lastPlaybackError: d.lastPlaybackError,
+      hasPendingRegistrationToken: Boolean(d.registrationToken && !d.registrationTokenUsedAt),
+      registrationTokenExpiresAt: d.registrationTokenExpiresAt,
+    };
+  });
+}
+
+export type CampaignDeliveryRow = {
+  campaignId: string;
+  deliveredPlays: number;
+  expectedPlays: number;
+  deliveryRatio: number;
+  belowGuarantee: boolean;
+};
+
+/**
+ * Delivered versus contractually expected plays for one calendar month.
+ *
+ * Computed live from PlayLog here; Phase 4 persists the same figures monthly
+ * as CampaignPlayAggregate so they survive the 60-day raw-log purge. The month
+ * is the right window because the 97% guarantee is itself monthly (FM-03).
+ */
+export async function getCampaignDeliveryForMonth(
+  monthStart: Date,
+  monthEnd: Date,
+): Promise<Map<string, CampaignDeliveryRow>> {
+  const delivered = await prisma.playLog.groupBy({
+    by: ["campaignId"],
+    where: { campaignId: { not: null }, hourStart: { gte: monthStart, lt: monthEnd } },
+    _sum: { playCount: true },
+  });
+  const deliveredByCampaign = new Map<string, number>();
+  for (const row of delivered) {
+    if (row.campaignId) deliveredByCampaign.set(row.campaignId, row._sum.playCount ?? 0);
+  }
+
+  const bookings = await prisma.booking.findMany({
+    where: {
+      campaignId: { not: null },
+      status: { not: "cancelled" },
+      startDate: { lt: monthEnd },
+      endDate: { gt: monthStart },
+    },
+    include: { network: true },
+  });
+
+  const deviceCountCache = new Map<string, number>();
+  const expectedByCampaign = new Map<string, number>();
+
+  for (const booking of bookings) {
+    if (!booking.campaignId) continue;
+    let deviceCount = deviceCountCache.get(booking.networkId);
+    if (deviceCount === undefined) {
+      deviceCount = await countActiveDevices(booking.networkId);
+      deviceCountCache.set(booking.networkId, deviceCount);
+    }
+    const hours = computeOverlapHours(booking.startDate, booking.endDate, monthStart, monthEnd);
+    const expected = computeExpectedPlayCount({
+      playsPerHourPerSlot: computePlaysPerHourPerSlot(booking.network.slotCount, booking.network.slotDurationSec),
+      hours,
+      deviceCount,
+    });
+    expectedByCampaign.set(booking.campaignId, (expectedByCampaign.get(booking.campaignId) ?? 0) + expected);
+  }
+
+  const result = new Map<string, CampaignDeliveryRow>();
+  for (const campaignId of new Set([...deliveredByCampaign.keys(), ...expectedByCampaign.keys()])) {
+    const deliveredPlays = deliveredByCampaign.get(campaignId) ?? 0;
+    const expectedPlays = expectedByCampaign.get(campaignId) ?? 0;
+    const deliveryRatio = computeDeliveryRatio(deliveredPlays, expectedPlays);
+    result.set(campaignId, {
+      campaignId,
+      deliveredPlays,
+      expectedPlays,
+      deliveryRatio,
+      // Only a shortfall against a real expectation counts; a campaign with no
+      // expected plays this month is simply not running, not under-delivering.
+      belowGuarantee: expectedPlays > 0 && deliveryRatio < DELIVERY_GUARANTEE_RATIO,
+    });
+  }
+  return result;
+}

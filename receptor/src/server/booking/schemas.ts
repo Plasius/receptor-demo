@@ -15,6 +15,9 @@ export const bookingSchema = z
     endDateInclusive: z.string().min(1, "Kötelező mező."),
     clientId: z.string().min(1, "Válasszon ügyfelet."),
     mediaName: z.string().min(1, "Kötelező mező."),
+    /// The creative actually served to players. Optional: a slot can be sold
+    /// before the advertiser supplies the file.
+    mediaAssetId: z.string().optional().default(""),
     priceMajor: z.coerce.number().min(0).optional().default(0),
     status: z.enum(["tentative", "confirmed", "cancelled"]).default("confirmed"),
     notes: z.string().optional().default(""),
@@ -29,6 +32,7 @@ export const bookingSchema = z
       endDate,
       clientId: data.clientId,
       mediaName: data.mediaName,
+      mediaAssetId: data.mediaAssetId || null,
       priceMinor: toMinor(data.priceMajor),
       status: data.status,
       notes: data.notes,

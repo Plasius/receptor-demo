@@ -392,7 +392,18 @@ export function DevicesSection({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Eszközök</CardTitle>
+        <div>
+          <CardTitle>Eszközök</CardTitle>
+          {/* Master data and CAPEX live here; runtime state lives on /lejatszok.
+              Cross-linked so neither view has to duplicate the other's fields. */}
+          <p className="mt-1 text-xs text-muted-foreground">
+            Törzsadat és beruházás. A futásidejű állapot (online/offline, futó lista, regisztráció) a{" "}
+            <a className="underline" href="/lejatszok">
+              Lejátszók
+            </a>{" "}
+            oldalon van.
+          </p>
+        </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger render={<Button size="sm">Új eszköz</Button>} />
           <DialogContent>

@@ -1,0 +1,223 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Upload } from "lucide-react";
+import { uploadMediaAction, deleteMediaAction, setNetworkFallbackMediaAction } from "@/server/signage/actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatDate } from "@/lib/dates";
+import { hu } from "@/lib/hu";
+
+type MediaRow = {
+  id: string;
+  filename: string;
+  mediaType: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSec: number;
+  widthPx: number;
+  heightPx: number;
+  codecName: string | null;
+  fps: number | null;
+  contentHash: string;
+  createdAt: string;
+  uploadedByName: string | null;
+  usedBy: { bookingId: string; slotIndex: number; networkName: string; campaignTitle: string | null }[];
+  fallbackForNetworks: string[];
+};
+
+type NetworkRow = { id: string; name: string; fallbackMediaAssetId: string | null };
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; networks: NetworkRow[] }) {
+  const [pending, startTransition] = useTransition();
+  const [isImage, setIsImage] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function handleUpload(formData: FormData) {
+    startTransition(async () => {
+      const result = await uploadMediaAction(formData);
+      if (result.ok) {
+        toast.success("Kreatív feltöltve.");
+        formRef.current?.reset();
+        setIsImage(false);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  function handleDelete(id: string) {
+    startTransition(async () => {
+      const result = await deleteMediaAction(id);
+      if (result.ok) toast.success("Kreatív törölve.");
+      else toast.error(result.error);
+    });
+  }
+
+  function handleFallback(networkId: string, mediaAssetId: string) {
+    startTransition(async () => {
+      const result = await setNetworkFallbackMediaAction(networkId, mediaAssetId);
+      if (result.ok) toast.success("Tartalék kreatív beállítva.");
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="pt-6">
+          <form ref={formRef} action={handleUpload} className="flex flex-wrap items-end gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="file">Fájl</Label>
+              <Input
+                id="file"
+                name="file"
+                type="file"
+                accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp"
+                required
+                className="max-w-sm"
+                onChange={(e) => setIsImage(Boolean(e.target.files?.[0]?.type.startsWith("image/")))}
+              />
+            </div>
+            {/* A still has no intrinsic duration, so it must be supplied. */}
+            {isImage && (
+              <div className="space-y-2">
+                <Label htmlFor="durationSec">Lejátszási hossz (mp)</Label>
+                <Input id="durationSec" name="durationSec" type="number" min={1} defaultValue={10} className="w-40" />
+              </div>
+            )}
+            <Button type="submit" disabled={pending}>
+              <Upload className="size-4" />
+              {pending ? hu.common.loading : "Feltöltés"}
+            </Button>
+          </form>
+          <p className="mt-3 text-xs text-muted-foreground">
+            A felbontást, kodeket, képkockasebességet és videónál a hosszt a rendszer a fájlból olvassa ki (ffprobe),
+            nem kézi bevitelből.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Hálózatonkénti tartalék kreatív</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Ez megy az eladatlan slotokon és a fel nem töltött programmatic sloton. Enélkül fekete képernyő megy, ami
+            egy üzletben elromlott kijelzőnek látszik, nem üres inventárnak.
+          </p>
+          {networks.map((n) => (
+            <div key={n.id} className="flex items-center gap-3">
+              <span className="w-40 text-sm font-medium">{n.name}</span>
+              <Select
+                items={{ "": "— nincs —", ...Object.fromEntries(assets.map((a) => [a.id, a.filename])) }}
+                value={n.fallbackMediaAssetId ?? ""}
+                onValueChange={(v) => handleFallback(n.id, String(v ?? ""))}
+                disabled={pending}
+              >
+                <SelectTrigger className="w-80">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">— nincs —</SelectItem>
+                  {assets.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.filename}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{hu.nav.mediatar}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fájl</TableHead>
+                <TableHead>Típus</TableHead>
+                <TableHead>Felbontás</TableHead>
+                <TableHead>Hossz</TableHead>
+                <TableHead>Méret</TableHead>
+                <TableHead>Feltöltve</TableHead>
+                <TableHead>Hol használjuk</TableHead>
+                <TableHead className="text-right">{hu.common.actions}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {assets.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center text-muted-foreground">
+                    {hu.common.noData}
+                  </TableCell>
+                </TableRow>
+              )}
+              {assets.map((a) => (
+                <TableRow key={a.id}>
+                  <TableCell className="font-medium">
+                    {a.filename}
+                    <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{a.mediaType === "video" ? "Videó" : "Kép"}</Badge>
+                    {a.codecName && <p className="text-xs text-muted-foreground">{a.codecName}</p>}
+                  </TableCell>
+                  <TableCell>
+                    {a.widthPx}×{a.heightPx}
+                    {a.fps && <p className="text-xs text-muted-foreground">{a.fps.toFixed(0)} fps</p>}
+                  </TableCell>
+                  <TableCell>{a.durationSec} mp</TableCell>
+                  <TableCell>{formatBytes(a.sizeBytes)}</TableCell>
+                  <TableCell>
+                    {formatDate(a.createdAt)}
+                    {a.uploadedByName && <p className="text-xs text-muted-foreground">{a.uploadedByName}</p>}
+                  </TableCell>
+                  <TableCell>
+                    {a.usedBy.length === 0 && a.fallbackForNetworks.length === 0 && (
+                      <span className="text-muted-foreground">— nincs használatban —</span>
+                    )}
+                    {a.usedBy.map((u) => (
+                      <p key={u.bookingId} className="text-xs">
+                        {u.networkName} · {u.slotIndex + 1}. slot
+                        {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
+                      </p>
+                    ))}
+                    {a.fallbackForNetworks.map((n) => (
+                      <p key={n} className="text-xs">
+                        <Badge variant="secondary">tartalék</Badge> {n}
+                      </p>
+                    ))}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(a.id)}>
+                      {hu.common.delete}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

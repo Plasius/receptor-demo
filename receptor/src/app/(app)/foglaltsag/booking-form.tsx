@@ -14,6 +14,8 @@ import {
 import { toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
 
+export type MediaOption = { id: string; label: string };
+
 export type BookingFormValues = {
   id?: string;
   networkId: string;
@@ -22,6 +24,7 @@ export type BookingFormValues = {
   endDate: string; // YYYY-MM-DD, inkluzív
   clientId: string;
   mediaName: string;
+  mediaAssetId?: string | null;
   priceMinor: number;
   status: "tentative" | "confirmed" | "cancelled";
   notes?: string;
@@ -32,6 +35,7 @@ export function BookingForm({
   slotCount,
   clients,
   mediaNames,
+  mediaAssets,
   initial,
   onSubmit,
   pending,
@@ -40,6 +44,7 @@ export function BookingForm({
   slotCount: number;
   clients: { id: string; name: string }[];
   mediaNames: string[];
+  mediaAssets: MediaOption[];
   initial?: Partial<BookingFormValues>;
   onSubmit: (formData: FormData) => void;
   pending: boolean;
@@ -143,6 +148,30 @@ export function BookingForm({
             <option key={m} value={m} />
           ))}
         </datalist>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="mediaAssetId">Kreatív (médiatár)</Label>
+        <Select
+          name="mediaAssetId"
+          items={{ "": "— nincs hozzárendelve —", ...Object.fromEntries(mediaAssets.map((m) => [m.id, m.label])) }}
+          defaultValue={initial?.mediaAssetId ?? ""}
+        >
+          <SelectTrigger id="mediaAssetId" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">— nincs hozzárendelve —</SelectItem>
+            {mediaAssets.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Ezt a fájlt töltik le a lejátszók. Enélkül a slot a hálózat tartalék kreatívját játssza.
+        </p>
       </div>
 
       <div className="space-y-2">

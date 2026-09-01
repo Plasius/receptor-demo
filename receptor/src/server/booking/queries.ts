@@ -54,6 +54,7 @@ export type CalendarSlotEntry = {
   clientId: string;
   clientName: string;
   mediaName: string;
+  mediaAssetId: string | null;
   status: string;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD, inkluzív (a tárolt fél-nyitott endDate - 1 nap)
@@ -94,6 +95,7 @@ export async function getMonthCalendar(
           clientId: b.clientId,
           clientName: b.client.name,
           mediaName: b.mediaName,
+          mediaAssetId: b.mediaAssetId,
           status: b.status,
           startDate: toDateOnlyString(b.startDate),
           endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
@@ -164,6 +166,7 @@ export async function getDailyBroadcastList(networkId: string, date: Date, slotC
         clientId: b.clientId,
         clientName: b.client.name,
         mediaName: b.mediaName,
+        mediaAssetId: b.mediaAssetId,
         status: b.status,
         startDate: toDateOnlyString(b.startDate),
         endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, CalendarClock, Landmark, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, CalendarClock, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -21,6 +21,8 @@ const NAV_ITEMS = [
   { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
   { href: "/hataridok", label: hu.nav.hataridok, icon: CalendarClock, permission: null },
   { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
+  { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
+  { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
   { href: "/megfeleles", label: hu.nav.megfeleles, icon: ShieldCheck, permission: "manageSettings" },
   { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
 ] as const;

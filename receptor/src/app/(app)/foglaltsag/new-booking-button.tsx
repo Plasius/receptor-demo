@@ -7,18 +7,20 @@ import { createBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toDateOnlyString } from "@/lib/dates";
-import { BookingForm } from "./booking-form";
+import { BookingForm, type MediaOption } from "./booking-form";
 
 export function NewBookingButton({
   networkId,
   slotCount,
   clients,
   mediaNames,
+  mediaAssets,
 }: {
   networkId: string;
   slotCount: number;
   clients: { id: string; name: string }[];
   mediaNames: string[];
+  mediaAssets: MediaOption[];
 }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -53,6 +55,7 @@ export function NewBookingButton({
             slotCount={slotCount}
             clients={clients}
             mediaNames={mediaNames}
+            mediaAssets={mediaAssets}
             initial={{ slotIndex: 0, startDate: today, endDate: today }}
             onSubmit={handleSubmit}
             pending={pending}

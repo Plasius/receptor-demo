@@ -965,6 +965,20 @@ async function main() {
         registrationTokenUsedAt: null,
         playerSecretHash: null,
         registeredAt: null,
+        // Clear the runtime telemetry too. Leaving it behind would render a
+        // self-contradictory row: a screen shown as "not registered" while
+        // still reporting uptime, storage and a clock offset.
+        lastSeenAt: null,
+        lastSeenIp: null,
+        playerAppVersion: null,
+        lastClockOffsetSec: null,
+        lastPlaylistVersion: null,
+        lastFreeStorageBytes: null,
+        lastFreeMemoryBytes: null,
+        lastUptimeSec: null,
+        lastScreenOn: null,
+        lastNetworkType: null,
+        lastPlaybackError: null,
       },
     });
     console.log(`Signage: médiatár + Demobox programmatic slot (index 5) beállítva.`);

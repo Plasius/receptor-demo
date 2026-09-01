@@ -1,0 +1,212 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/server/db/client";
+import {
+  computeOverlapHours,
+  listPlayers,
+  listMediaAssets,
+  getCampaignDeliveryForMonth,
+} from "@/server/signage/queries";
+import { monthRange } from "@/lib/dates";
+import {
+  createTestNetwork,
+  createTestLocation,
+  createTestDeviceType,
+  createTestDevice,
+  createTestClient,
+  createTestCampaign,
+  createTestBooking,
+  createTestMediaAsset,
+} from "./fixtures";
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+describe("computeOverlapHours", () => {
+  it("counts the full month when a booking spans it", () => {
+    expect(computeOverlapHours(d("2026-08-01"), d("2026-11-01"), d("2026-09-01"), d("2026-10-01"))).toBe(720);
+  });
+
+  it("counts only the overlapping part of a mid-month start", () => {
+    expect(computeOverlapHours(d("2026-09-16"), d("2026-11-01"), d("2026-09-01"), d("2026-10-01"))).toBe(15 * 24);
+  });
+
+  it("is 0 for disjoint intervals, including ones that merely touch", () => {
+    expect(computeOverlapHours(d("2026-10-01"), d("2026-11-01"), d("2026-09-01"), d("2026-10-01"))).toBe(0);
+    expect(computeOverlapHours(d("2026-01-01"), d("2026-02-01"), d("2026-09-01"), d("2026-10-01"))).toBe(0);
+  });
+});
+
+describe("listPlayers", () => {
+  it("derives status and flags a device running a stale playlist", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+
+    await prisma.device.update({
+      where: { id: device.id },
+      data: {
+        registeredAt: new Date(),
+        lastSeenAt: new Date(),
+        lastPlaylistVersion: "sha256:something-old",
+        lastClockOffsetSec: 300,
+      },
+    });
+
+    const row = (await listPlayers()).find((p) => p.id === device.id)!;
+    expect(row.status).toBe("online");
+    // Reported version differs from the resolved one, so booked content is not live.
+    expect(row.playlistUpToDate).toBe(false);
+    expect(row.clockDriftWarning).toBe(true);
+  });
+
+  it("reports playlistUpToDate as null before a device has reported anything", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+
+    const row = (await listPlayers()).find((p) => p.id === device.id)!;
+    expect(row.status).toBe("unregistered");
+    expect(row.playlistUpToDate).toBeNull();
+  });
+});
+
+describe("listMediaAssets", () => {
+  it("reports where a creative is used so it is not deleted out from under a live loop", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const media = await createTestMediaAsset();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.network.update({ where: { id: network.id }, data: { fallbackMediaAssetId: media.id } });
+
+    const row = (await listMediaAssets()).find((a) => a.id === media.id)!;
+    expect(row.usedBy).toHaveLength(1);
+    expect(row.usedBy[0].bookingId).toBe(booking.id);
+    expect(row.fallbackForNetworks).toContain(network.name);
+  });
+
+  it("does not count cancelled bookings as usage", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const media = await createTestMediaAsset();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 1,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+      status: "cancelled",
+    });
+    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+
+    const row = (await listMediaAssets()).find((a) => a.id === media.id)!;
+    expect(row.usedBy).toHaveLength(0);
+  });
+});
+
+describe("getCampaignDeliveryForMonth (FM-03: 97% guarantee)", () => {
+  /** A campaign booked for the whole of September on a network with `devices` screens. */
+  async function septemberCampaign(devices: number) {
+    const network = await createTestNetwork(); // 6 x 10s => 60 plays/hour/slot
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    const deviceRows = [];
+    for (let i = 0; i < devices; i++) {
+      deviceRows.push(await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id }));
+    }
+    const client = await createTestClient();
+    const campaign = await createTestCampaign({ clientId: client.id, startDate: d("2026-09-01"), endDate: d("2026-10-01") });
+    await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      campaignId: campaign.id,
+      slotIndex: 0,
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    return { network, campaign, devices: deviceRows };
+  }
+
+  const september = monthRange(2026, 8);
+
+  it("expects 43,200 plays for one slot on one screen across a 30-day month", async () => {
+    const { campaign } = await septemberCampaign(1);
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.expectedPlays).toBe(43_200);
+    expect(row.deliveredPlays).toBe(0);
+  });
+
+  it("scales the expectation by the number of screens in the network", async () => {
+    const { campaign } = await septemberCampaign(3);
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.expectedPlays).toBe(129_600);
+  });
+
+  it("counts delivered plays and clears the guarantee at full delivery", async () => {
+    const { campaign, network, devices } = await septemberCampaign(1);
+    await prisma.playLog.create({
+      data: {
+        deviceId: devices[0].id,
+        networkId: network.id,
+        campaignId: campaign.id,
+        slotIndex: 0,
+        hourStart: d("2026-09-15"),
+        playCount: 43_200,
+        playedMs: 432_000_000,
+      },
+    });
+
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.deliveredPlays).toBe(43_200);
+    expect(row.deliveryRatio).toBe(1);
+    expect(row.belowGuarantee).toBe(false);
+  });
+
+  it("flags a shortfall below 97% — the threshold that triggers pro-rata fee loss", async () => {
+    const { campaign, network, devices } = await septemberCampaign(1);
+    await prisma.playLog.create({
+      data: {
+        deviceId: devices[0].id,
+        networkId: network.id,
+        campaignId: campaign.id,
+        slotIndex: 0,
+        hourStart: d("2026-09-15"),
+        playCount: 41_000, // ~94.9%
+        playedMs: 410_000_000,
+      },
+    });
+
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.deliveryRatio).toBeLessThan(0.97);
+    expect(row.belowGuarantee).toBe(true);
+  });
+
+  it("does not count plays from a different month", async () => {
+    const { campaign, network, devices } = await septemberCampaign(1);
+    await prisma.playLog.create({
+      data: {
+        deviceId: devices[0].id,
+        networkId: network.id,
+        campaignId: campaign.id,
+        slotIndex: 0,
+        hourStart: d("2026-08-15"),
+        playCount: 43_200,
+        playedMs: 432_000_000,
+      },
+    });
+
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.deliveredPlays).toBe(0);
+  });
+});

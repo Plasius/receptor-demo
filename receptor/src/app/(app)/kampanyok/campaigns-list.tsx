@@ -60,7 +60,30 @@ type CampaignRow = {
   firstPublicationDate: string | null;
   proofSentAt: string | null;
   acceptanceStatus: string;
+  delivery: {
+    deliveredPlays: number;
+    expectedPlays: number;
+    deliveryRatio: number;
+    belowGuarantee: boolean;
+  } | null;
 };
+
+/** Machine-measured delivery for the current month, alongside the client sign-off columns. */
+function DeliveryCell({ delivery }: { delivery: CampaignRow["delivery"] }) {
+  if (!delivery || delivery.expectedPlays === 0) {
+    return <span className="text-xs text-muted-foreground">—</span>;
+  }
+  const pct = (delivery.deliveryRatio * 100).toFixed(1);
+  return (
+    <div className="text-xs">
+      <p className={delivery.belowGuarantee ? "font-medium text-destructive" : "font-medium"}>{pct}%</p>
+      <p className="text-muted-foreground">
+        {delivery.deliveredPlays.toLocaleString("hu-HU")} / {delivery.expectedPlays.toLocaleString("hu-HU")}
+      </p>
+      {delivery.belowGuarantee && <Badge variant="destructive">{hu.signage.belowGuarantee}</Badge>}
+    </div>
+  );
+}
 
 const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "destructive"> = {
   order_pending_send: "outline",
@@ -263,13 +286,14 @@ export function CampaignsList({
               <TableHead>Időszak</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead>Jóváhagyás</TableHead>
+              <TableHead>Teljesítés (e hó)</TableHead>
               <TableHead>Proof-of-play</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {campaigns.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="text-center text-muted-foreground">
+                <TableCell colSpan={10} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
@@ -289,6 +313,9 @@ export function CampaignsList({
                 </TableCell>
                 <TableCell>
                   <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />
+                </TableCell>
+                <TableCell>
+                  <DeliveryCell delivery={c.delivery} />
                 </TableCell>
                 <TableCell>
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
