@@ -1,0 +1,53 @@
+package hu.receptor.player.config
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Provisioning-time configuration: which server this unit talks to, and the single-use
+ * registration token it has not yet redeemed.
+ *
+ * The device *secret* does not live here — that arrives in Phase 1 and goes into
+ * EncryptedSharedPreferences. This store holds only what a technician hands the unit at
+ * provisioning time, plus a flag recording that the token has been consumed.
+ */
+class PlayerConfigStore(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    var serverUrl: String?
+        get() = prefs.getString(KEY_SERVER_URL, null)
+        private set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
+
+    /** Null once redeemed; the token is single-use and must not linger. */
+    var registrationToken: String?
+        get() = prefs.getString(KEY_TOKEN, null)
+        private set(value) = prefs.edit().putString(KEY_TOKEN, value).apply()
+
+    val isProvisioned: Boolean get() = serverUrl != null
+
+    /**
+     * Accepts provisioning data exactly once. Returns false if this unit is already
+     * provisioned — re-provisioning has to go through a deliberate reset, so a stray
+     * broadcast cannot repoint a live screen at another server.
+     */
+    fun acceptProvisioning(serverUrl: String, registrationToken: String): Boolean {
+        if (isProvisioned) return false
+        prefs.edit()
+            .putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
+            .putString(KEY_TOKEN, registrationToken)
+            .apply()
+        return true
+    }
+
+    fun clearRegistrationToken() {
+        prefs.edit().remove(KEY_TOKEN).apply()
+    }
+
+    private companion object {
+        const val FILE = "player_config"
+        const val KEY_SERVER_URL = "serverUrl"
+        const val KEY_TOKEN = "registrationToken"
+    }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Receptor Lejátszó</string>
+
+    <!-- Foreground service notification. Never visible under lock task, but required. -->
+    <string name="service_channel_name">Lejátszás</string>
+    <string name="service_notification_title">Receptor Lejátszó fut</string>
+    <string name="service_notification_text">Hirdetési hurok lejátszása folyamatban.</string>
+
+    <!-- Pre-registration state. Shown only until the device redeems its token. -->
+    <string name="status_awaiting_registration">Regisztrációra vár</string>
+    <string name="status_no_loop">Nincs letöltött hurok</string>
+</resources>
