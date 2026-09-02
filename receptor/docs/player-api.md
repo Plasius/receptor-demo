@@ -371,7 +371,50 @@ aggregate and an exported report. If either is missing it skips that month and l
 
 ---
 
-## 9. Schedule summary
+## 9. Bandwidth budget
+
+Target (operator constraint): **under 10 GB per device per month**, with creatives changed
+**at most twice a month**. The numbers below show the current cadence lands nowhere near that
+ceiling, and identify the one thing that actually could blow it.
+
+**Metadata (heartbeat + playlist), at the cadence in §10, all networks:**
+
+| Call | Volume/month | Size each | Total/month |
+|---|---|---|---|
+| `heartbeat` (60 s) | ~43,200 | ~1 KB round trip | ~45 MB |
+| `playlist` (300 s) | ~8,640 | ~3 KB round trip (6-slot response) | ~30 MB |
+
+**Media downloads**, assuming every slot re-downloads on both monthly changes (worst case —
+in practice a change usually touches one slot, not the whole loop), at a generous 25 Mbps
+H.264 encode for the fleet's 2160×3840 portrait 4K screens:
+
+| Network | Loop | Per-slot size @25 Mbps | Full-loop refresh | × 2 changes/month |
+|---|---|---|---|---|
+| Demobox | 6 × 10 s | ~31 MB | ~188 MB | ~375 MB |
+| RETAIL | 4 × 15 s | ~47 MB | ~188 MB | ~375 MB |
+
+**Worst-case total: ~450 MB/device/month — about 5% of the 10 GB budget**, roughly 20× margin.
+Even a materially higher bitrate or every slot changing every time stays comfortably under.
+
+**The one thing that actually risks the budget** is not polling frequency — it's the Android
+client re-downloading a creative it already has. The server already supports avoiding this
+(§6: `ETag` = `contentHash`, `Cache-Control: immutable`), but enforcing it is a client
+responsibility, and getting it wrong is the only realistic way to blow through 10 GB: a player
+that naively re-fetches a 30 MB video on every 300 s poll instead of checking its local cache
+first would transfer **~260 GB/month** — two orders of magnitude over budget, and entirely
+invisible from the server's perspective (every request looks like a legitimate download).
+
+**Requirement for the Android implementation:** before requesting `GET
+/api/player/media/[id]`, check whether a file matching that `contentHash` already exists in
+local storage, and skip the request entirely if it does. Do not rely on `If-None-Match` alone
+— a conditional request still costs a round trip, and at this device count that round trip
+cost is negligible, but the *decision* to skip it must happen locally, not after asking the
+server. `playlistVersion` (§3) already tells the player when anything changed at all, so the
+common case (no change) needs no media request whatsoever.
+
+---
+
+## 10. Schedule summary
 
 | Call | Interval | Notes |
 |---|---|---|
