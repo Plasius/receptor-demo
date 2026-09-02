@@ -1,0 +1,104 @@
+package hu.receptor.player.di
+
+import android.content.Context
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import hu.receptor.player.BuildConfig
+import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.core.common.PlayerLog
+import hu.receptor.player.core.time.ClockOffsetTracker
+import hu.receptor.player.core.time.CorrectedClock
+import hu.receptor.player.core.time.MonotonicClock
+import hu.receptor.player.core.time.WallClock
+import hu.receptor.player.data.network.DeviceSecretStore
+import hu.receptor.player.data.network.PlayerApiClient
+import hu.receptor.player.data.network.PlayerApiFactory
+import hu.receptor.player.feature.sync.ApiSource
+import hu.receptor.player.feature.sync.DeviceTelemetryProvider
+import hu.receptor.player.feature.sync.RegistrationManager
+import hu.receptor.player.platform.AndroidTelemetry
+import hu.receptor.player.platform.ElapsedRealtimeClock
+import hu.receptor.player.platform.EncryptedDeviceSecretStore
+import hu.receptor.player.platform.LogcatPlayerLog
+import hu.receptor.player.platform.SystemWallClock
+import okhttp3.OkHttpClient
+import javax.inject.Qualifier
+import javax.inject.Singleton
+
+/** The device clock as-is. Used for the heartbeat's `sentAt` and for TLS sanity checks. */
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class RawWallClock
+
+/** Device clock plus the server's median offset. This is what stamps play-log hours. */
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class ServerCorrectedClock
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides @Singleton
+    fun playerLog(): PlayerLog = LogcatPlayerLog()
+
+    @Provides @Singleton
+    fun configStore(@ApplicationContext context: Context) = PlayerConfigStore(context)
+
+    @Provides @Singleton
+    fun deviceSecretStore(
+        @ApplicationContext context: Context,
+        log: PlayerLog,
+    ): DeviceSecretStore = EncryptedDeviceSecretStore(context, log)
+
+    @Provides @Singleton @RawWallClock
+    fun wallClock(): WallClock = SystemWallClock()
+
+    @Provides @Singleton
+    fun monotonicClock(): MonotonicClock = ElapsedRealtimeClock()
+
+    @Provides @Singleton
+    fun clockOffsetTracker() = ClockOffsetTracker()
+
+    @Provides @Singleton @ServerCorrectedClock
+    fun correctedClock(
+        @RawWallClock wall: WallClock,
+        tracker: ClockOffsetTracker,
+    ): WallClock = CorrectedClock(wall, tracker)
+
+    @Provides @Singleton
+    fun okHttpClient(secrets: DeviceSecretStore): OkHttpClient =
+        PlayerApiFactory.okHttpClient(secrets)
+
+    /**
+     * Resolves the API client lazily, because the server URL may not exist yet when the
+     * process starts: the device-admin broadcast wakes the app before the provisioning
+     * broadcast lands. Building this eagerly captured a null and left the unit dead until
+     * something restarted the process.
+     *
+     * Cached once built — the URL never changes for a provisioned unit.
+     */
+    @Provides @Singleton
+    fun apiSource(
+        config: PlayerConfigStore,
+        client: OkHttpClient,
+        @RawWallClock wall: WallClock,
+    ): ApiSource = LazyApiSource(config, client, wall)
+
+    @Provides @Singleton
+    fun telemetry(@ApplicationContext context: Context): DeviceTelemetryProvider =
+        AndroidTelemetry(context, BuildConfig.VERSION_NAME)
+
+    @Provides @Singleton
+    fun hardwareInfo(@ApplicationContext context: Context): RegistrationManager.HardwareInfo {
+        // Logical, orientation-corrected dimensions. All 25 units are 3840x2160 panels
+        // mounted portrait, and master data holds 2160x3840 — reporting the raw native
+        // values would raise 25 spurious mismatch warnings on day one.
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+            .defaultDisplay.getRealMetrics(metrics)
+        return AndroidTelemetry.hardwareInfo(metrics.widthPixels, metrics.heightPixels)
+    }
+}

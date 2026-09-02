@@ -45,6 +45,18 @@ class PlayerConfigStore(context: Context) {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
 
+    /**
+     * Wipes provisioning so the unit can be set up again.
+     *
+     * Exists for bench work only, and is reachable exclusively from the debug-only
+     * DevResetReceiver. In production a provisioned unit genuinely cannot be re-provisioned
+     * in place: a device-owner package refuses both `pm clear` and `adb uninstall`, so a
+     * factory reset is the only route. See docs/decisions.md, D11.
+     */
+    fun resetProvisioning() {
+        prefs.edit().clear().commit()
+    }
+
     private companion object {
         const val FILE = "player_config"
         const val KEY_SERVER_URL = "serverUrl"

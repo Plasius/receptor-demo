@@ -1,24 +1,26 @@
 plugins {
-    alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.jvm)
 }
 
-android {
-    namespace = "hu.receptor.player.core.common"
-    compileSdk = 34
-    defaultConfig { minSdk = 30 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+// Pure JVM by design. Everything here is an abstraction that lower layers depend on; the
+// Android-backed implementations live in :app. That is what keeps :feature:* and :data:*
+// unit-testable without Robolectric or mocked platform statics — which matters because
+// `android.util.Log` throws in plain unit tests, and mocking it away would silently stub
+// every other platform call too.
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
-    kotlinOptions { jvmTarget = "17" }
-    sourceSets["main"].java.srcDirs("src/main/kotlin")
-    sourceSets["test"].java.srcDirs("src/test/kotlin")
 }
 
 dependencies {
     implementation(libs.kotlin.stdlib)
-    implementation(libs.coroutines.core)
+    api(libs.coroutines.core)
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.coroutines.test)

@@ -3,9 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// No jvmToolchain(17) here on purpose: it would demand a JDK 17 install. Compiling with
-// whatever JDK runs Gradle while *emitting* 17 bytecode is what Android's D8 needs, and
-// keeps the toolchain requirement to a single JDK.
+// Pure JVM on purpose. Tests that drive this fake run in milliseconds; putting it behind
+// Robolectric would make a simulated-month bandwidth test unaffordable, and that test is
+// the build gate on the app's single most important requirement.
+//
+// It deliberately does NOT depend on :data:network. The fake emits handcrafted JSON rather
+// than reusing production DTOs — if both sides shared a serializer, a bug in it would be
+// invisible to every test that used the fake.
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -18,10 +22,16 @@ kotlin {
 }
 
 dependencies {
+    api(project(":core:time"))
+    api(project(":core:common"))
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.core)
+    api(libs.okhttp.mockwebserver)
+    implementation(libs.okhttp)
     implementation(libs.serialization.json)
+
+    // The fake is depended on by every other module's tests, so it verifies itself.
     testImplementation(libs.junit)
     testImplementation(libs.truth)
-    testImplementation(libs.coroutines.test)
+    testImplementation(libs.okhttp)
 }

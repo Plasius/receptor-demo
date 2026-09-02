@@ -7,7 +7,17 @@
 # ez az egyetlen visszafordíthatatlan előfeltétel.
 #
 # Használat:
-#   ./beallitas.sh --token <regisztracios-token> --url <szerver-url> [--serial <adb-serial>]
+#   ./beallitas.sh --token <regisztracios-token> --url <szerver-url> [--serial <adb-serial>] [--force]
+#
+# Újra-üzembe helyezés (--force):
+#   Egy már beállított eszköz nem fogad el új tokent — ez szándékos védelem.
+#   A device owner alkalmazás ráadásul sem el nem távolítható (DELETE_FAILED_APP_PINNED),
+#   sem `pm clear`-rel nem üríthető, a `dpm remove-active-admin` pedig csak testOnly
+#   alkalmazásra működik.
+#
+#   Ezért a --force egy CSAK DEBUG BUILDBEN létező fogadót hív, amely törli a tárolt
+#   tokent és a szerver címét. Műhelyben tesztelt eszközhöz való.
+#   ÉLES (release) BUILDNÉL A --force NEM MŰKÖDIK: ott csak gyári visszaállítás segít.
 #
 # Példa:
 #   ./beallitas.sh --token u3Xn... --url https://receptor.example.hu --serial 1234abcd
@@ -23,6 +33,7 @@ SERVER_URL=""
 SERIAL=""
 APK="${APK_DEFAULT}"
 NTP_SERVER="pool.ntp.org"
+FORCE=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +42,7 @@ while [[ $# -gt 0 ]]; do
     --serial) SERIAL="$2";     shift 2 ;;
     --apk)    APK="$2";        shift 2 ;;
     --ntp)    NTP_SERVER="$2"; shift 2 ;;
+    --force)  FORCE=1;         shift 1 ;;
     *) echo "Ismeretlen kapcsoló: $1" >&2; exit 1 ;;
   esac
 done
@@ -61,6 +73,25 @@ fi
 
 szakasz "Alkalmazás telepítése"
 "${ADB[@]}" install -r -g "$APK"
+
+if [[ "$FORCE" -eq 1 ]]; then
+  szakasz "Korábbi beállítás törlése (--force)"
+  # A telepítés UTÁN kell futnia: a törlő fogadó magában az új APK-ban van, a régiben
+  # még nem létezik.
+  #
+  # FIGYELEM: device owner alkalmazást NEM lehet eltávolítani (DELETE_FAILED_APP_PINNED)
+  # és `pm clear` sem működik rajta, ezért nincs más út. A fogadó csak debug buildben
+  # létezik — éles buildnél kizárólag gyári visszaállítás segít.
+  RESET_KIMENET=$("${ADB[@]}" shell am broadcast \
+      -a hu.receptor.player.action.DEV_RESET \
+      -n "${PACKAGE}/hu.receptor.player.devtools.DevResetReceiver" 2>&1 || true)
+  if echo "$RESET_KIMENET" | grep -q "result=0"; then
+    echo "Korábbi beállítás törölve."
+  else
+    echo "FIGYELEM: a törlés nem sikerült (éles build?). Gyári visszaállítás szükséges." >&2
+  fi
+  sleep 1
+fi
 
 szakasz "Device owner beállítása"
 DO_KIMENET=$("${ADB[@]}" shell dpm set-device-owner "$ADMIN" 2>&1 || true)

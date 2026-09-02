@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Operator-facing strings are Hungarian per docs/glossary.md; identifiers stay English.
+  These are read by a technician standing in front of a mounted totem, so each one has to
+  say what to do next, not merely what went wrong.
+-->
 <resources>
     <string name="app_name">Receptor Lejátszó</string>
 
-    <!-- Foreground service notification. Never visible under lock task, but required. -->
+    <!-- Foreground service notification. Hidden under lock task, but required by the OS. -->
     <string name="service_channel_name">Lejátszás</string>
     <string name="service_notification_title">Receptor Lejátszó fut</string>
     <string name="service_notification_text">Hirdetési hurok lejátszása folyamatban.</string>
 
-    <!-- Pre-registration state. Shown only until the device redeems its token. -->
+    <string name="status_not_provisioned">Nincs beállítva\n\nFuttassa a beallitas.sh szkriptet</string>
     <string name="status_awaiting_registration">Regisztrációra vár</string>
+    <string name="status_token_unusable">A regisztrációs token érvénytelen\n\nÚj token szükséges a /lejatszok oldalon</string>
+    <string name="status_deactivated">Az eszköz le van tiltva</string>
+    <string name="status_no_connection">Nincs kapcsolat a szerverrel</string>
     <string name="status_no_loop">Nincs letöltött hurok</string>
 </resources>

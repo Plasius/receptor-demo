@@ -65,8 +65,41 @@ Issue the registration token in the Receptor admin UI at `/lejatszok`.
 
 ## Status
 
-Phase 0 (skeleton + kiosk shell) complete and verified on an emulator: boots into the app,
-survives reboot and process death, cannot be exited, foreground service running,
-provisioning end-to-end. See `docs/decisions.md` for what was learned doing it.
+**Phase 0 — kiosk shell.** Complete. Boots into the app, survives reboot and process death,
+cannot be exited, foreground service running, provisioning end-to-end.
 
-Next: Phase 1 — API client, registration, heartbeat.
+**Phase 1 — API client, registration, heartbeat.** Complete. Verified against a real local
+Receptor instance, not a mock: the emulator registers with a seeded token, appears in
+`/lejatszok` with its clock offset and telemetry, and heartbeats on the server-supplied
+60-second cadence (measured: exactly 3 in 185 s).
+
+95 unit tests, all green, including `FakeReceptorServer` — an executable encoding of every
+place the running server contradicts the spec document.
+
+Next: Phase 2 — the content-hash cache and downloader, the bandwidth-critical layer.
+
+## Testing
+
+```bash
+./gradlew build          # compile, lint and all unit tests
+```
+
+End-to-end against a real Receptor (no staging instance exists, so this is the real thing):
+
+```bash
+cd ../receptor && npm run dev
+```
+
+```bash
+cd ../receptor && npm run db:seed
+```
+
+The seed prints a registration token for the first Demobox device. Then:
+
+```bash
+./provisioning/beallitas.sh --token <token> --url http://10.0.2.2:3000 --force
+```
+
+`10.0.2.2` is the host as seen from an Android emulator; cleartext to it is permitted in
+debug builds only. `--force` re-provisions a bench unit and works only in debug builds —
+see `docs/decisions.md` D11 for why a release unit needs a factory reset.

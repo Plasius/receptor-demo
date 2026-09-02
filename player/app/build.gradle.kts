@@ -28,6 +28,8 @@ android {
         }
     }
 
+    buildFeatures { buildConfig = true }
+
     lint {
         abortOnError = true
         warningsAsErrors = false
@@ -44,6 +46,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests { isIncludeAndroidResources = true } }
     sourceSets["main"].java.srcDirs("src/main/kotlin")
+    sourceSets["debug"].java.srcDirs("src/debug/kotlin")
     sourceSets["test"].java.srcDirs("src/test/kotlin")
 }
 
@@ -51,6 +54,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:time"))
     implementation(project(":core:common"))
+    implementation(project(":feature:sync"))
 
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.android)
@@ -59,6 +63,8 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.lifecycle.runtime)
+
+    implementation(libs.androidx.security.crypto)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

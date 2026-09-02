@@ -1,0 +1,45 @@
+package hu.receptor.player.data.network
+
+import hu.receptor.player.data.network.dto.HeartbeatRequest
+import hu.receptor.player.data.network.dto.HeartbeatResponse
+import hu.receptor.player.data.network.dto.PlayLogRequest
+import hu.receptor.player.data.network.dto.PlayLogResponse
+import hu.receptor.player.data.network.dto.PlaylistResponse
+import hu.receptor.player.data.network.dto.RegisterRequest
+import hu.receptor.player.data.network.dto.RegisterResponse
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+
+/**
+ * The Receptor player API — four of the five endpoints.
+ *
+ * **`GET /api/player/media/{id}` is deliberately absent, and must stay absent.**
+ *
+ * The single most expensive mistake this app can make is re-downloading a creative it
+ * already holds: ~450 MB/month of correct behaviour becomes ~260 GB, invisibly, because
+ * every request looks legitimate from the server's side. The defence is structural rather
+ * than remembered — the only code able to construct a media-bytes request lives in
+ * `:data:media` and is `internal` to that module. Adding a media method here would quietly
+ * dismantle that, so an architecture test asserts it never appears.
+ */
+interface PlayerApi {
+
+    /** Unauthenticated: the registration token is the credential. */
+    @POST("api/player/register")
+    suspend fun register(@Body body: RegisterRequest): Response<RegisterResponse>
+
+    @GET("api/player/playlist")
+    suspend fun playlist(): Response<PlaylistResponse>
+
+    @POST("api/player/heartbeat")
+    suspend fun heartbeat(@Body body: HeartbeatRequest): Response<HeartbeatResponse>
+
+    @POST("api/player/playlog")
+    suspend fun playLog(@Body body: PlayLogRequest): Response<PlayLogResponse>
+
+    /** Unauthenticated reachability probe that costs no credential. */
+    @GET("api/health")
+    suspend fun health(): Response<Unit>
+}

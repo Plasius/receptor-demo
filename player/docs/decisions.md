@@ -117,3 +117,65 @@ after provisioning, and a hostile second broadcast left the stored server URL un
 diverge. Verified server behaviour that contradicts it lives in `docs/spec-notes.md`, which
 is the diff to fold in when the spec is next touched. Where doc and server disagree, the
 server wins and the doc is a bug report.
+
+## D11 — A provisioned unit cannot be re-provisioned in place
+
+Discovered on the bench, not predicted. Once the app is device owner:
+
+- `adb uninstall` fails with `DELETE_FAILED_APP_PINNED` (`setUninstallBlocked`)
+- `adb shell pm clear` is refused for the same reason
+- `am force-stop` is a no-op — device-admin packages are protected
+- `dpm remove-active-admin` only works for apps declaring `testOnly`
+
+So the stored server URL and registration token survive everything short of a **factory
+reset**. Combined with `PlayerConfigStore` refusing a second provisioning, that is the
+intended production posture: a unit is provisioned once, on a factory-reset box, and cannot
+be silently repointed at another server afterwards.
+
+It is also, however, an operational fact worth writing down: a returned unit, or one whose
+token was invalidated before it registered, needs a factory reset before `beallitas.sh` can
+run again. `--force` exists for bench work and drives a `DevResetReceiver` that lives only
+in `src/debug`, so it does not exist in a release APK.
+
+Ordering matters and cost an hour to find: `--force` must run **after** `install`, because
+the receiver it calls ships inside the new APK.
+
+## D12 — The API client is resolved per pass, not captured at startup
+
+Found end-to-end against a real Receptor instance. The process is woken by the
+`DEVICE_ADMIN_ENABLED` broadcast, `Application.onCreate` starts the service, and the
+provisioning broadcast arrives moments **later**. A `PlayerApiClient` built at graph
+creation therefore captured a null server URL and cached it as a `@Singleton` — the unit
+never synced, and no amount of restarting the *service* helped, only restarting the process.
+
+The reboot at the end of `beallitas.sh` would have hidden this permanently. Depending on a
+reboot to paper over an ordering bug is how a fleet acquires a failure that only appears on
+the one site where the sequence differs.
+
+`ApiSource` resolves lazily per pass, and the sync loop polls for a server URL rather than
+backing off into silence. Verified live: the log reads *"Not provisioned yet"*, then
+*"Provisioned for …"*, then *"Registered as BETAT-SCR-01 on Demobox"*, with no restart.
+
+## D13 — The fake server emits handcrafted JSON, not production DTOs
+
+`FakeReceptorServer` does not depend on `:data:network`. If the fake and the client shared
+a serializer, a bug in that serializer would be invisible to every test that used the fake —
+both sides would agree, and both would be wrong.
+
+It also stays a pure-JVM module for a practical reason: the simulated-month bandwidth test
+that gates the build has to run in milliseconds, and Robolectric would make that
+unaffordable.
+
+## D14 — Logging and waiting are injected, not called directly
+
+`android.util.Log` throws in plain JVM unit tests. The usual fix,
+`unitTests.isReturnDefaultValues = true`, stubs out *every* platform call with a default —
+trading one nuisance for a class of silently wrong tests. A `PlayerLog` interface costs
+nothing and gives Phase 5 somewhere to add the rotating on-device log file.
+
+`Sleeper` exists for a sharper reason. The sync loops interleave `delay()` with real network
+I/O, and those do not share a clock: `runTest`'s virtual time advances the delays instantly
+while OkHttp is still working on real threads, so a time-advancing test races the socket.
+Injecting the wait removes the race and makes the interval directly observable — "honours
+the server's cadence" is asserted as *the coordinator asked to wait 300 000 ms*, which is
+the actual requirement.

@@ -1,0 +1,29 @@
+package hu.receptor.player.feature.sync
+
+/**
+ * The self-reported health a heartbeat carries.
+ *
+ * Android has no usable SNMP or node_exporter equivalent — a sandboxed app cannot inspect
+ * the OS the way a Linux agent can — so this is the fleet's entire view of device health.
+ * Supplied by :app, which is the only layer that can read the platform.
+ */
+interface DeviceTelemetryProvider {
+    fun uptimeSec(): Long
+    fun freeStorageBytes(): Long
+    fun totalStorageBytes(): Long
+    fun freeMemoryBytes(): Long
+    fun screenOn(): Boolean
+    /** `wifi` | `ethernet` | `cellular`. The fleet is wifi; anything else is worth noticing. */
+    fun networkType(): String
+    fun appVersion(): String
+}
+
+/** Where the app records what it wants the next heartbeat to say. */
+interface PlayerStatusSource {
+    /** The loop actually running, or null before the first successful download. */
+    fun activePlaylistVersion(): String?
+    /** Null when healthy. Sending null clears the server's stored error. */
+    fun lastPlaybackError(): String?
+    /** Distinct hours buffered but not yet acknowledged. */
+    fun pendingPlayLogHours(): Int
+}
