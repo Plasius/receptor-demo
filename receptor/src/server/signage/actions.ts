@@ -106,12 +106,20 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
     include: {
       bookings: { where: { status: { not: "cancelled" } }, select: { id: true } },
       fallbackForNetworks: { select: { name: true } },
+      // A media asset used inside a rotation list (Booking.bookingMedia) must
+      // block deletion the same as the single-asset case — a hole mid-rotation
+      // is a playout bug, not a graceful degradation.
+      bookingMedia: {
+        where: { booking: { status: { not: "cancelled" } } },
+        select: { id: true },
+      },
     },
   });
   if (!asset) return { ok: false, error: "Nincs ilyen médiaelem." };
 
-  if (asset.bookings.length > 0) {
-    return { ok: false, error: `Nem törölhető: ${asset.bookings.length} aktív foglaláshoz van rendelve.` };
+  const referencingBookings = asset.bookings.length + asset.bookingMedia.length;
+  if (referencingBookings > 0) {
+    return { ok: false, error: `Nem törölhető: ${referencingBookings} aktív foglaláshoz van rendelve.` };
   }
   if (asset.fallbackForNetworks.length > 0) {
     return {
@@ -237,7 +245,7 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     slotDurationSec: network.slotDurationSec,
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(network.id, now));
+  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(network.id, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
   const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
 

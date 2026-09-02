@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   };
 
   const bookings = await getActiveBookingsForDate(device.networkId, now);
-  const slots = buildPlaylistSlots(loop, bookings);
+  const slots = buildPlaylistSlots(loop, bookings, now);
   const playlistVersion = hashPlaylist(loop, slots);
 
   let fallbackMedia: PlaylistMedia | null = null;

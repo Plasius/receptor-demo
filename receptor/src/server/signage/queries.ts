@@ -102,21 +102,73 @@ export type NetworkLoop = {
   programmaticSlotIndex: number | null;
 };
 
+export type PlaylistMediaSource = {
+  id: string;
+  contentHash: string;
+  mimeType: string;
+  sizeBytes: number;
+  mediaType: string;
+  durationSec: number;
+  widthPx: number;
+  heightPx: number;
+};
+
 export type PlaylistBooking = {
   id: string;
   slotIndex: number;
+  startDate: Date;
   campaignId: string | null;
-  mediaAsset: {
-    id: string;
-    contentHash: string;
-    mimeType: string;
-    sizeBytes: number;
-    mediaType: string;
-    durationSec: number;
-    widthPx: number;
-    heightPx: number;
-  } | null;
+  mediaAsset: PlaylistMediaSource | null;
+  /**
+   * Ordered round-robin rotation (REQ: several videos in one slot, cycling
+   * through all of them). Empty for the common case of a single fixed
+   * creative, in which case mediaAsset above is what plays — this list is
+   * additive, never a replacement requirement.
+   */
+  mediaSequence: PlaylistMediaSource[];
+  /** How many full network-loop cycles each mediaSequence item plays before rotating. */
+  mediaRotationLoops: number;
 };
+
+/**
+ * Picks which item of a rotation is current, as a pure function of elapsed
+ * time — no stored counter, so it needs no state and stays correct across
+ * restarts or a missed poll.
+ *
+ * Anchored on the booking's own startDate rather than a shared epoch: a
+ * rotation always begins at item 0 exactly when the booking starts, which
+ * keeps this testable with fixed dates and independent of any global clock
+ * convention. All devices see the same answer because the server resolves it
+ * once per request; players never compute this themselves.
+ */
+export function selectRotatingMediaIndex(
+  itemCount: number,
+  loopsPerMedia: number,
+  loopDurationSec: number,
+  bookingStartDate: Date,
+  now: Date,
+): number {
+  if (itemCount <= 0) return 0;
+  if (loopsPerMedia <= 0 || loopDurationSec <= 0) return 0;
+  const elapsedSec = Math.max(0, (now.getTime() - bookingStartDate.getTime()) / 1000);
+  const cycleDurationSec = loopsPerMedia * loopDurationSec;
+  const cyclesElapsed = Math.floor(elapsedSec / cycleDurationSec);
+  return cyclesElapsed % itemCount;
+}
+
+function toPlaylistMedia(source: PlaylistMediaSource): PlaylistMedia {
+  return {
+    id: source.id,
+    url: `/api/player/media/${source.id}`,
+    contentHash: source.contentHash,
+    mimeType: source.mimeType,
+    sizeBytes: source.sizeBytes,
+    mediaType: source.mediaType,
+    durationSec: source.durationSec,
+    widthPx: source.widthPx,
+    heightPx: source.heightPx,
+  };
+}
 
 /**
  * Builds the ordered loop for one network from its already-filtered bookings.
@@ -126,8 +178,12 @@ export type PlaylistBooking = {
  * is real sold revenue, and refusing to play it would be worse than the
  * reservation being violated. Preventing such a booking is the job of the
  * booking form (Phase 3), not of playout.
+ *
+ * `now` decides which rotation item is current for a booking with a
+ * mediaSequence — a required parameter, not read from the clock internally,
+ * so this stays a pure function and the rotation is testable with fixed dates.
  */
-export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[]): PlaylistSlot[] {
+export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[], now: Date): PlaylistSlot[] {
   const bySlot = new Map<number, PlaylistBooking>();
   for (const b of bookings) {
     if (b.slotIndex >= 0 && b.slotIndex < loop.slotCount) bySlot.set(b.slotIndex, b);
@@ -142,24 +198,26 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
     };
 
     if (booking) {
+      const loopDurationSec = loop.slotCount * loop.slotDurationSec;
+      const current =
+        booking.mediaSequence.length > 0
+          ? booking.mediaSequence[
+              selectRotatingMediaIndex(
+                booking.mediaSequence.length,
+                booking.mediaRotationLoops,
+                loopDurationSec,
+                booking.startDate,
+                now,
+              )
+            ]
+          : booking.mediaAsset;
+
       return {
         ...base,
         kind: "direct" as const,
         bookingId: booking.id,
         campaignId: booking.campaignId,
-        media: booking.mediaAsset
-          ? {
-              id: booking.mediaAsset.id,
-              url: `/api/player/media/${booking.mediaAsset.id}`,
-              contentHash: booking.mediaAsset.contentHash,
-              mimeType: booking.mediaAsset.mimeType,
-              sizeBytes: booking.mediaAsset.sizeBytes,
-              mediaType: booking.mediaAsset.mediaType,
-              durationSec: booking.mediaAsset.durationSec,
-              widthPx: booking.mediaAsset.widthPx,
-              heightPx: booking.mediaAsset.heightPx,
-            }
-          : null,
+        media: current ? toPlaylistMedia(current) : null,
       };
     }
 
@@ -260,26 +318,41 @@ export async function getActiveBookingsForDate(networkId: string, date: Date): P
       startDate: { lte: date },
       endDate: { gt: date },
     },
-    include: { mediaAsset: true },
+    include: {
+      mediaAsset: true,
+      bookingMedia: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
+    },
     orderBy: { slotIndex: "asc" },
+  });
+
+  const toSource = (m: {
+    id: string;
+    contentHash: string;
+    mimeType: string;
+    sizeBytes: number;
+    mediaType: string;
+    durationSec: number;
+    widthPx: number;
+    heightPx: number;
+  }): PlaylistMediaSource => ({
+    id: m.id,
+    contentHash: m.contentHash,
+    mimeType: m.mimeType,
+    sizeBytes: m.sizeBytes,
+    mediaType: m.mediaType,
+    durationSec: m.durationSec,
+    widthPx: m.widthPx,
+    heightPx: m.heightPx,
   });
 
   return rows.map((b) => ({
     id: b.id,
     slotIndex: b.slotIndex,
+    startDate: b.startDate,
     campaignId: b.campaignId,
-    mediaAsset: b.mediaAsset
-      ? {
-          id: b.mediaAsset.id,
-          contentHash: b.mediaAsset.contentHash,
-          mimeType: b.mediaAsset.mimeType,
-          sizeBytes: b.mediaAsset.sizeBytes,
-          mediaType: b.mediaAsset.mediaType,
-          durationSec: b.mediaAsset.durationSec,
-          widthPx: b.mediaAsset.widthPx,
-          heightPx: b.mediaAsset.heightPx,
-        }
-      : null,
+    mediaAsset: b.mediaAsset ? toSource(b.mediaAsset) : null,
+    mediaSequence: b.bookingMedia.map((bm) => toSource(bm.mediaAsset)),
+    mediaRotationLoops: b.mediaRotationLoops,
   }));
 }
 
@@ -300,7 +373,14 @@ export function computeOverlapHours(aStart: Date, aEnd: Date, bStart: Date, bEnd
   return (end - start) / 3_600_000;
 }
 
-export type MediaUsage = { bookingId: string; slotIndex: number; networkName: string; campaignTitle: string | null };
+export type MediaUsage = {
+  bookingId: string;
+  slotIndex: number;
+  networkName: string;
+  campaignTitle: string | null;
+  /** True when this booking references the asset via its rotation list, not the single legacy mediaAssetId. */
+  rotation: boolean;
+};
 
 export type MediaLibraryRow = {
   id: string;
@@ -331,6 +411,19 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
         where: { status: { not: "cancelled" } },
         include: { network: { select: { name: true } }, campaign: { select: { title: true } } },
       },
+      bookingMedia: {
+        where: { booking: { status: { not: "cancelled" } } },
+        include: {
+          booking: {
+            select: {
+              id: true,
+              slotIndex: true,
+              network: { select: { name: true } },
+              campaign: { select: { title: true } },
+            },
+          },
+        },
+      },
     },
   });
 
@@ -348,12 +441,22 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     contentHash: a.contentHash,
     createdAt: a.createdAt,
     uploadedByName: a.uploadedBy?.name ?? null,
-    usedBy: a.bookings.map((b) => ({
-      bookingId: b.id,
-      slotIndex: b.slotIndex,
-      networkName: b.network.name,
-      campaignTitle: b.campaign?.title ?? null,
-    })),
+    usedBy: [
+      ...a.bookings.map((b) => ({
+        bookingId: b.id,
+        slotIndex: b.slotIndex,
+        networkName: b.network.name,
+        campaignTitle: b.campaign?.title ?? null,
+        rotation: false,
+      })),
+      ...a.bookingMedia.map((bm) => ({
+        bookingId: bm.booking.id,
+        slotIndex: bm.booking.slotIndex,
+        networkName: bm.booking.network.name,
+        campaignTitle: bm.booking.campaign?.title ?? null,
+        rotation: true,
+      })),
+    ],
     fallbackForNetworks: a.fallbackForNetworks.map((n) => n.name),
   }));
 }
@@ -406,7 +509,7 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       slotDurationSec: network.slotDurationSec,
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
-    const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(networkId, now));
+    const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(networkId, now), now);
     versionByNetwork.set(networkId, hashPlaylist(loop, slots));
   }
 

@@ -16,6 +16,43 @@ function formToRecord(formData: FormData): Record<string, unknown> {
   return record;
 }
 
+/**
+ * Extracts the round-robin media list. FormData carries it as several
+ * same-named "mediaSequence" fields in visual order — bookingSchema.safeParse
+ * only ever sees the LAST value of a repeated key, so this list has to be
+ * pulled out with getAll() before the rest of the form goes through the
+ * single-value schema.
+ */
+function extractMediaSequence(formData: FormData): string[] {
+  const raw = formData.getAll("mediaSequence").map(String).filter(Boolean);
+  // De-duplicated, order preserved: the same creative twice in one rotation
+  // is very likely a UI double-click, not intent, and the DB has a unique
+  // constraint on (bookingId, mediaAssetId) that would otherwise reject it.
+  return [...new Set(raw)];
+}
+
+/**
+ * Replaces a booking's rotation list wholesale. Called inside the same
+ * transaction as the booking create/update, so a bad media id rolls back the
+ * whole save rather than leaving the booking's price/dates changed but its
+ * playlist half-written.
+ */
+async function syncBookingMedia(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  bookingId: string,
+  mediaAssetIds: string[],
+): Promise<void> {
+  await tx.bookingMedia.deleteMany({ where: { bookingId } });
+  if (mediaAssetIds.length === 0) return;
+
+  const found = await tx.mediaAsset.count({ where: { id: { in: mediaAssetIds } } });
+  if (found !== mediaAssetIds.length) throw new Error("Egy vagy több kiválasztott kreatív már nem létezik.");
+
+  await tx.bookingMedia.createMany({
+    data: mediaAssetIds.map((mediaAssetId, position) => ({ bookingId, mediaAssetId, position })),
+  });
+}
+
 export async function createBookingAction(formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageBookings");
   const parsed = bookingSchema.safeParse(formToRecord(formData));
@@ -45,6 +82,7 @@ export async function createBookingAction(formData: FormData): Promise<ActionRes
       const booking = await tx.booking.create({
         data: { ...data, createdById: actor.id },
       });
+      await syncBookingMedia(tx, booking.id, extractMediaSequence(formData));
       return booking.id;
     });
 
@@ -95,6 +133,7 @@ export async function updateBookingAction(id: string, formData: FormData): Promi
       }
 
       await tx.booking.update({ where: { id }, data });
+      await syncBookingMedia(tx, id, extractMediaSequence(formData));
       return existing;
     });
 

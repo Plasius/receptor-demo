@@ -94,6 +94,7 @@ describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
     const slots = buildPlaylistSlots(
       { slotCount: network.slotCount, slotDurationSec: network.slotDurationSec, programmaticSlotIndex: null },
       bookings,
+      d("2026-09-15"),
     );
 
     expect(slots[2].kind).toBe("direct");
@@ -139,7 +140,7 @@ describe("end-to-end playlist resolution", () => {
       programmaticSlotIndex: resolvedNetwork!.programmaticSlotIndex,
     };
     const bookings = await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15"));
-    const slots = buildPlaylistSlots(loop, bookings);
+    const slots = buildPlaylistSlots(loop, bookings, d("2026-09-15"));
 
     expect(slots).toHaveLength(6);
     expect(slots[0].kind).toBe("direct");
@@ -148,7 +149,11 @@ describe("end-to-end playlist resolution", () => {
 
     // The hash must be reproducible from a second independent resolution,
     // otherwise players would re-download media on every poll.
-    const again = buildPlaylistSlots(loop, await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15")));
+    const again = buildPlaylistSlots(
+      loop,
+      await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15")),
+      d("2026-09-15"),
+    );
     expect(hashPlaylist(loop, again)).toBe(hashPlaylist(loop, slots));
   });
 });

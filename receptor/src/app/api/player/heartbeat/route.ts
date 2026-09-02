@@ -65,7 +65,7 @@ export async function POST(req: Request) {
     slotDurationSec: device.slotDurationSec,
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(device.networkId, now));
+  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(device.networkId, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
 
   return NextResponse.json({

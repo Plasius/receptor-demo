@@ -21,6 +21,9 @@ export const bookingSchema = z
     priceMajor: z.coerce.number().min(0).optional().default(0),
     status: z.enum(["tentative", "confirmed", "cancelled"]).default("confirmed"),
     notes: z.string().optional().default(""),
+    /// Round-robin: how many full network-loop cycles each rotation item plays
+    /// before switching to the next. Irrelevant while mediaSequence is empty.
+    mediaRotationLoops: z.coerce.number().int().min(1).optional().default(1),
   })
   .transform((data) => {
     const startDate = toDateOnly(data.startDate);
@@ -36,6 +39,7 @@ export const bookingSchema = z
       priceMinor: toMinor(data.priceMajor),
       status: data.status,
       notes: data.notes,
+      mediaRotationLoops: data.mediaRotationLoops,
     };
   })
   .refine((data) => data.endDate > data.startDate, {

@@ -195,6 +195,8 @@ export function SlotCalendar({
                   clientId: dialogState.entry.clientId,
                   mediaName: dialogState.entry.mediaName,
                   mediaAssetId: dialogState.entry.mediaAssetId ?? "",
+                  mediaSequence: dialogState.entry.mediaSequence,
+                  mediaRotationLoops: dialogState.entry.mediaRotationLoops,
                   priceMinor: dialogState.entry.priceMinor,
                   notes: dialogState.entry.notes ?? "",
                   status: dialogState.entry.status as BookingFormValues["status"],

@@ -7,6 +7,7 @@ import {
   hashPlaylist,
   checkHourStart,
   deriveDeviceStatus,
+  selectRotatingMediaIndex,
   PLAY_LOG_RETENTION_DAYS,
   type NetworkLoop,
   type PlaylistBooking,
@@ -24,6 +25,18 @@ const media = (id: string, hash: string) => ({
   widthPx: 2160,
   heightPx: 3840,
 });
+
+const NOW = d("2026-09-15T12:00:00.000Z");
+
+/** Fills in the rotation fields with the single-media default (no rotation). */
+function booking(partial: {
+  id: string;
+  slotIndex: number;
+  campaignId: string | null;
+  mediaAsset: PlaylistBooking["mediaAsset"];
+}): PlaylistBooking {
+  return { startDate: d("2026-01-01T00:00:00.000Z"), mediaSequence: [], mediaRotationLoops: 1, ...partial };
+}
 
 describe("computePlaysPerHourPerSlot (REQ-M13-02: loop must stay configurable)", () => {
   it("is 60 for Demobox's 6 x 10s = 60s loop", () => {
@@ -77,14 +90,14 @@ describe("buildPlaylistSlots", () => {
   const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: 5 };
 
   it("produces one entry per slot with cumulative offsets covering the loop", () => {
-    const slots = buildPlaylistSlots(loop, []);
+    const slots = buildPlaylistSlots(loop, [], NOW);
     expect(slots).toHaveLength(6);
     expect(slots.map((s) => s.startOffsetSec)).toEqual([0, 10, 20, 30, 40, 50]);
     expect(slots.every((s) => s.durationSec === 10)).toBe(true);
   });
 
   it("marks the reserved index programmatic and other unsold slots empty", () => {
-    const slots = buildPlaylistSlots(loop, []);
+    const slots = buildPlaylistSlots(loop, [], NOW);
     expect(slots[5].kind).toBe("programmatic");
     expect(slots[0].kind).toBe("empty");
     expect(slots[5].media).toBeNull();
@@ -92,9 +105,9 @@ describe("buildPlaylistSlots", () => {
 
   it("marks booked slots direct and attaches the bound media with a player URL", () => {
     const bookings: PlaylistBooking[] = [
-      { id: "bk1", slotIndex: 1, campaignId: "cmp1", mediaAsset: media("m1", "sha256:aaa") },
+      booking({ id: "bk1", slotIndex: 1, campaignId: "cmp1", mediaAsset: media("m1", "sha256:aaa") }),
     ];
-    const slots = buildPlaylistSlots(loop, bookings);
+    const slots = buildPlaylistSlots(loop, bookings, NOW);
     expect(slots[1].kind).toBe("direct");
     expect(slots[1].bookingId).toBe("bk1");
     expect(slots[1].campaignId).toBe("cmp1");
@@ -104,25 +117,25 @@ describe("buildPlaylistSlots", () => {
 
   it("serves a booked slot even on the programmatic index — sold revenue must still play", () => {
     const bookings: PlaylistBooking[] = [
-      { id: "bk5", slotIndex: 5, campaignId: null, mediaAsset: media("m5", "sha256:eee") },
+      booking({ id: "bk5", slotIndex: 5, campaignId: null, mediaAsset: media("m5", "sha256:eee") }),
     ];
-    const slots = buildPlaylistSlots(loop, bookings);
+    const slots = buildPlaylistSlots(loop, bookings, NOW);
     expect(slots[5].kind).toBe("direct");
     expect(slots[5].bookingId).toBe("bk5");
   });
 
   it("keeps a booking without media as a direct slot with null media, so the player can fall back", () => {
-    const bookings: PlaylistBooking[] = [{ id: "bk2", slotIndex: 2, campaignId: null, mediaAsset: null }];
-    const slots = buildPlaylistSlots(loop, bookings);
+    const bookings: PlaylistBooking[] = [booking({ id: "bk2", slotIndex: 2, campaignId: null, mediaAsset: null })];
+    const slots = buildPlaylistSlots(loop, bookings, NOW);
     expect(slots[2].kind).toBe("direct");
     expect(slots[2].media).toBeNull();
   });
 
   it("ignores bookings pointing outside the configured slot range", () => {
     const bookings: PlaylistBooking[] = [
-      { id: "stale", slotIndex: 9, campaignId: null, mediaAsset: media("m9", "sha256:zzz") },
+      booking({ id: "stale", slotIndex: 9, campaignId: null, mediaAsset: media("m9", "sha256:zzz") }),
     ];
-    const slots = buildPlaylistSlots(loop, bookings);
+    const slots = buildPlaylistSlots(loop, bookings, NOW);
     expect(slots).toHaveLength(6);
     expect(slots.some((s) => s.bookingId === "stale")).toBe(false);
   });
@@ -131,44 +144,44 @@ describe("buildPlaylistSlots", () => {
 describe("hashPlaylist", () => {
   const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: 5 };
   const bookings: PlaylistBooking[] = [
-    { id: "bk1", slotIndex: 1, campaignId: "cmp1", mediaAsset: media("m1", "sha256:aaa") },
+    booking({ id: "bk1", slotIndex: 1, campaignId: "cmp1", mediaAsset: media("m1", "sha256:aaa") }),
   ];
 
   it("is stable across repeated resolution of unchanged content", () => {
-    const a = hashPlaylist(loop, buildPlaylistSlots(loop, bookings));
-    const b = hashPlaylist(loop, buildPlaylistSlots(loop, bookings));
+    const a = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
+    const b = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
     expect(a).toBe(b);
   });
 
   it("is independent of the order bookings arrive in", () => {
     const two: PlaylistBooking[] = [
-      { id: "bk1", slotIndex: 1, campaignId: null, mediaAsset: media("m1", "sha256:aaa") },
-      { id: "bk3", slotIndex: 3, campaignId: null, mediaAsset: media("m3", "sha256:ccc") },
+      booking({ id: "bk1", slotIndex: 1, campaignId: null, mediaAsset: media("m1", "sha256:aaa") }),
+      booking({ id: "bk3", slotIndex: 3, campaignId: null, mediaAsset: media("m3", "sha256:ccc") }),
     ];
-    const forwards = hashPlaylist(loop, buildPlaylistSlots(loop, two));
-    const backwards = hashPlaylist(loop, buildPlaylistSlots(loop, [...two].reverse()));
+    const forwards = hashPlaylist(loop, buildPlaylistSlots(loop, two, NOW));
+    const backwards = hashPlaylist(loop, buildPlaylistSlots(loop, [...two].reverse(), NOW));
     expect(forwards).toBe(backwards);
   });
 
   it("changes when the media behind a slot changes", () => {
-    const before = hashPlaylist(loop, buildPlaylistSlots(loop, bookings));
+    const before = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
     const after = hashPlaylist(
       loop,
-      buildPlaylistSlots(loop, [{ ...bookings[0], mediaAsset: media("m1", "sha256:CHANGED") }]),
+      buildPlaylistSlots(loop, [{ ...bookings[0], mediaAsset: media("m1", "sha256:CHANGED") }], NOW),
     );
     expect(after).not.toBe(before);
   });
 
   it("changes when a slot is sold or freed", () => {
-    const sold = hashPlaylist(loop, buildPlaylistSlots(loop, bookings));
-    const empty = hashPlaylist(loop, buildPlaylistSlots(loop, []));
+    const sold = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
+    const empty = hashPlaylist(loop, buildPlaylistSlots(loop, [], NOW));
     expect(sold).not.toBe(empty);
   });
 
   it("changes when the loop structure itself is reconfigured", () => {
-    const sixByTen = hashPlaylist(loop, buildPlaylistSlots(loop, bookings));
+    const sixByTen = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
     const wider: NetworkLoop = { ...loop, slotDurationSec: 15 };
-    expect(hashPlaylist(wider, buildPlaylistSlots(wider, bookings))).not.toBe(sixByTen);
+    expect(hashPlaylist(wider, buildPlaylistSlots(wider, bookings, NOW))).not.toBe(sixByTen);
   });
 });
 
@@ -229,5 +242,100 @@ describe("deriveDeviceStatus", () => {
 
   it("is offline when registered but never seen", () => {
     expect(deriveDeviceStatus({ registeredAt: d("2026-01-01T00:00:00.000Z"), lastSeenAt: null }, now)).toBe("offline");
+  });
+});
+
+describe("selectRotatingMediaIndex (round-robin creatives in one slot)", () => {
+  const start = d("2026-09-01T00:00:00.000Z");
+
+  it("plays the first item for the whole first cycle", () => {
+    // loopsPerMedia=1, loop=60s: item 0 for the first 60s after start.
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-09-01T00:00:00.000Z"))).toBe(0);
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-09-01T00:00:59.000Z"))).toBe(0);
+  });
+
+  it("advances to the next item once its cycles have elapsed", () => {
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-09-01T00:01:00.000Z"))).toBe(1);
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-09-01T00:02:00.000Z"))).toBe(2);
+  });
+
+  it("wraps back to the first item after the whole list has played", () => {
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-09-01T00:03:00.000Z"))).toBe(0);
+  });
+
+  it("honours loopsPerMedia — several loop cycles per item before switching", () => {
+    // 10 loops * 60s = 600s per item.
+    expect(selectRotatingMediaIndex(2, 10, 60, start, d("2026-09-01T00:09:59.000Z"))).toBe(0);
+    expect(selectRotatingMediaIndex(2, 10, 60, start, d("2026-09-01T00:10:00.000Z"))).toBe(1);
+  });
+
+  it("is a pure function of elapsed time — restarting the process changes nothing", () => {
+    // Same inputs, computed independently "twice", must agree — there is no
+    // hidden counter to drift out of sync.
+    const at = d("2026-09-03T05:17:00.000Z");
+    expect(selectRotatingMediaIndex(4, 2, 60, start, at)).toBe(selectRotatingMediaIndex(4, 2, 60, start, at));
+  });
+
+  it("degrades safely to index 0 for a zero or single-item list, or invalid config", () => {
+    expect(selectRotatingMediaIndex(0, 1, 60, start, d("2026-09-01T00:05:00.000Z"))).toBe(0);
+    expect(selectRotatingMediaIndex(1, 1, 60, start, d("2026-09-01T00:05:00.000Z"))).toBe(0);
+    expect(selectRotatingMediaIndex(3, 0, 60, start, d("2026-09-01T00:05:00.000Z"))).toBe(0);
+    expect(selectRotatingMediaIndex(3, 1, 0, start, d("2026-09-01T00:05:00.000Z"))).toBe(0);
+  });
+
+  it("never looks backward in time — a booking queried before its own start plays item 0", () => {
+    expect(selectRotatingMediaIndex(3, 1, 60, start, d("2026-08-31T00:00:00.000Z"))).toBe(0);
+  });
+});
+
+describe("buildPlaylistSlots with a rotation list", () => {
+  const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: 5 };
+  const rotationStart = d("2026-09-01T00:00:00.000Z");
+
+  it("serves the rotation's current item instead of the legacy single mediaAsset", () => {
+    const rotating: PlaylistBooking = {
+      id: "bkR",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: media("legacy", "sha256:legacy"), // must be ignored while mediaSequence is non-empty
+      mediaSequence: [media("m1", "sha256:aaa"), media("m2", "sha256:bbb")],
+      mediaRotationLoops: 1,
+    };
+    // Loop is 60s (6x10), so item 0 for the first 60s.
+    const first = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:30.000Z"));
+    expect(first[0].media?.contentHash).toBe("sha256:aaa");
+
+    const second = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:01:30.000Z"));
+    expect(second[0].media?.contentHash).toBe("sha256:bbb");
+  });
+
+  it("falls back to the single mediaAsset when the rotation list is empty — no behaviour change for existing bookings", () => {
+    const legacyOnly: PlaylistBooking = {
+      id: "bkL",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: media("legacy", "sha256:legacy"),
+      mediaSequence: [],
+      mediaRotationLoops: 1,
+    };
+    const slots = buildPlaylistSlots(loop, [legacyOnly], d("2026-09-05T12:00:00.000Z"));
+    expect(slots[0].media?.contentHash).toBe("sha256:legacy");
+  });
+
+  it("changes the playlist hash across a rotation boundary, so players notice the switch", () => {
+    const rotating: PlaylistBooking = {
+      id: "bkR",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: null,
+      mediaSequence: [media("m1", "sha256:aaa"), media("m2", "sha256:bbb")],
+      mediaRotationLoops: 1,
+    };
+    const before = hashPlaylist(loop, buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:30.000Z")));
+    const after = hashPlaylist(loop, buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:01:30.000Z")));
+    expect(before).not.toBe(after);
   });
 });

@@ -8,6 +8,7 @@ import {
   createTestDevice,
   createTestClient,
   createTestBooking,
+  createTestMediaAsset,
 } from "./fixtures";
 
 afterAll(async () => {
@@ -91,5 +92,73 @@ describe("booking deletion", () => {
 
     await prisma.booking.delete({ where: { id: booking.id } });
     expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toBeNull();
+  });
+});
+
+describe("BookingMedia (round-robin creative rotation)", () => {
+  it("blocks deleting a media asset still referenced by a rotation list", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: new Date("2026-09-01T00:00:00.000Z"),
+      endDate: new Date("2026-10-01T00:00:00.000Z"),
+    });
+    const m1 = await createTestMediaAsset();
+    const m2 = await createTestMediaAsset();
+    await prisma.bookingMedia.createMany({
+      data: [
+        { bookingId: booking.id, mediaAssetId: m1.id, position: 0 },
+        { bookingId: booking.id, mediaAssetId: m2.id, position: 1 },
+      ],
+    });
+
+    const usage = await prisma.bookingMedia.count({
+      where: { mediaAssetId: m1.id, booking: { status: { not: "cancelled" } } },
+    });
+    expect(describeDeleteBlockers("médiaelem", [{ label: "aktív foglalás", count: usage }])).not.toBeNull();
+
+    // And the schema itself refuses (Restrict), so the guard is a message, not the only defence.
+    await expect(prisma.mediaAsset.delete({ where: { id: m1.id } })).rejects.toThrow();
+  });
+
+  it("removing a booking cascades its rotation list, but leaves the media assets themselves", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: new Date("2026-09-01T00:00:00.000Z"),
+      endDate: new Date("2026-10-01T00:00:00.000Z"),
+    });
+    const m1 = await createTestMediaAsset();
+    await prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 0 } });
+
+    await prisma.booking.delete({ where: { id: booking.id } });
+
+    expect(await prisma.bookingMedia.count({ where: { bookingId: booking.id } })).toBe(0);
+    expect(await prisma.mediaAsset.findUnique({ where: { id: m1.id } })).not.toBeNull();
+  });
+
+  it("enforces one position and one media asset per slot in the rotation (schema-level)", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const booking = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: new Date("2026-09-01T00:00:00.000Z"),
+      endDate: new Date("2026-10-01T00:00:00.000Z"),
+    });
+    const m1 = await createTestMediaAsset();
+    await prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 0 } });
+
+    // Same media asset added twice to the same booking must be rejected.
+    await expect(
+      prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 1 } }),
+    ).rejects.toThrow();
   });
 });

@@ -29,7 +29,13 @@ type MediaRow = {
   contentHash: string;
   createdAt: string;
   uploadedByName: string | null;
-  usedBy: { bookingId: string; slotIndex: number; networkName: string; campaignTitle: string | null }[];
+  usedBy: {
+    bookingId: string;
+    slotIndex: number;
+    networkName: string;
+    campaignTitle: string | null;
+    rotation: boolean;
+  }[];
   fallbackForNetworks: string[];
 };
 
@@ -238,8 +244,9 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                       <span className="text-muted-foreground">— nincs használatban —</span>
                     )}
                     {a.usedBy.map((u) => (
-                      <p key={u.bookingId} className="text-xs">
-                        {u.networkName} · {u.slotIndex + 1}. slot
+                      <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
+                        {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} ·{" "}
+                        {u.slotIndex + 1}. slot
                         {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
                       </p>
                     ))}

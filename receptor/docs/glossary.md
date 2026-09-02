@@ -56,6 +56,7 @@ refactor, and would break existing bookmarks.
 | kreatív | creative | The advertisement video or image itself. |
 | kreatív-ellenőrzés | creative validation | Resolution / format / codec / fps / duration check. |
 | médiatár | media library | `MediaAsset`. The `/mediatar` module. |
+| körbeforgás | rotation / round-robin | `BookingMedia`. Several creatives sharing one slot, cycling in turn. |
 | lejátszó | player | The Android app, and the `Device` running it. |
 | eszköz | device | `Device`. The physical screen. |
 | adáslista | broadcast list | The resolved per-slot list for one day. |

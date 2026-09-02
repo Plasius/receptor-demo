@@ -568,8 +568,15 @@ model Booking {
   creativeCheckDetails String?
   creativeCheckedAt    DateTime?
 
+  /// How many full network-loop cycles each item in bookingMedia plays before
+  /// rotating to the next one. Meaningless (and unused) while bookingMedia is
+  /// empty — a booking with only the single legacy mediaAssetId always plays
+  /// that one file, same as before this field existed.
+  mediaRotationLoops Int @default(1)
+
   financeEntries FinanceEntry[]
   playLogs       PlayLog[]
+  bookingMedia   BookingMedia[]
 
   @@index([networkId, slotIndex, startDate, endDate])
   @@index([clientId])
@@ -608,8 +615,32 @@ model MediaAsset {
   bookings            Booking[]
   playLogs            PlayLog[]
   fallbackForNetworks Network[] @relation("NetworkFallbackMedia")
+  bookingMedia        BookingMedia[]
 
   @@index([mediaType])
+}
+
+/// An ordered creative in a booking's round-robin rotation (REQ: a campaign
+/// slot playing several videos in turn, cycling through all of them after
+/// mediaRotationLoops network-loop repeats each). Purely additive: a booking
+/// with no rows here still plays its single Booking.mediaAssetId as always —
+/// this only exists once an operator explicitly builds a rotation list.
+model BookingMedia {
+  id           String     @id @default(cuid())
+  bookingId    String
+  booking      Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  mediaAssetId String
+  /// Restrict, not SetNull: a hole in the middle of a rotation is a playout
+  /// bug waiting to happen, so a media asset still in a rotation list cannot
+  /// be deleted (mirrors deleteMediaAction's guard for the single-asset case).
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  /// 0-based order within the rotation.
+  position     Int
+  createdAt    DateTime   @default(now())
+
+  @@unique([bookingId, position])
+  @@unique([bookingId, mediaAssetId])
+  @@index([mediaAssetId])
 }
 
 /// Proof of play, aggregated to ONE ROW PER DEVICE PER SLOT PER HOUR rather

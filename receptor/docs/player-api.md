@@ -188,6 +188,16 @@ slot list from `Booking` rows valid for the current day (`status != cancelled`,
 `nextPollSeconds` is server-controlled (default 300). The player must honour it rather than
 a hardcoded interval.
 
+**Round-robin creatives:** a slot's booking can hold more than one creative, cycling through
+them in turn (a campaign that wants several videos to share one slot). This is resolved
+**entirely server-side** — a booking with a rotation list still returns one `media` object per
+slot, exactly like a single-creative booking, and which item that is simply changes between
+polls once its configured number of loop cycles has elapsed. The player does not need to know
+rotation exists; it only ever sees "the current media for this slot," and `playlistVersion`
+changes when it does, exactly like any other content change. The practical implication is
+granularity: rotation switches are only as prompt as the next poll, so a very short
+loops-before-switch setting relative to `nextPollSeconds` will look coarser than configured.
+
 ---
 
 ## 4. `POST /api/player/heartbeat`

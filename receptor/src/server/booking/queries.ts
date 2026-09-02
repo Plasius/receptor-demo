@@ -55,6 +55,9 @@ export type CalendarSlotEntry = {
   clientName: string;
   mediaName: string;
   mediaAssetId: string | null;
+  /** Round-robin rotation list, in play order — empty when the slot just uses mediaAssetId. */
+  mediaSequence: string[];
+  mediaRotationLoops: number;
   status: string;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD, inkluzív (a tárolt fél-nyitott endDate - 1 nap)
@@ -81,7 +84,10 @@ export async function getMonthCalendar(
       startDate: { lt: monthEndExclusive },
       endDate: { gt: monthStart },
     },
-    include: { client: true },
+    include: {
+      client: true,
+      bookingMedia: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
+    },
   });
 
   const days = daysInRange(monthStart, monthEndExclusive);
@@ -96,6 +102,8 @@ export async function getMonthCalendar(
           clientName: b.client.name,
           mediaName: b.mediaName,
           mediaAssetId: b.mediaAssetId,
+          mediaSequence: b.bookingMedia.map((bm) => bm.mediaAssetId),
+          mediaRotationLoops: b.mediaRotationLoops,
           status: b.status,
           startDate: toDateOnlyString(b.startDate),
           endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
@@ -155,7 +163,10 @@ export async function getDailyBroadcastList(networkId: string, date: Date, slotC
       startDate: { lte: date },
       endDate: { gt: date },
     },
-    include: { client: true },
+    include: {
+      client: true,
+      bookingMedia: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
+    },
   });
 
   const bySlot: (CalendarSlotEntry | null)[] = Array.from({ length: slotCount }, () => null);
@@ -167,6 +178,8 @@ export async function getDailyBroadcastList(networkId: string, date: Date, slotC
         clientName: b.client.name,
         mediaName: b.mediaName,
         mediaAssetId: b.mediaAssetId,
+        mediaSequence: b.bookingMedia.map((bm) => bm.mediaAssetId),
+        mediaRotationLoops: b.mediaRotationLoops,
         status: b.status,
         startDate: toDateOnlyString(b.startDate),
         endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
