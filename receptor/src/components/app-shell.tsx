@@ -11,20 +11,45 @@ import type { SessionUser } from "@/server/auth/session";
 import { can } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null },
-  { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
-  { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
-  { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
-  { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
-  { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
-  { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
-  { href: "/hataridok", label: hu.nav.hataridok, icon: CalendarClock, permission: null },
-  { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
-  { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
-  { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
-  { href: "/megfeleles", label: hu.nav.megfeleles, icon: ShieldCheck, permission: "manageSettings" },
-  { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
+/**
+ * The nav is grouped by what the page is for, not by data model — Kampányok
+ * stays in the business group even though its delivery column reads from the
+ * signage side, because the page itself is a sales/billing record. A section
+ * with a single item (Áttekintés) renders without a heading; a two-way split
+ * would misrepresent it as a category.
+ */
+const NAV_SECTIONS = [
+  {
+    label: null,
+    items: [{ href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null }],
+  },
+  {
+    label: "Üzletmenet",
+    items: [
+      { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
+      { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
+      { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
+      { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
+      { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
+      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
+      { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
+    ],
+  },
+  {
+    label: "Kijelzőhálózat",
+    items: [
+      { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
+      { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
+    ],
+  },
+  {
+    label: "Rendszer",
+    items: [
+      { href: "/hataridok", label: hu.nav.hataridok, icon: CalendarClock, permission: null },
+      { href: "/megfeleles", label: hu.nav.megfeleles, icon: ShieldCheck, permission: "manageSettings" },
+      { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
+    ],
+  },
 ] as const;
 
 function initials(name: string): string {
@@ -39,9 +64,10 @@ function initials(name: string): string {
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const pathname = usePathname();
 
-  const items = NAV_ITEMS.filter(
-    (item) => item.permission === null || can(user.role, item.permission),
-  );
+  const sections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => item.permission === null || can(user.role, item.permission)),
+  })).filter((section) => section.items.length > 0);
 
   return (
     <div className="flex min-h-screen">
@@ -49,26 +75,35 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
         <div className="flex h-16 items-center border-b px-6">
           <span className="text-lg font-semibold">{hu.app.name}</span>
         </div>
-        <nav className="flex-1 space-y-1 p-3">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" />
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 space-y-4 p-3">
+          {sections.map((section) => (
+            <div key={section.label ?? "top"} className="space-y-1">
+              {section.label && (
+                <p className="px-3 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {section.label}
+                </p>
+              )}
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="border-t p-3">
           <div className="flex items-center gap-3 rounded-md px-2 py-2">

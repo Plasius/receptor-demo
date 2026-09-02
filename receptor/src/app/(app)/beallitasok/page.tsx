@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { hu } from "@/lib/hu";
 import { UsersSection } from "./users-section";
 import { CompanySettingsForm } from "./company-settings-form";
+import { BackupSection } from "./backup-section";
 
 export default async function BeallitasokPage() {
   await requirePermission("manageSettings");
@@ -18,6 +19,7 @@ export default async function BeallitasokPage() {
     <div className="space-y-8">
       <PageHeader title={hu.nav.beallitasok} description="Felhasználók, cégadatok és integrációs kulcsok." />
       <CompanySettingsForm settings={settings} />
+      <BackupSection />
       <UsersSection
         users={users.map((u) => ({
           id: u.id,
