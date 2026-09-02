@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { saveFile } from "@/server/storage/adapter";
 import { enqueueJob } from "@/server/jobs/queue";
 import { findConflictingBooking } from "@/server/booking/queries";
@@ -211,4 +212,41 @@ export async function approveCostInvoiceAction(formData: FormData): Promise<Acti
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Ismeretlen hiba." };
   }
+}
+
+/**
+ * Deletes an uploaded document.
+ *
+ * Extraction runs cascade — they are attempts at reading this file and mean
+ * nothing without it. Anything the document was turned into blocks: a campaign
+ * or a cost entry cites it as its source, and a source document is what a later
+ * dispute is checked against.
+ *
+ * The stored file is left on disk. It is content-hash addressed and small, and
+ * an orphaned blob is cheaper than a delete that cannot be undone.
+ */
+export async function deleteDocumentAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageDocuments");
+  const existing = await prisma.document.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen dokumentum." };
+
+  const [campaigns, financeEntries, deviceCapex] = await Promise.all([
+    prisma.campaign.count({ where: { documentId: id } }),
+    prisma.financeEntry.count({ where: { documentId: id } }),
+    // SetNull in the schema, so this would not fail — but it would quietly
+    // detach a supplier invoice from an asset's book value, so refuse instead.
+    prisma.deviceCapex.count({ where: { supplierDocumentId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("dokumentum", [
+    { label: "kampány", count: campaigns },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "beruházási tétel", count: deviceCapex },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.document.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Document", entityId: id });
+  revalidatePath("/dokumentumok");
+  return { ok: true };
 }

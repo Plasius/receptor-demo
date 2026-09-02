@@ -7,11 +7,11 @@ import {
   approveCampaignAction,
   setFirstPublicationDateAction,
   recordProofSentAction,
-  recordAcceptanceAction,
-} from "@/server/campaign/actions";
+  recordAcceptanceAction, deleteCampaignAction } from "@/server/campaign/actions";
 import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -310,6 +310,7 @@ export function CampaignsList({
               <TableHead>Jóváhagyás</TableHead>
               <TableHead>Teljesítés (e hó)</TableHead>
               <TableHead>Proof-of-play</TableHead>
+              <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -341,6 +342,15 @@ export function CampaignsList({
                 </TableCell>
                 <TableCell>
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
+                </TableCell>
+                <TableCell className="text-right">
+                  {canEdit && (
+                    <DeleteButton
+                      title={c.title}
+                      description="Csak akkor törölhető, ha nincs alatta foglalás, számla vagy lejátszási adat. Lefutott kampányt lezárni kell, nem törölni."
+                      onDelete={() => deleteCampaignAction(c.id)}
+                    />
+                  )}
                 </TableCell>
               </TableRow>
             ))}

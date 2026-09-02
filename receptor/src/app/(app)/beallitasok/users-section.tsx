@@ -7,8 +7,10 @@ import {
   resetPasswordAction,
   setUserActiveAction,
   setUserRoleAction,
+  deleteUserAction,
 } from "@/server/users/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -187,6 +189,11 @@ export function UsersSection({ users }: { users: UserRow[] }) {
                   <Button variant="outline" size="sm" onClick={() => setResetTarget(u)}>
                     Jelszó visszaállítása
                   </Button>
+                  <DeleteButton
+                    title={`${u.name} felhasználó`}
+                    description="Csak olyan fiók törölhető, amely még semmit nem rögzített — különben a napló bejegyzései gazdátlanná válnának. Helyette deaktiválja."
+                    onDelete={() => deleteUserAction(u.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

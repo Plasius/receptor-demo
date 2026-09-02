@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { findConflictingBooking } from "@/server/booking/queries";
 import { bookingSchema } from "@/server/booking/schemas";
 
@@ -129,5 +130,36 @@ export async function cancelBookingAction(id: string): Promise<ActionResult> {
 
   revalidatePath("/foglaltsag");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/**
+ * Permanently deletes a booking.
+ *
+ * Distinct from cancelling: cancelling keeps the row so the history of what was
+ * sold stays readable, and is the right move for a booking that ran. Deleting is
+ * for one entered by mistake, so it is refused once anything downstream exists —
+ * a play log means it was actually on air, a finance entry means it was billed.
+ */
+export async function deleteBookingAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageBookings");
+  const existing = await prisma.booking.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen foglalás." };
+
+  const [playLogs, financeEntries] = await Promise.all([
+    prisma.playLog.count({ where: { bookingId: id } }),
+    prisma.financeEntry.count({ where: { bookingId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("foglalás", [
+    { label: "lejátszási napló", count: playLogs },
+    { label: "pénzügyi tétel", count: financeEntries },
+  ]);
+  if (blocked) return { ok: false, error: `${blocked} Lemondás viszont lehetséges.` };
+
+  await prisma.booking.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Booking", entityId: id });
+  revalidatePath("/foglaltsag");
+  revalidatePath("/kampanyok");
   return { ok: true };
 }

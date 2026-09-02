@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createClientAction, updateClientAction } from "@/server/masterdata/actions";
+import { createClientAction, updateClientAction, deleteClientAction } from "@/server/masterdata/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -154,6 +155,11 @@ export function ClientsSection({ clients }: { clients: Client[] }) {
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(c)}>
                     {hu.common.edit}
                   </Button>
+                  <DeleteButton
+                    title={`${c.name} ügyfél`}
+                    description="Csak akkor törölhető, ha nincs hozzá kampány, foglalás vagy számla."
+                    onDelete={() => deleteClientAction(c.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

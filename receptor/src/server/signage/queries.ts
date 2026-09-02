@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/server/db/client";
+import { monthRange } from "@/lib/dates";
 
 /**
  * Signage / CMS layer: loop maths, playlist resolution and device status.
@@ -725,4 +726,66 @@ export async function findPurgeableMonths(now: Date = new Date()): Promise<Date[
     cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
   }
   return months;
+}
+
+export type SignageKpis = {
+  /** Screens that have completed registration — the fleet the CMS actually drives. */
+  registeredPlayerCount: number;
+  onlinePlayerCount: number;
+  offlinePlayerCount: number;
+  /** Registered screens whose running loop differs from what is booked (FM-59). */
+  stalePlaylistCount: number;
+  playsThisMonth: number;
+  expectedPlaysThisMonth: number;
+  deliveryRatioThisMonth: number;
+  /** Campaigns projected or measured below the contractual guarantee. */
+  campaignsBelowGuarantee: number;
+  activeCampaignCount: number;
+  mediaAssetCount: number;
+  mediaBytes: number;
+  /** Networks with no fallback creative: an unsold slot there shows a black screen. */
+  networksWithoutFallback: number;
+};
+
+/**
+ * Headline signage figures for the dashboard.
+ *
+ * Deliberately reuses listPlayers and getCampaignDelivery rather than issuing
+ * its own counts, so the overview cannot drift from what /lejatszok and
+ * /kampanyok show — a dashboard that disagrees with the page it links to is
+ * worse than no dashboard.
+ */
+export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpis> {
+  const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
+
+  const [players, delivery, media, networks, activeCampaignCount] = await Promise.all([
+    listPlayers(now),
+    getCampaignDelivery(monthStart, monthEnd, now),
+    prisma.mediaAsset.aggregate({ _count: { _all: true }, _sum: { sizeBytes: true } }),
+    prisma.network.count({ where: { fallbackMediaAssetId: null } }),
+    prisma.campaign.count({
+      where: { status: { notIn: ["cancelled", "closed"] }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
+    }),
+  ]);
+
+  const registered = players.filter((p) => p.status !== "unregistered");
+  const rows = [...delivery.values()];
+
+  const playsThisMonth = rows.reduce((s, r) => s + r.deliveredPlays, 0);
+  const expectedPlaysThisMonth = rows.reduce((s, r) => s + r.expectedPlays, 0);
+
+  return {
+    registeredPlayerCount: registered.length,
+    onlinePlayerCount: registered.filter((p) => p.status === "online").length,
+    offlinePlayerCount: registered.filter((p) => p.status === "offline").length,
+    stalePlaylistCount: registered.filter((p) => p.playlistUpToDate === false).length,
+    playsThisMonth,
+    expectedPlaysThisMonth,
+    deliveryRatioThisMonth: computeDeliveryRatio(playsThisMonth, expectedPlaysThisMonth),
+    campaignsBelowGuarantee: rows.filter((r) => r.belowGuarantee).length,
+    activeCampaignCount,
+    mediaAssetCount: media._count._all,
+    mediaBytes: media._sum.sizeBytes ?? 0,
+    networksWithoutFallback: networks,
+  };
 }

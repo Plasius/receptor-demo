@@ -2,8 +2,10 @@ import { prisma } from "@/server/db/client";
 import { PageHeader } from "@/components/page-header";
 import { hu } from "@/lib/hu";
 import { getDashboardKpis, getAllTimeKpis, getNetworkBreakdown, getMonthlySeries } from "@/server/finance/queries";
+import { getSignageKpis } from "@/server/signage/queries";
 import { monthRange } from "@/lib/dates";
 import { KpiCards } from "./kpi-cards";
+import { SignageKpiCards } from "./signage-kpi-cards";
 import { NetworkBreakdownTable } from "./network-breakdown-table";
 import { TrendChart } from "./trend-chart";
 
@@ -15,9 +17,10 @@ export default async function DashboardPage() {
 
   const networks = await prisma.network.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
 
-  const [kpis, allTimeKpis, breakdown, companySeries, ...perNetworkSeries] = await Promise.all([
+  const [kpis, allTimeKpis, signageKpis, breakdown, companySeries, ...perNetworkSeries] = await Promise.all([
     getDashboardKpis(now),
     getAllTimeKpis(),
+    getSignageKpis(now),
     getNetworkBreakdown(start, end),
     getMonthlySeries(12, now),
     ...networks.map((n) => getMonthlySeries(12, now, n.id)),
@@ -37,6 +40,7 @@ export default async function DashboardPage() {
         description={`${hu.app.tagline} — a lenti számok a folyó naptári hónapra (${monthLabel}) vonatkoznak, a Pénzügy modulban rögzített bevételi/kiadási tételek alapján.`}
       />
       <KpiCards kpis={kpis} allTimeKpis={allTimeKpis} monthLabel={monthLabel} />
+      <SignageKpiCards kpis={signageKpis} monthLabel={monthLabel} />
       <TrendChart
         seriesByNetwork={seriesByNetwork}
         networks={networks}

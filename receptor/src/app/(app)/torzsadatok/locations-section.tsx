@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createLocationAction, updateLocationAction } from "@/server/masterdata/actions";
+import { createLocationAction, updateLocationAction, deleteLocationAction } from "@/server/masterdata/actions";
 import {
   createLocationAgreementAction,
   updateLocationAgreementAction,
@@ -13,6 +13,7 @@ import {
   waiveAlternativeSiteClaimAction,
 } from "@/server/contracts/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -467,6 +468,11 @@ export function LocationsSection({
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(loc)}>
                     {hu.common.edit}
                   </Button>
+                  <DeleteButton
+                    title={`${loc.name} helyszín`}
+                    description="Csak akkor törölhető, ha nincs rajta eszköz, megállapodás vagy pénzügyi tétel."
+                    onDelete={() => deleteLocationAction(loc.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

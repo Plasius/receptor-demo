@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createNetworkAction, updateNetworkAction } from "@/server/masterdata/actions";
+import { createNetworkAction, updateNetworkAction, deleteNetworkAction } from "@/server/masterdata/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -167,6 +168,11 @@ export function NetworksSection({ networks }: { networks: NetworkSummary[] }) {
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(n)}>
                     Szerkesztés
                   </Button>
+                  <DeleteButton
+                    title={`${n.name} hálózat`}
+                    description="Csak akkor törölhető, ha nincs alatta helyszín, foglalás, költség vagy lejátszási adat."
+                    onDelete={() => deleteNetworkAction(n.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

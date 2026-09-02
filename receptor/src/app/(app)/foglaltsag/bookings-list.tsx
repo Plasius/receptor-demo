@@ -3,8 +3,9 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Download, Film } from "lucide-react";
-import { cancelBookingAction } from "@/server/booking/actions";
+import { cancelBookingAction, deleteBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -135,11 +136,18 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
                       <Button variant="outline" size="sm" onClick={() => setCreativeTarget(b)}>
                         <Film className="size-4" />
                       </Button>
+                      {/* Cancelling keeps the row so the sales history stays
+                          readable; deleting is for a booking entered by mistake. */}
                       <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleCancel(b.id)}>
-                        {hu.common.delete}
+                        Lemondás
                       </Button>
                     </>
                   )}
+                  <DeleteButton
+                    title={`${b.clientName} · ${b.slotIndex + 1}. slot foglalás`}
+                    description="Végleges törlés. Csak akkor lehetséges, ha a foglaláshoz nincs lejátszási vagy pénzügyi adat — egyébként mondja le."
+                    onDelete={() => deleteBookingAction(b.id)}
+                  />
                 </TableCell>
               )}
             </TableRow>

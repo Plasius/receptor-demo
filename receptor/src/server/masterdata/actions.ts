@@ -13,6 +13,7 @@ import {
   clientSchema,
 } from "@/server/masterdata/schemas";
 import { findBookingBlockingSlotReduction } from "@/server/booking/queries";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -79,6 +80,45 @@ export async function updateNetworkAction(id: string, formData: FormData): Promi
   return { ok: true };
 }
 
+
+/**
+ * Deletes a network.
+ *
+ * A network sits at the top of the master-data tree, so almost everything can
+ * block it. PlayLog is checked too even though it carries a denormalised
+ * networkId: those rows are proof-of-play evidence, and losing the network they
+ * name would leave a report that cannot state where a campaign ran.
+ */
+export async function deleteNetworkAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.network.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen hálózat." };
+
+  const [locations, bookings, financeEntries, recurringCosts, paymentLines, playLogs] = await Promise.all([
+    prisma.location.count({ where: { networkId: id } }),
+    prisma.booking.count({ where: { networkId: id } }),
+    prisma.financeEntry.count({ where: { networkId: id } }),
+    prisma.recurringCostTemplate.count({ where: { networkId: id } }),
+    prisma.landlordPaymentLine.count({ where: { networkId: id } }),
+    prisma.playLog.count({ where: { networkId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("hálózat", [
+    { label: "helyszín", count: locations },
+    { label: "foglalás", count: bookings },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "ismétlődő költség", count: recurringCosts },
+    { label: "bérbeadói kifizetési sor", count: paymentLines },
+    { label: "lejátszási napló", count: playLogs },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.network.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Network", entityId: id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
 // ── Helyszín ────────────────────────────────────────────────────────────
 
 export async function createLocationAction(formData: FormData): Promise<ActionResult> {
@@ -112,6 +152,40 @@ export async function updateLocationAction(id: string, formData: FormData): Prom
   return { ok: true };
 }
 
+
+/**
+ * Deletes a location. Its status history goes with it (schema cascade) — that
+ * is a detail log of this row, meaningless on its own — but anything with
+ * independent meaning blocks the delete.
+ */
+export async function deleteLocationAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.location.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen helyszín." };
+
+  const [devices, financeEntries, recurringCosts, agreements, paymentLines] = await Promise.all([
+    prisma.device.count({ where: { locationId: id } }),
+    prisma.financeEntry.count({ where: { locationId: id } }),
+    prisma.recurringCostTemplate.count({ where: { locationId: id } }),
+    prisma.locationAgreement.count({ where: { locationId: id } }),
+    prisma.landlordPaymentLine.count({ where: { locationId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("helyszín", [
+    { label: "eszköz", count: devices },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "ismétlődő költség", count: recurringCosts },
+    { label: "helyszíni megállapodás", count: agreements },
+    { label: "bérbeadói kifizetési sor", count: paymentLines },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.location.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Location", entityId: id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
 // ── Eszköztípus ─────────────────────────────────────────────────────────
 
 export async function createDeviceTypeAction(formData: FormData): Promise<ActionResult> {
@@ -127,6 +201,22 @@ export async function createDeviceTypeAction(formData: FormData): Promise<Action
     data: { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null },
   });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceType", entityId: deviceType.id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+
+export async function deleteDeviceTypeAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.deviceType.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen eszköztípus." };
+
+  const devices = await prisma.device.count({ where: { deviceTypeId: id } });
+  const blocked = describeDeleteBlockers("eszköztípus", [{ label: "eszköz", count: devices }]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.deviceType.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "DeviceType", entityId: id });
   revalidatePath("/torzsadatok");
   return { ok: true };
 }
@@ -167,10 +257,20 @@ export async function updateDeviceAction(id: string, formData: FormData): Promis
   return { ok: true };
 }
 
+/**
+ * Deletes a screen. Its CAPEX rows cascade with it, but play logs do not:
+ * PlayLog.device is Restrict precisely so that deleting a screen cannot destroy
+ * the evidence it produced (FM-30). Without this check that arrives as a raw
+ * foreign-key crash instead of an explanation.
+ */
 export async function deleteDeviceAction(id: string): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
   const existing = await prisma.device.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen eszköz." };
+
+  const playLogs = await prisma.playLog.count({ where: { deviceId: id } });
+  const blocked = describeDeleteBlockers("eszköz", [{ label: "lejátszási napló", count: playLogs }]);
+  if (blocked) return { ok: false, error: blocked };
 
   await prisma.device.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Device", entityId: id });
@@ -231,6 +331,32 @@ export async function updateClientAction(id: string, formData: FormData): Promis
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+export async function deleteClientAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.client.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen ügyfél." };
+
+  const [bookings, campaigns, financeEntries, invoices] = await Promise.all([
+    prisma.booking.count({ where: { clientId: id } }),
+    prisma.campaign.count({ where: { clientId: id } }),
+    prisma.financeEntry.count({ where: { clientId: id } }),
+    prisma.invoice.count({ where: { clientId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("ügyfél", [
+    { label: "foglalás", count: bookings },
+    { label: "kampány", count: campaigns },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "számla", count: invoices },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.client.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Client", entityId: id });
   revalidatePath("/torzsadatok");
   return { ok: true };
 }

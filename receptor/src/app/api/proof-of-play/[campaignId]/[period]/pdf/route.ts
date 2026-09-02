@@ -31,8 +31,8 @@ export async function GET(
         "Content-Disposition":
           `inline; filename="${report.asciiFilename}"; ` +
           `filename*=UTF-8''${encodeURIComponent(report.filename)}`,
-        // The report is derived from a closed period's aggregates, but those
-        // can still be recomputed by the daily job, so it is not immutable.
+        // Never cached: a running month's report is computed live and changes
+        // every hour, and even a closed month's can be recomputed by the daily job.
         "Cache-Control": "private, no-store",
       },
     });

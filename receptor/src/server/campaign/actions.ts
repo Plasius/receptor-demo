@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { CAMPAIGN_STATUSES } from "@/server/extraction/schemas";
 import { checkCampaignApproval } from "@/server/campaign/queries";
 import { toDateOnly } from "@/lib/dates";
@@ -108,6 +109,39 @@ export async function updateCampaignStatusAction(campaignId: string, status: str
     changes: { status: { old: before.status, new: status } },
   });
 
+  revalidatePath("/kampanyok");
+  return { ok: true };
+}
+
+/**
+ * Deletes a campaign.
+ *
+ * Its play aggregates cascade, but every independently meaningful child blocks:
+ * an invoice or a raw play log means the campaign really ran, and a campaign
+ * that ran is answered with a status change, not a delete.
+ */
+export async function deleteCampaignAction(campaignId: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageCampaigns");
+  const existing = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!existing) return { ok: false, error: "Nincs ilyen kampány." };
+
+  const [bookings, invoices, financeEntries, playLogs] = await Promise.all([
+    prisma.booking.count({ where: { campaignId } }),
+    prisma.invoice.count({ where: { campaignId } }),
+    prisma.financeEntry.count({ where: { campaignId } }),
+    prisma.playLog.count({ where: { campaignId } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("kampány", [
+    { label: "foglalás", count: bookings },
+    { label: "számla", count: invoices },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "lejátszási napló", count: playLogs },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.campaign.delete({ where: { id: campaignId } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Campaign", entityId: campaignId });
   revalidatePath("/kampanyok");
   return { ok: true };
 }

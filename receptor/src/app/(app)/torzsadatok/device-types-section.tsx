@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createDeviceTypeAction } from "@/server/masterdata/actions";
+import { createDeviceTypeAction, deleteDeviceTypeAction } from "@/server/masterdata/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -93,6 +94,7 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
               <TableHead>{hu.common.description}</TableHead>
               <TableHead>Formátumok</TableHead>
               <TableHead>Max. hossz</TableHead>
+              <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -102,6 +104,13 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
                 <TableCell>{dt.description ?? "—"}</TableCell>
                 <TableCell className="font-mono text-xs">{dt.allowedFormats}</TableCell>
                 <TableCell>{dt.maxDurationSec ? `${dt.maxDurationSec} mp` : "—"}</TableCell>
+                <TableCell className="text-right">
+                  <DeleteButton
+                    title={`${dt.name} eszköztípus`}
+                    description="Csak akkor törölhető, ha nincs ilyen típusú eszköz."
+                    onDelete={() => deleteDeviceTypeAction(dt.id)}
+                  />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

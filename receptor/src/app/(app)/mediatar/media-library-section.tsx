@@ -2,13 +2,14 @@
 
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Upload } from "lucide-react";
+import { Upload, Play } from "lucide-react";
 import { uploadMediaAction, deleteMediaAction, setNetworkFallbackMediaAction } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
@@ -40,9 +41,18 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * Operator preview endpoint (cookie auth). Deliberately not the player route,
+ * which requires a device bearer token.
+ */
+function previewUrl(id: string): string {
+  return `/api/media/${id}`;
+}
+
 export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; networks: NetworkRow[] }) {
   const [pending, startTransition] = useTransition();
   const [isImage, setIsImage] = useState(false);
+  const [preview, setPreview] = useState<MediaRow | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   function handleUpload(formData: FormData) {
@@ -174,8 +184,40 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
               {assets.map((a) => (
                 <TableRow key={a.id}>
                   <TableCell className="font-medium">
-                    {a.filename}
-                    <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
+                    <div className="flex items-center gap-3">
+                      {/* Screens are portrait, so the thumbnail box is too — a
+                          landscape crop would misrepresent the creative. */}
+                      <button
+                        type="button"
+                        onClick={() => setPreview(a)}
+                        title="Megtekintés"
+                        className="relative h-16 w-9 shrink-0 overflow-hidden rounded border bg-muted"
+                      >
+                        {a.mediaType === "video" ? (
+                          <>
+                            {/* #t=0.1 asks the browser for a frame instead of a
+                                black poster; metadata-only keeps the list light. */}
+                            <video
+                              src={`${previewUrl(a.id)}#t=0.1`}
+                              preload="metadata"
+                              muted
+                              playsInline
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
+                              <Play className="size-4" />
+                            </span>
+                          </>
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
+                          <img src={previewUrl(a.id)} alt={a.filename} className="h-full w-full object-cover" />
+                        )}
+                      </button>
+                      <div className="min-w-0">
+                        <p className="truncate">{a.filename}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">{a.mediaType === "video" ? "Videó" : "Kép"}</Badge>
@@ -208,6 +250,9 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     ))}
                   </TableCell>
                   <TableCell className="text-right">
+                    <Button variant="ghost" size="sm" onClick={() => setPreview(a)}>
+                      Megtekintés
+                    </Button>
                     <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(a.id)}>
                       {hu.common.delete}
                     </Button>
@@ -218,6 +263,40 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{preview?.filename}</DialogTitle>
+          </DialogHeader>
+          {preview && (
+            <div className="space-y-3">
+              <div className="flex max-h-[65vh] justify-center overflow-hidden rounded-md bg-black">
+                {preview.mediaType === "video" ? (
+                  <video
+                    key={preview.id}
+                    src={previewUrl(preview.id)}
+                    controls
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="max-h-[65vh] w-auto"
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
+                  <img src={previewUrl(preview.id)} alt={preview.filename} className="max-h-[65vh] w-auto" />
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {preview.widthPx}×{preview.heightPx} · {preview.durationSec} mp · {formatBytes(preview.sizeBytes)}
+                {preview.codecName ? ` · ${preview.codecName}` : ""}
+                {preview.fps ? ` · ${preview.fps.toFixed(0)} fps` : ""}
+              </p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { saveFile } from "@/server/storage/adapter";
 import { landlordSchema, frameworkContractSchema, locationAgreementSchema } from "@/server/contracts/schemas";
 import { checkLocationActivation, checkLocationClosure } from "@/server/contracts/queries";
@@ -303,5 +304,75 @@ export async function resolveDeadlineAction(deadlineId: string, outcome: string)
   await prisma.deadline.update({ where: { id: deadlineId }, data: { resolvedAt: new Date(), outcome } });
   await writeAuditLog({ userId: actor.id, action: "update", entityType: "Deadline", entityId: deadlineId });
   revalidatePath("/hataridok");
+  return { ok: true };
+}
+
+// ── Törlés ──────────────────────────────────────────────────────────────
+
+export async function deleteLandlordAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.landlord.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen bérbeadó." };
+
+  const [contracts, payments] = await Promise.all([
+    prisma.frameworkContract.count({ where: { landlordId: id } }),
+    prisma.landlordPayment.count({ where: { landlordId: id } }),
+  ]);
+
+  const blocked = describeDeleteBlockers("bérbeadó", [
+    { label: "keretszerződés", count: contracts },
+    { label: "kifizetési kör", count: payments },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.landlord.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Landlord", entityId: id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+export async function deleteFrameworkContractAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.frameworkContract.findUnique({ where: { id } });
+  if (!existing) return { ok: false, error: "Nincs ilyen keretszerződés." };
+
+  const agreements = await prisma.locationAgreement.count({ where: { frameworkContractId: id } });
+  const blocked = describeDeleteBlockers("keretszerződés", [
+    { label: "helyszíni megállapodás", count: agreements },
+  ]);
+  if (blocked) return { ok: false, error: blocked };
+
+  await prisma.frameworkContract.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "FrameworkContract", entityId: id });
+  revalidatePath("/torzsadatok");
+  return { ok: true };
+}
+
+/**
+ * Deletes a location agreement.
+ *
+ * Nothing references an agreement, but it is what activates a location, so a
+ * live location would silently lose its legal basis. Refused while the location
+ * is active — suspend or close it first, which is a decision with an audit
+ * trail rather than a side effect of a delete.
+ */
+export async function deleteLocationAgreementAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const existing = await prisma.locationAgreement.findUnique({
+    where: { id },
+    include: { location: { select: { status: true, name: true } } },
+  });
+  if (!existing) return { ok: false, error: "Nincs ilyen helyszíni megállapodás." };
+
+  if (existing.location.status === "active") {
+    return {
+      ok: false,
+      error: `Nem törölhető: a(z) ${existing.location.name} helyszín aktív, ez a megállapodás adja a jogalapját. Előbb függessze fel vagy zárja le a helyszínt.`,
+    };
+  }
+
+  await prisma.locationAgreement.delete({ where: { id } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "LocationAgreement", entityId: id });
+  revalidatePath("/torzsadatok");
   return { ok: true };
 }

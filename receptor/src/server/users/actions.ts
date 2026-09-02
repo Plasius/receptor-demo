@@ -6,6 +6,7 @@ import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { hashPassword } from "@/server/auth/password";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
+import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { ROLES } from "@/lib/roles";
 import { setSetting, SETTING_KEYS, type SettingKey } from "@/server/settings/service";
 
@@ -145,6 +146,54 @@ export async function updateSettingAction(key: SettingKey, value: string): Promi
     entityId: parsed.data.key,
   });
 
+  revalidatePath("/beallitasok");
+  return { ok: true };
+}
+
+/**
+ * Deletes a user account.
+ *
+ * Only a user who has not yet done anything can be deleted — an account created
+ * by mistake or for someone who never started. As soon as they have authored a
+ * record, deactivation is the answer instead: the audit trail names who did
+ * what, and a deleted author turns every one of those entries into an
+ * unattributable action.
+ *
+ * Sessions cascade, so deleting also signs the account out everywhere.
+ */
+export async function deleteUserAction(userId: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageUsers");
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) return { ok: false, error: "Nincs ilyen felhasználó." };
+
+  if (userId === actor.id) return { ok: false, error: "Saját fiók nem törölhető." };
+
+  const [auditLogs, documents, bookings, financeEntries, invoices, deadlines, campaigns, mediaAssets] =
+    await Promise.all([
+      prisma.auditLog.count({ where: { userId } }),
+      prisma.document.count({ where: { uploadedById: userId } }),
+      prisma.booking.count({ where: { createdById: userId } }),
+      prisma.financeEntry.count({ where: { createdById: userId } }),
+      prisma.invoice.count({ where: { createdById: userId } }),
+      prisma.deadline.count({ where: { ownerUserId: userId } }),
+      prisma.campaign.count({ where: { createdById: userId } }),
+      prisma.mediaAsset.count({ where: { uploadedById: userId } }),
+    ]);
+
+  const blocked = describeDeleteBlockers("felhasználó", [
+    { label: "napló-bejegyzés", count: auditLogs },
+    { label: "dokumentum", count: documents },
+    { label: "foglalás", count: bookings },
+    { label: "pénzügyi tétel", count: financeEntries },
+    { label: "számla", count: invoices },
+    { label: "határidő", count: deadlines },
+    { label: "kampány", count: campaigns },
+    { label: "kreatív", count: mediaAssets },
+  ]);
+  if (blocked) return { ok: false, error: `${blocked} Deaktiválás viszont lehetséges.` };
+
+  await prisma.user.delete({ where: { id: userId } });
+  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "User", entityId: userId });
   revalidatePath("/beallitasok");
   return { ok: true };
 }

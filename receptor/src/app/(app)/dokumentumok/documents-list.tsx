@@ -2,8 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { retryExtractionAction } from "@/server/extraction/actions";
+import { retryExtractionAction,
+  deleteDocumentAction,
+} from "@/server/extraction/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -141,6 +144,11 @@ export function DocumentsList({
                         Újrapróbálás
                       </Button>
                     )}
+                    <DeleteButton
+                      title={d.filename}
+                      description="Csak akkor törölhető, ha nem lett belőle kampány, költségtétel vagy beruházás."
+                      onDelete={() => deleteDocumentAction(d.id)}
+                    />
                   </TableCell>
                 )}
               </TableRow>

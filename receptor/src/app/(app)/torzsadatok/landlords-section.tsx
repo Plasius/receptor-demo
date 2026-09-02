@@ -7,8 +7,10 @@ import {
   updateLandlordAction,
   createFrameworkContractAction,
   updateFrameworkContractAction,
+  deleteLandlordAction,
 } from "@/server/contracts/actions";
 import { Button } from "@/components/ui/button";
+import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -298,6 +300,11 @@ export function LandlordsSection({ landlords }: { landlords: Landlord[] }) {
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(l)}>
                     {hu.common.edit}
                   </Button>
+                  <DeleteButton
+                    title={`${l.name} bérbeadó`}
+                    description="Csak akkor törölhető, ha nincs hozzá keretszerződés vagy kifizetési kör."
+                    onDelete={() => deleteLandlordAction(l.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}
