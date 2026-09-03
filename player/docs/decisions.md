@@ -403,3 +403,16 @@ That is the mechanism working exactly as designed — the device's own clock can
 billing evidence into a different hour. Worth recording because it is a genuinely surprising
 result while debugging, and because it means end-to-end upload testing has to cross a **real**
 hour boundary rather than a simulated one.
+
+The round trip was subsequently verified in full against the live server:
+
+| | |
+|---|---|
+| Device recorded | hour `1788451200000` = 2026-09-03 16:00:00 UTC, slot 0, 1 play, 9977 ms |
+| Sent | one `POST /api/player/playlog` → 200 |
+| Server stored | `2026-09-03T16:00:00.000+00:00`, slot 0, `direct`, `seed-booking-1`, `seed-media-kavezo`, playCount 1, playedMs 9977, errorCount 0 |
+| Attribution | resolves to booking `seed-booking-1`, client *Minta Kávézó Kft.*, network Demobox |
+
+One trap for anyone querying this table by hand: Prisma stores `DateTime` as an **ISO string**
+in SQLite, not epoch milliseconds. `datetime(hourStart/1000,'unixepoch')` silently coerces the
+text to 0 and renders every row as 1970 — including the seed's own. Read the column directly.

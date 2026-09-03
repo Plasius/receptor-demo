@@ -108,9 +108,10 @@ than accumulated.
 **Phase 4 — play logging.** Complete. Completed slots become hourly proof-of-play rows,
 buffered locally and uploaded on the hour with per-device jitter.
 
-212 unit tests. Verified on a device: after four loop cycles, exactly two rows existed — the
-two booked slots — with real booking and media ids carried verbatim, and nothing at all
-written for the unsold, programmatic or creative-less slots.
+212 unit tests. Verified end to end against a live Receptor: a recorded hour was uploaded and
+stored server-side with matching hour, booking, media id, play count and measured airtime,
+resolving to the right client. After four loop cycles exactly two rows existed — the two
+booked slots — with nothing written for the unsold, programmatic or creative-less slots.
 
 Next: Phase 5 — watchdogs, diagnostics overlay, and the resilience suite.
 
