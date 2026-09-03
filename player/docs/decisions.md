@@ -342,3 +342,64 @@ no network involved.
 
 The creatives were already durable in the content-addressed cache, so restoring costs
 nothing.
+
+## D24 — What becomes evidence, and what deliberately does not
+
+Only a `direct` slot playing **its own booked creative** produces a play-log row. Three
+exclusions, each deliberate:
+
+- an `empty` slot is unsold — nobody is owed anything;
+- an unfilled `programmatic` slot belongs to Broadsign's proof-of-play, not Receptor's;
+- a `direct` slot **whose booking has no creative** produces nothing either.
+
+The third is the one worth arguing about. The house creative did play, so the screen was not
+blank — but the *booking* delivered nothing. Recording it would let a client be billed, and a
+97% delivery guarantee be met, on advertising that never aired. The absence is the honest
+record; the anomaly raised at playout time is what makes it visible rather than silent.
+
+The bias throughout is toward under-reporting. A missing play is a dispute; an invented one
+is a false invoice.
+
+Confirmed on a device: after four loop cycles, exactly two rows existed — slots 0 and 4, the
+two booked slots — with real booking and media ids carried verbatim. Slots 1, 2, 3 and 5 wrote
+nothing at all.
+
+## D25 — Absolute totals, never increments
+
+`recordSlot` updates a per-creative tally and then **restates** the hour's row as the sum over
+its tallies. Incrementing would be simpler and wrong in both directions: a retried write
+would double-count, and a lost write would under-count permanently.
+
+Restating makes both self-correcting — whatever happened, the next completed slot in the same
+hour writes the truth again. It also means a crash mid-hour costs nothing, because the
+tallies are on disk rather than in memory.
+
+The tallies exist because the server stores a single `mediaAssetId` per row while server-side
+rotation can put several creatives through one slot in an hour. The row names the creative
+that held the majority of the airtime; the tallies keep the rest as a local audit trail for
+when a client disputes a number.
+
+## D26 — A 422 is bisected, not discarded
+
+The endpoint rejects an **entire batch** for one malformed entry, unlike its per-entry
+rejections which come back as 200. Discarding the batch would throw away hours of valid
+evidence to punish a single bad row, so the uploader halves until the offender is isolated,
+marks it permanently rejected, and uploads everything else.
+
+A single entry that still 422s is a client bug by definition, so it is logged at ERROR rather
+than retried forever.
+
+This is recovery code that should never run, which is exactly the kind that rots untested.
+`FakeReceptorServer.playLogPoison` exists so it can be exercised: one poisoned row among
+seven, and the six clean rows still land.
+
+## D27 — Clock pre-correction makes device-clock tricks useless, which is the point
+
+Attempting to force a completed hour by jumping the device clock forward did nothing: the
+server computed `lastClockOffsetSec = -4797`, the corrected clock pulled the hour back, and
+the rows stayed correctly in the open hour.
+
+That is the mechanism working exactly as designed — the device's own clock cannot move
+billing evidence into a different hour. Worth recording because it is a genuinely surprising
+result while debugging, and because it means end-to-end upload testing has to cross a **real**
+hour boundary rather than a simulated one.

@@ -90,3 +90,49 @@ object LoopState {
     /** Superseded. Kept briefly so a rollback has something to roll back to. */
     const val RETIRED = "RETIRED"
 }
+
+/**
+ * One hour of one slot. Primary key mirrors the server's unique constraint exactly, so a
+ * duplicate cannot be represented locally — the collapse the server would perform happens
+ * here, where it is visible.
+ */
+@Entity(
+    tableName = "play_log",
+    primaryKeys = ["hourStartMs", "slotIndex"],
+    indices = [Index(value = ["uploadState", "hourStartMs"])],
+)
+data class PlayLogEntity(
+    val hourStartMs: Long,
+    val slotIndex: Int,
+    val kind: String,
+    val bookingId: String?,
+    val mediaAssetId: String?,
+    val externalRef: String?,
+    val playCount: Int,
+    val playedMs: Long,
+    val errorCount: Int,
+    val uploadState: String,
+    val rejectionReason: String?,
+    val uploadedAtMs: Long?,
+    val updatedAtMs: Long,
+)
+
+/**
+ * Per-creative airtime inside one slot-hour.
+ *
+ * The server stores a single mediaAssetId per row, but server-side rotation can put several
+ * creatives through one slot within an hour. These tallies are what decide which one the row
+ * names, and keeping them on disk rather than in memory is what makes a crash mid-hour cost
+ * nothing.
+ */
+@Entity(
+    tableName = "play_log_media_tally",
+    primaryKeys = ["hourStartMs", "slotIndex", "mediaAssetId"],
+)
+data class PlayLogTallyEntity(
+    val hourStartMs: Long,
+    val slotIndex: Int,
+    val mediaAssetId: String,
+    val playCount: Int,
+    val playedMs: Long,
+)

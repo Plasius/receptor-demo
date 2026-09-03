@@ -66,6 +66,16 @@ class FakeReceptorServer {
     var forcedPlaylistStatus: Int? = null
     var forcedHeartbeatStatus: Int? = null
     var forcedPlayLogStatus: Int? = null
+
+    /**
+     * 422s the whole batch whenever the body contains this marker.
+     *
+     * Models the server's schema layer, which rejects an entire batch for one bad entry
+     * rather than the entry alone. Without a way to trigger it, the client's bisection —
+     * which exists precisely so one poisoned row cannot destroy hours of valid evidence —
+     * would be untested recovery code, which is worse than none.
+     */
+    var playLogPoison: String? = null
     var forcedMediaStatus: Int? = null
 
     // ---- observable counters ------------------------------------------------------
@@ -324,6 +334,15 @@ class FakeReceptorServer {
 
         val body = request.body.readUtf8()
         receivedPlayLogs += body
+
+        playLogPoison?.let { marker ->
+            if (body.contains(marker)) {
+                return json(
+                    422,
+                    """{"error":"Invalid request body.","issues":["entries: poisoned entry"]}""",
+                )
+            }
+        }
 
         val entries = Regex("\\{[^{}]*\"hourStart\"[^{}]*\\}").findAll(body).map { it.value }.toList()
 

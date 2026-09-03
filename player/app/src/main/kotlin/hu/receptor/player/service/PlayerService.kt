@@ -16,12 +16,16 @@ import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.feature.sync.ApiSource
+import hu.receptor.player.core.model.PlayLogStore
 import hu.receptor.player.data.db.RoomLoopStore
 import hu.receptor.player.data.media.MediaTransferStats
 import hu.receptor.player.di.RawWallClock
+import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
 import hu.receptor.player.feature.sync.PlayerStatusSource
 import hu.receptor.player.feature.sync.MediaSource
+import hu.receptor.player.feature.sync.PlayLogRecorder
+import hu.receptor.player.feature.sync.PlayLogUploader
 import hu.receptor.player.feature.sync.PlaylistSync
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.feature.sync.SyncCoordinator
@@ -58,6 +62,9 @@ class PlayerService : Service() {
     @Inject lateinit var mediaSource: MediaSource
     @Inject lateinit var transferStats: MediaTransferStats
     @Inject lateinit var loopStore: RoomLoopStore
+    @Inject lateinit var playLogStore: PlayLogStore
+    @Inject lateinit var playLogRecorder: PlayLogRecorder
+    @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
 
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -108,6 +115,7 @@ class PlayerService : Service() {
             offsetTracker = offsetTracker,
             wallClock = wallClock,
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
+            playLogUploader = PlayLogUploader(apiSource, playLogStore, correctedClock, log),
             onLoopReady = { loop ->
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
@@ -120,6 +128,10 @@ class PlayerService : Service() {
             },
             log = log,
         )
+        // The recorder is handed to the playout side through the same process-scoped
+        // controller the loop travels on: the Activity owns playout and can be recreated,
+        // while this service and the database outlive it.
+        PlayoutController.attachRecorder(playLogRecorder, correctedClock)
         PlayerStatus.observe(coordinator.state, scope)
         coordinator.start(scope)
         log.i(TAG, "Sync started (server=${config.serverUrl ?: "pending provisioning"})")

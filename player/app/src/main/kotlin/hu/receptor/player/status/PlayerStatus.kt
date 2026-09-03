@@ -56,6 +56,7 @@ object PlayerStatus {
                     heartbeatOk = s.lastHeartbeatAtMs != null &&
                         s.consecutiveHeartbeatFailures == 0,
                 )
+                pendingPlayLogHours = s.pendingPlayLogHours
             }
         }
     }

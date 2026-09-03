@@ -39,6 +39,7 @@ class SyncCoordinator(
     private val offsetTracker: ClockOffsetTracker,
     private val wallClock: WallClock,
     private val playlistSync: PlaylistSync? = null,
+    private val playLogUploader: PlayLogUploader? = null,
     /** Invoked when a loop is fully downloaded and verified. Phase 3 starts playing it. */
     private val onLoopReady: (Loop) -> Unit = {},
     private val sleeper: Sleeper = Sleeper.Real,
@@ -61,6 +62,7 @@ class SyncCoordinator(
         val clockOffsetMs: Long = 0,
         val clockDriftWarning: Boolean = false,
         val deactivated: Boolean = false,
+        val pendingPlayLogHours: Int = 0,
         val lastError: String? = null,
     )
 
@@ -69,6 +71,7 @@ class SyncCoordinator(
         // Always started. Whether a server URL exists yet is a per-poll question, not a
         // startup one — see MediaSource for the bug that taught us this.
         playlistSync?.let { sync -> scope.launch { playlistLoop(scope, sync) } }
+        playLogUploader?.let { uploader -> scope.launch { playLogLoop(scope, uploader) } }
     }
 
     /**
@@ -136,6 +139,57 @@ class SyncCoordinator(
     }
 
     @Volatile private var lastNextPollSeconds: Int? = null
+
+    /**
+     * Ships completed hours of proof-of-play.
+     *
+     * Runs on its own loop, independent of the heartbeat and the playlist, because this is
+     * billing evidence: an upload backlog must not be held hostage by a content poll that is
+     * backing off, and a play-log failure must not stop content updating.
+     *
+     * The wake-up is deliberately jittered across the hour. Twenty-five devices uploading on
+     * the stroke of the hour would hit one server and one shared 2.4 GHz access point
+     * simultaneously, for no benefit — the evidence is hourly, not real-time.
+     */
+    private suspend fun playLogLoop(scope: CoroutineScope, uploader: PlayLogUploader) {
+        val backoff = Backoff()
+        // Stable per device rather than random at startup: a random offset would
+        // re-synchronise the fleet after any event that restarted them all at once, which
+        // is exactly the case that matters.
+        val jitterMs = FleetStagger.offsetMs(secrets.deviceId(), PLAYLOG_JITTER_WINDOW_MS)
+
+        // One attempt at startup, so a device returning from an outage does not sit on its
+        // buffer until the next hour rolls over.
+        var delayMs = STARTUP_UPLOAD_DELAY_MS
+
+        while (scope.isActive) {
+            sleeper.sleep(delayMs)
+
+            val result = uploader.uploadPending()
+            _state.value = _state.value.copy(
+                pendingPlayLogHours = uploader.pendingHours(),
+            )
+
+            when {
+                result.authRejected -> {
+                    registration.onCredentialRejected(secrets.deviceSecret())
+                    delayMs = backoff.nextDelayMs()
+                }
+                result.failed -> delayMs = backoff.nextDelayMs()
+                else -> {
+                    backoff.reset()
+                    runCatching { uploader.prune() }
+                    delayMs = msUntilNextHour() + jitterMs
+                }
+            }
+        }
+    }
+
+    private fun msUntilNextHour(): Long {
+        val now = wallClock.nowMs()
+        val nextHour = HourBoundaries.hourStartMs(now) + HourBoundaries.HOUR_MS
+        return (nextHour - now).coerceAtLeast(1_000)
+    }
 
     private suspend fun heartbeatLoop(scope: CoroutineScope) {
         val backoff = Backoff()
@@ -258,5 +312,9 @@ class SyncCoordinator(
         const val UNUSABLE_TOKEN_RETRY_MS = 15 * 60_000L
         const val UNPROVISIONED_POLL_MS = 10_000L
         const val DEFAULT_POLL_SEC = 300
+
+        /** Spread the fleet's uploads across the first fifteen minutes of the hour. */
+        const val PLAYLOG_JITTER_WINDOW_MS = 15 * 60_000L
+        const val STARTUP_UPLOAD_DELAY_MS = 20_000L
     }
 }

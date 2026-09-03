@@ -105,7 +105,14 @@ than accumulated.
   update fails a test rather than silently degrading a screen
 - whether the panel reports 2160×3840 natively or is rotated by the GPU
 
-Next: Phase 4 — play-log recording and upload.
+**Phase 4 — play logging.** Complete. Completed slots become hourly proof-of-play rows,
+buffered locally and uploaded on the hour with per-device jitter.
+
+212 unit tests. Verified on a device: after four loop cycles, exactly two rows existed — the
+two booked slots — with real booking and media ids carried verbatim, and nothing at all
+written for the unsold, programmatic or creative-less slots.
+
+Next: Phase 5 — watchdogs, diagnostics overlay, and the resilience suite.
 
 ## Testing
 

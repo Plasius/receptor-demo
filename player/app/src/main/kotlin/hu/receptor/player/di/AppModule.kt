@@ -19,7 +19,9 @@ import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.data.network.PlayerApiClient
 import hu.receptor.player.data.db.PlayerDatabase
+import hu.receptor.player.core.model.PlayLogStore
 import hu.receptor.player.data.db.RoomLoopStore
+import hu.receptor.player.data.db.RoomPlayLogStore
 import hu.receptor.player.data.db.RoomMediaIndex
 import hu.receptor.player.data.media.MediaFileStore
 import hu.receptor.player.data.media.MediaIndex
@@ -29,6 +31,7 @@ import hu.receptor.player.data.network.PlayerApiFactory
 import hu.receptor.player.feature.sync.ApiSource
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
 import hu.receptor.player.feature.sync.MediaSource
+import hu.receptor.player.feature.sync.PlayLogRecorder
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.platform.AndroidTelemetry
 import hu.receptor.player.platform.ElapsedRealtimeClock
@@ -108,6 +111,12 @@ object AppModule {
 
     @Provides @Singleton
     fun loopStore(db: PlayerDatabase) = RoomLoopStore(db.loops())
+
+    @Provides @Singleton
+    fun playLogStore(db: PlayerDatabase): PlayLogStore = RoomPlayLogStore(db.playLog())
+
+    @Provides @Singleton
+    fun playLogRecorder(store: PlayLogStore, log: PlayerLog) = PlayLogRecorder(store, log)
 
     @Provides @Singleton
     fun mediaFileStore(@ApplicationContext context: Context): MediaFileStore =

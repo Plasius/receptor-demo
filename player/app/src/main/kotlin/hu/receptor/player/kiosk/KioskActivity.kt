@@ -118,7 +118,10 @@ class KioskActivity : AppCompatActivity() {
             // Server-corrected: this is what decides which HOUR a play is attributed to.
             wallClock = correctedClock,
             fileFor = ::localFileFor,
-            onSlotComplete = { /* Phase 4 records this */ },
+            onSlotComplete = { report ->
+                // Off the scheduler thread: the deadline path may not touch the database.
+                lifecycleScope.launch { PlayoutController.recordSlot(report) }
+            },
             // Held by the process, so an Activity recreation resumes the loop's phase
             // rather than restarting the cycle at slot 0.
             anchors = PlayoutController,
