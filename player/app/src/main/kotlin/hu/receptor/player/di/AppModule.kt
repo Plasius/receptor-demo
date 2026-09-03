@@ -13,11 +13,13 @@ import hu.receptor.player.config.PlayerConfigStore
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.CorrectedClock
+import hu.receptor.player.core.time.DeadlineScheduler
 import hu.receptor.player.core.time.MonotonicClock
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.data.network.PlayerApiClient
 import hu.receptor.player.data.db.PlayerDatabase
+import hu.receptor.player.data.db.RoomLoopStore
 import hu.receptor.player.data.db.RoomMediaIndex
 import hu.receptor.player.data.media.MediaFileStore
 import hu.receptor.player.data.media.MediaIndex
@@ -30,6 +32,7 @@ import hu.receptor.player.feature.sync.MediaSource
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.platform.AndroidTelemetry
 import hu.receptor.player.platform.ElapsedRealtimeClock
+import hu.receptor.player.platform.HandlerDeadlineScheduler
 import hu.receptor.player.platform.EncryptedDeviceSecretStore
 import hu.receptor.player.platform.LogcatPlayerLog
 import hu.receptor.player.platform.SystemWallClock
@@ -66,6 +69,9 @@ object AppModule {
     fun monotonicClock(): MonotonicClock = ElapsedRealtimeClock()
 
     @Provides @Singleton
+    fun deadlineScheduler(): DeadlineScheduler = HandlerDeadlineScheduler()
+
+    @Provides @Singleton
     fun clockOffsetTracker() = ClockOffsetTracker()
 
     @Provides @Singleton @ServerCorrectedClock
@@ -99,6 +105,9 @@ object AppModule {
 
     @Provides @Singleton
     fun mediaIndex(db: PlayerDatabase): MediaIndex = RoomMediaIndex(db.cachedMedia())
+
+    @Provides @Singleton
+    fun loopStore(db: PlayerDatabase) = RoomLoopStore(db.loops())
 
     @Provides @Singleton
     fun mediaFileStore(@ApplicationContext context: Context): MediaFileStore =

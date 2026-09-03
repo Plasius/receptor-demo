@@ -57,6 +57,7 @@ dependencies {
     implementation(project(":feature:sync"))
     implementation(project(":data:db"))
     implementation(project(":data:media"))
+    implementation(project(":feature:playout"))
 
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.android)

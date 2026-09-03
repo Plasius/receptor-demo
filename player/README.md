@@ -85,7 +85,27 @@ which is the gap `LoopFingerprint` exists to close.
 144 unit tests. The suite includes a simulated month (8 640 polls, two creative changes)
 asserting total transfer stays under 600 MB, and that test gates the build.
 
-Next: Phase 3 — the playout engine.
+**Phase 3 — playout engine.** Complete apart from hardware verification. A downloaded loop
+now plays: six slots rendering in order, booked creatives on their slots, the house creative
+on unsold and unfilled-programmatic slots, black where there is neither.
+
+It also keeps playing offline: the last fully-downloaded loop is persisted, so a unit that
+reboots during an outage resumes from storage rather than showing black. Verified with the
+server stopped entirely.
+
+179 unit tests. A simulated day of playout (8 640 slot boundaries) asserts **exact** timing
+equality rather than a tolerance, because deadlines are computed from the loop origin rather
+than accumulated.
+
+**Still needs a real 55DM66D**, and cannot be signed off without one:
+
+- whether a 4K slot transition is visually clean on that SoC (240 fps camera, count black
+  frames across 20 transitions)
+- the decoder probe's real output, which should then be frozen as assertions so a firmware
+  update fails a test rather than silently degrading a screen
+- whether the panel reports 2160×3840 natively or is rotated by the GPU
+
+Next: Phase 4 — play-log recording and upload.
 
 ## Testing
 

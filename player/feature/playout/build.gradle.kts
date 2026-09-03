@@ -14,12 +14,21 @@ android {
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].java.srcDirs("src/main/kotlin")
     sourceSets["test"].java.srcDirs("src/test/kotlin")
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
+    api(project(":core:model"))
+    api(project(":core:time"))
+    api(project(":core:common"))
+
     implementation(libs.kotlin.stdlib)
-    implementation(libs.coroutines.core)
+    implementation(libs.coroutines.android)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.common)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.coroutines.test)
+    testImplementation(project(":testing"))
 }

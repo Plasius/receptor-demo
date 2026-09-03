@@ -93,5 +93,20 @@ class FakeScheduler(private val clock: FakeClock) : DeadlineScheduler {
         if (remaining > 0) clock.advance(remaining)
     }
 
+    /**
+     * Moves time forward **without running anything** — a frozen process, a display HAL
+     * stall, an app the system stopped scheduling.
+     *
+     * Distinct from [advance], which faithfully runs every deadline in order and therefore
+     * models normal operation rather than a fault. A test that reaches for [advance] to
+     * simulate a stall is really testing that the scheduler works.
+     *
+     * After a freeze, the next [advance] fires the overdue deadlines late, which is exactly
+     * what the real handler does when the process resumes.
+     */
+    fun freeze(ms: Long) {
+        clock.advance(ms)
+    }
+
     fun pendingCount(): Int = queue.size
 }

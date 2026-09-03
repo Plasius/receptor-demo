@@ -16,6 +16,7 @@ import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.feature.sync.ApiSource
+import hu.receptor.player.data.db.RoomLoopStore
 import hu.receptor.player.data.media.MediaTransferStats
 import hu.receptor.player.di.RawWallClock
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
@@ -25,6 +26,7 @@ import hu.receptor.player.feature.sync.PlaylistSync
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.feature.sync.SyncCoordinator
 import hu.receptor.player.kiosk.KioskController
+import hu.receptor.player.playout.PlayoutController
 import hu.receptor.player.status.PlayerStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +57,7 @@ class PlayerService : Service() {
     @Inject lateinit var apiSource: ApiSource
     @Inject lateinit var mediaSource: MediaSource
     @Inject lateinit var transferStats: MediaTransferStats
+    @Inject lateinit var loopStore: RoomLoopStore
 
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -93,6 +96,7 @@ class PlayerService : Service() {
             log = log,
         )
 
+        restoreLastLoop()
         reconcileCacheWhenAvailable()
 
         val coordinator = SyncCoordinator(
@@ -105,16 +109,37 @@ class PlayerService : Service() {
             wallClock = wallClock,
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
             onLoopReady = { loop ->
-                // Phase 3 starts playing here. Until then, record that a complete,
-                // verified loop is on disk — which is what the heartbeat reports.
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
+                // Handed to the Activity, which owns the render planes. It may not exist
+                // yet; the loop waits in the controller until it does.
+                PlayoutController.publish(loop)
+                // Persisted so a restart resumes it without waiting for a poll — which is
+                // what makes offline playout actually work.
+                scope.launch { loopStore.saveActive(loop, rawJson = "", atMs = wallClock.nowMs()) }
             },
             log = log,
         )
         PlayerStatus.observe(coordinator.state, scope)
         coordinator.start(scope)
         log.i(TAG, "Sync started (server=${config.serverUrl ?: "pending provisioning"})")
+    }
+
+    /**
+     * Resumes the last fully-downloaded loop, before any network call is attempted.
+     *
+     * The case this exists for is a unit that reboots **during an outage**: polling will
+     * fail, so without a persisted loop the screen would stay black indefinitely — and that
+     * is exactly the situation where nobody is watching. The creatives are already durable
+     * in the content-addressed cache, so restoring costs no bandwidth.
+     */
+    private fun restoreLastLoop() {
+        scope.launch {
+            val loop = runCatching { loopStore.loadActive() }.getOrNull() ?: return@launch
+            PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
+            PlayoutController.publish(loop)
+            log.i(TAG, "Resumed stored loop ${loop.fingerprint} (${loop.slots.size} slots)")
+        }
     }
 
     /**

@@ -247,3 +247,98 @@ credential, since the 401 it would earn is exactly what started the race.
 
 This is the cost of two independent loops sharing mutable auth state, and it is why they are
 worth testing together rather than only in isolation.
+
+## D19 — Single-decoder playout, with the probe shipping anyway
+
+Only `SINGLE_DECODER` is implemented. Dual A/B is the largest hardware risk in the app —
+two concurrent 4K decoders on a quad Cortex-A55 plus TextureView GPU composition — for a
+benefit that four cheaper decisions largely already deliver:
+
+- `setPauseAtEndOfMediaItems(true)`, so the player can never advance on its own and media
+  duration is *structurally incapable* of driving slot timing;
+- `VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`, because a display mode switch on TV-class hardware
+  costs 500–1500 ms of black and is by far the most visible transition artefact;
+- never `stop()` / `clearVideoSurface()` / `setMediaItems()` at a boundary — only
+  `seekTo(index, 0)` then `play()`, so the surface holds the previous frame across the seek;
+- images rendered by a dedicated `ImageView`, which needs no decoder and therefore turns
+  every image slot into free pre-roll time for the next video.
+
+`DecoderProbe` ships regardless, because what it records belongs in the fleet record.
+Verified output on the test device:
+`avc=c2.goldfish.h264.decoder(32x, hw=true) hevc=c2.android.hevc.decoder(32x, hw=false)` —
+note HEVC resolving to a *software* codec, exactly the kind of fact that turns "video
+stutters on that screen" from a mystery into a lookup.
+
+One caveat is written into the probe because it is easy to get wrong:
+`getMaxSupportedInstances()` is codec-wide and reported for the codec's advertised maximum
+resolution. A codec claiming 32 instances may still fail to open two at 2160×3840. It is a
+necessary condition for dual-decoder playout, never a sufficient one.
+
+**No hardware 4K decoder is treated as a content error, not a reason to fall back to
+software.** A software 4K decode on this SoC would run at a few frames per second and starve
+everything else; black plus an error count is the honest outcome.
+
+## D20 — The engine is pure logic behind a surface abstraction
+
+Everything that decides *what is on screen and when* — deadline arithmetic, hard cuts,
+catch-up after a stall, when a swap is safe — lives in `PlayoutEngine` and touches no
+Android API. `ExoPlayoutSurface` is a thin adapter.
+
+That is what allows a simulated day of playout (8 640 slot boundaries) to run in
+milliseconds and assert **exact** equality rather than a tolerance. Pinning the engine to
+ExoPlayer would have made drift testable only on a device, and only in real time.
+
+What this cannot check is whether a transition *looks* clean on a 55-inch panel. That needs
+the real hardware and a high-speed camera, and is an acceptance procedure rather than a test.
+
+## D21 — `advance` is not a stall, and a test that confuses them tests nothing
+
+`FakeScheduler.advance` faithfully runs every deadline in order — it models normal
+operation. Reaching for it to simulate a frozen process really just asserts that the
+scheduler works, which is why the first version of the catch-up test passed for the wrong
+reason and then failed for the right one.
+
+`FakeScheduler.freeze` moves time forward while running nothing, which is what a frozen
+process, a display HAL stall, or an app the system stopped scheduling actually looks like.
+The overdue deadlines then fire late on the next advance, exactly as the real handler does
+on resume.
+
+The behaviour it verifies matters: after a stall the engine jumps to the slot due **now**
+and records a `TIMELINE_JUMP`. It does not replay what was missed. Fabricating plays that
+were never on screen is worse than losing them, because this is the evidence a 97% delivery
+guarantee is settled on.
+
+## D22 — Loop phase belongs to the device, not to the Activity
+
+The playout engine is built in the Activity, because the Activity owns the render planes.
+The Activity can be recreated. A fresh engine anchoring the loop at "now" therefore restarts
+the cycle at slot 0.
+
+Observed at boot on a real device: two engine activations 8.5 seconds apart, the second
+restarting the cycle. Once is survivable. Repeated recreation would mean **the later slots of
+the loop never play at all** — a booking silently receiving no delivery while the screen
+looks perfectly healthy and the heartbeat reports success. That is the worst shape a bug can
+take in this system, because nothing about it is visible from the outside.
+
+`LoopAnchorStore` holds the phase origin in the process (implemented by `PlayoutController`,
+which already outlives the Activity), so a rebuilt engine resumes at the slot that is due
+now. A genuine loop *swap* still starts a new phase, anchored exactly at the boundary where
+the swap happens so nothing jumps.
+
+## D23 — The last downloaded loop is persisted, or "offline playout" is not true
+
+Recovery originally depended on a successful playlist poll: after a restart the unit
+re-polled, and the cached creatives meant it cost no bandwidth. That works — while the
+network is up.
+
+A unit rebooting **during an outage** would have found no loop at all and shown black
+indefinitely. That is precisely the case the offline requirement exists for, and precisely
+the case where nobody is watching.
+
+`RoomLoopStore` persists the loop whose assets are all local and verified, and the service
+restores it before attempting any network call. Verified on a device with the server fully
+stopped: cold boot, `Resumed stored loop 995708cd… (6 slots)`, slots rendering in order,
+no network involved.
+
+The creatives were already durable in the content-addressed cache, so restoring costs
+nothing.

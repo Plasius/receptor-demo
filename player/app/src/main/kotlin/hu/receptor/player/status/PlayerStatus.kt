@@ -37,6 +37,9 @@ object PlayerStatus {
     /** Filled in by Phase 4. */
     @Volatile var pendingPlayLogHours: Int = 0
 
+    /** What this box's decoders can actually do. Belongs in the fleet record. */
+    @Volatile var decoderSummary: String? = null
+
     fun setUnprovisioned() {
         _display.value = Display(provisioned = false)
     }
