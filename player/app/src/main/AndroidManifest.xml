@@ -81,6 +81,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Layer 3b of the watchdog stack; see AlarmWatchdog for why it duplicates WorkManager. -->
+        <receiver
+            android:name=".watchdog.AlarmWatchdogReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".admin.PlayerDeviceAdminReceiver"
             android:exported="true"

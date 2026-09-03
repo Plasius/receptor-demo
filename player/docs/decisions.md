@@ -416,3 +416,72 @@ The round trip was subsequently verified in full against the live server:
 One trap for anyone querying this table by hand: Prisma stores `DateTime` as an **ISO string**
 in SQLite, not epoch milliseconds. `datetime(hourStart/1000,'unixepoch')` silently coerces the
 text to 0 and renders every row as 1970 — including the seed's own. Read the column directly.
+
+## D28 — Startup has a hard deadline, and the graph nearly broke it
+
+Android kills the process with `ForegroundServiceDidNotStartInTimeException` if
+`startForeground` is not reached within a few seconds of `startForegroundService`. Once the
+object graph grew to include the keystore-backed secret store and the database, **Hilt's
+field injection alone blew that budget** — and injection happens in `super.onCreate()`,
+before a single line of our own runs.
+
+Observed as a crash on a device, which is fortunate: on the real 55DM66D, with slower eMMC,
+it is *more* likely rather than less. And it is the one failure no watchdog can recover from,
+because every watchdog depends on this service starting.
+
+Two rules now keep it safe:
+
+1. heavy dependencies are injected as `Lazy`, so injection itself costs nothing;
+2. `startForeground` is the first real work, and everything else — device-owner policies
+   (dozens of binder round trips), watchdogs, cache reconciliation, sync — runs afterwards,
+   off the critical path.
+
+Verified across four consecutive restarts: zero occurrences.
+
+## D29 — Four watchdog layers, each covering what the others cannot see
+
+1. **HOME registration** relaunches the process whenever it dies. The backstop, and the only
+   layer that needs no code of ours running.
+2. **`START_STICKY` + `onTaskRemoved`** brings the service back on its own.
+3. **WorkManager *and* AlarmManager**, independently, restart a service that has stopped
+   writing its liveness timestamp. Duplicated deliberately: JobScheduler is genuinely
+   unreliable on some AOSP builds, and this fleet runs firmware nobody here controls.
+   WorkManager needs no Play Services, which matters on an AOSP box.
+4. **`PlayoutWatchdog`** catches the failure none of the others can: the screen frozen while
+   the app reports itself perfectly healthy — online, heartbeating, on the right playlist.
+
+Layer 4 watches two independent signals, because either can fail alone: that the scheduler
+ticked, *and* that frames actually rendered. A ticking scheduler in front of a wedged decoder
+still shows a frozen screen. Still images explicitly report themselves static, so an image
+slot is not mistaken for a stalled decoder.
+
+Escalation is graded cheapest-first — re-render, rebuild the player, then let the process die
+— because each step costs more visible black.
+
+## D30 — The bandwidth counter has to survive a restart
+
+The diagnostics overlay initially reported `0 MB / 0 kérés` while the cache plainly held four
+files, because `MediaTransferStats` was in-memory only.
+
+That defeats the entire purpose of the figure. A bandwidth blowout is invisible from the
+server — every redundant request looks legitimate — so this counter is the only place the
+truth is visible, and a number that resets on every restart cannot answer *how much has this
+box pulled this month, against a 10 GB budget?*
+
+Now persisted, and rolled over on the calendar month to match how the budget is stated.
+
+## D31 — The diagnostics panel answers questions, it does not dump state
+
+Three rounds of looking at it on a real screen, rather than reasoning about it:
+
+- **Free storage** was rendered as `0 GB` by integer division — precisely useless in the
+  range where free space starts to matter. Now scaled.
+- **The decoder line** truncated to `avc=c…`, which looks like data while telling the reader
+  nothing. The summary is now `1×dec avc:hw4k hevc:sw`; the full detail goes to the log,
+  where there is room.
+- **Two 71-character playlist hashes** were printed for the reader to compare by eye. The
+  question is only ever *are these the same?*, so the panel answers that instead.
+
+The tap window went from three seconds to five: five unhurried taps by someone standing in
+front of a mounted totem take longer than they seem to, and a gesture nobody can reliably
+perform is the same as no gesture at all.

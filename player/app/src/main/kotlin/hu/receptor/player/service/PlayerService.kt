@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import hu.receptor.player.R
 import hu.receptor.player.config.PlayerConfigStore
@@ -18,7 +19,16 @@ import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.feature.sync.ApiSource
 import hu.receptor.player.core.model.PlayLogStore
 import hu.receptor.player.data.db.RoomLoopStore
+import android.os.Debug
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import hu.receptor.player.core.common.MemoryMonitor
 import hu.receptor.player.data.media.MediaTransferStats
+import hu.receptor.player.watchdog.AlarmWatchdog
+import hu.receptor.player.watchdog.ServiceLiveness
+import hu.receptor.player.watchdog.WatchdogWorker
+import java.util.concurrent.TimeUnit
 import hu.receptor.player.di.RawWallClock
 import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
@@ -37,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
@@ -52,18 +63,21 @@ class PlayerService : Service() {
 
     @Inject lateinit var log: PlayerLog
     @Inject lateinit var config: PlayerConfigStore
-    @Inject lateinit var secrets: DeviceSecretStore
-    @Inject lateinit var telemetry: DeviceTelemetryProvider
-    @Inject lateinit var hardware: RegistrationManager.HardwareInfo
+    @Inject lateinit var secretsLazy: Lazy<DeviceSecretStore>
+    @Inject lateinit var telemetryLazy: Lazy<DeviceTelemetryProvider>
+    @Inject lateinit var hardwareLazy: Lazy<RegistrationManager.HardwareInfo>
     @Inject lateinit var offsetTracker: ClockOffsetTracker
     @Inject @RawWallClock lateinit var wallClock: WallClock
     /** Resolves the client lazily; null until a technician has provisioned a server URL. */
     @Inject lateinit var apiSource: ApiSource
     @Inject lateinit var mediaSource: MediaSource
     @Inject lateinit var transferStats: MediaTransferStats
-    @Inject lateinit var loopStore: RoomLoopStore
-    @Inject lateinit var playLogStore: PlayLogStore
-    @Inject lateinit var playLogRecorder: PlayLogRecorder
+    @Inject lateinit var loopStoreLazy: Lazy<RoomLoopStore>
+    @Inject lateinit var playLogStoreLazy: Lazy<PlayLogStore>
+    @Inject lateinit var playLogRecorderLazy: Lazy<PlayLogRecorder>
+    @Inject lateinit var liveness: ServiceLiveness
+    @Inject lateinit var memory: MemoryMonitor
+    @Inject lateinit var transferStatsRef: MediaTransferStats
     @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
 
     private val scope = CoroutineScope(SupervisorJob())
@@ -93,29 +107,30 @@ class PlayerService : Service() {
 
         val registration = RegistrationManager(
             apiSource = apiSource,
-            secrets = secrets,
+            secrets = secretsLazy.get(),
             tokenSource = object : RegistrationManager.RegistrationTokenSource {
                 override fun registrationToken() = config.registrationToken
                 override fun clearRegistrationToken() = config.clearRegistrationToken()
             },
-            telemetry = telemetry,
-            hardware = hardware,
+            telemetry = telemetryLazy.get(),
+            hardware = hardwareLazy.get(),
             log = log,
         )
 
+        startWatchdogs()
         restoreLastLoop()
         reconcileCacheWhenAvailable()
 
         val coordinator = SyncCoordinator(
             apiSource = apiSource,
-            secrets = secrets,
+            secrets = secretsLazy.get(),
             registration = registration,
-            telemetry = telemetry,
+            telemetry = telemetryLazy.get(),
             status = statusSource,
             offsetTracker = offsetTracker,
             wallClock = wallClock,
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
-            playLogUploader = PlayLogUploader(apiSource, playLogStore, correctedClock, log),
+            playLogUploader = PlayLogUploader(apiSource, playLogStoreLazy.get(), correctedClock, log),
             onLoopReady = { loop ->
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
@@ -124,17 +139,83 @@ class PlayerService : Service() {
                 PlayoutController.publish(loop)
                 // Persisted so a restart resumes it without waiting for a poll — which is
                 // what makes offline playout actually work.
-                scope.launch { loopStore.saveActive(loop, rawJson = "", atMs = wallClock.nowMs()) }
+                scope.launch { loopStoreLazy.get().saveActive(loop, rawJson = "", atMs = wallClock.nowMs()) }
             },
             log = log,
         )
         // The recorder is handed to the playout side through the same process-scoped
         // controller the loop travels on: the Activity owns playout and can be recreated,
         // while this service and the database outlive it.
-        PlayoutController.attachRecorder(playLogRecorder, correctedClock)
+        PlayoutController.attachRecorder(playLogRecorderLazy.get(), correctedClock)
         PlayerStatus.observe(coordinator.state, scope)
         coordinator.start(scope)
         log.i(TAG, "Sync started (server=${config.serverUrl ?: "pending provisioning"})")
+    }
+
+    /**
+     * Starts the layers that keep an unattended box alive.
+     *
+     * Four of them, deliberately independent, because each covers a failure the others
+     * cannot see:
+     *
+     *  1. the HOME registration relaunches the process whenever it dies — the backstop, and
+     *     the only one that needs no code of ours running;
+     *  2. `START_STICKY` plus `onTaskRemoved` brings the service back on its own;
+     *  3. WorkManager and AlarmManager independently restart a service that has stopped
+     *     reporting, on two different schedulers, because JobScheduler is genuinely
+     *     unreliable on some AOSP builds;
+     *  4. the playout watchdog catches a screen that has frozen while the app still looks
+     *     healthy — the failure nothing else can detect.
+     */
+    private fun startWatchdogs() {
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            WatchdogWorker.NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<WatchdogWorker>(
+                WatchdogWorker.INTERVAL_MINUTES, TimeUnit.MINUTES,
+            ).build(),
+        )
+        AlarmWatchdog(this).schedule()
+
+        scope.launch {
+            while (isActive) {
+                liveness.markAlive(System.currentTimeMillis())
+                // Populated once so a technician tapping the corner on a fresh boot still
+                // sees which device they are standing in front of.
+                if (PlayerStatus.assetId == null) {
+                    PlayerStatus.assetId = (secretsLazy.get() as? hu.receptor.player.platform.EncryptedDeviceSecretStore)?.assetId()
+                }
+                sampleMemory()
+                delay(LIVENESS_INTERVAL_MS)
+            }
+        }
+    }
+
+    /**
+     * Samples both heaps and reports sustained growth.
+     *
+     * The Java heap alone would miss most of it: hardware bitmaps and codec buffers live in
+     * the native heap, which is where this app's pressure actually is.
+     */
+    private var memorySampleCounter = 0
+
+    private fun sampleMemory() {
+        memorySampleCounter++
+        // Every fifth liveness tick, i.e. roughly every five minutes.
+        if (memorySampleCounter % MEMORY_SAMPLE_EVERY != 0) return
+
+        val runtime = Runtime.getRuntime()
+        memory.record(
+            MemoryMonitor.Sample(
+                atMs = System.currentTimeMillis(),
+                javaHeapBytes = runtime.totalMemory() - runtime.freeMemory(),
+                nativeHeapBytes = Debug.getNativeHeapAllocatedSize(),
+            )
+        )
+        memory.suspectedLeak()?.let { verdict ->
+            log.e(TAG, "Possible memory leak: $verdict")
+            PlayerStatus.lastPlaybackError = "memory: $verdict".take(500)
+        }
     }
 
     /**
@@ -147,7 +228,7 @@ class PlayerService : Service() {
      */
     private fun restoreLastLoop() {
         scope.launch {
-            val loop = runCatching { loopStore.loadActive() }.getOrNull() ?: return@launch
+            val loop = runCatching { loopStoreLazy.get().loadActive() }.getOrNull() ?: return@launch
             PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
             PlayoutController.publish(loop)
             log.i(TAG, "Resumed stored loop ${loop.fingerprint} (${loop.slots.size} slots)")
@@ -234,5 +315,7 @@ class PlayerService : Service() {
         const val NOTIFICATION_ID = 1
         const val RECONCILE_WAIT_MS = 10 * 60_000L
         const val RECONCILE_POLL_MS = 5_000L
+        const val LIVENESS_INTERVAL_MS = 60_000L
+        const val MEMORY_SAMPLE_EVERY = 5
     }
 }

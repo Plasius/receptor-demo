@@ -68,6 +68,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime)
 
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.work)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.work.compiler)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -3,28 +3,89 @@ package hu.receptor.player.data.media
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Running totals for what this device has actually transferred.
+ * How much this device has actually transferred, this calendar month.
  *
- * Surfaced on the diagnostics screen so a bandwidth regression is visible **on the box**,
- * rather than only in a monthly bill. The failure mode this module guards against is
- * invisible from the server — every re-download looks like a legitimate request — so the
- * device has to be able to answer "how much have I pulled this month?" itself.
+ * **Persistent by design.** The app's most expensive possible bug — re-downloading creatives
+ * it already holds — is invisible from the server, because every redundant request looks
+ * legitimate. This counter is the only place the truth is visible, so a version that reset
+ * on every process restart could not answer the one question it exists for: *how much has
+ * this box pulled this month, against a 10 GB budget?*
+ *
+ * Rolls over on the calendar month to match how the budget is stated.
  */
-class MediaTransferStats {
+class MediaTransferStats(
+    private val store: Store = Store.None,
+    private val monthKey: () -> String = { defaultMonthKey() },
+) {
 
-    private val _bytesDownloaded = AtomicLong(0)
-    private val _requestsIssued = AtomicLong(0)
-    private val _cacheHits = AtomicLong(0)
+    /** Somewhere durable to keep the counters. Implemented over SharedPreferences in :app. */
+    interface Store {
+        fun load(): Snapshot?
+        fun save(snapshot: Snapshot)
 
-    val bytesDownloaded: Long get() = _bytesDownloaded.get()
-    val requestsIssued: Long get() = _requestsIssued.get()
-    val cacheHits: Long get() = _cacheHits.get()
+        object None : Store {
+            override fun load(): Snapshot? = null
+            override fun save(snapshot: Snapshot) = Unit
+        }
+    }
 
-    fun recordRequest() { _requestsIssued.incrementAndGet() }
-    fun recordBytes(count: Long) { _bytesDownloaded.addAndGet(count) }
-    fun recordCacheHit() { _cacheHits.incrementAndGet() }
+    data class Snapshot(
+        val month: String,
+        val bytesDownloaded: Long,
+        val requestsIssued: Long,
+        val cacheHits: Long,
+    )
+
+    private val _bytes = AtomicLong(0)
+    private val _requests = AtomicLong(0)
+    private val _hits = AtomicLong(0)
+    @Volatile private var currentMonth: String = monthKey()
+
+    init {
+        val saved = store.load()
+        if (saved != null && saved.month == currentMonth) {
+            _bytes.set(saved.bytesDownloaded)
+            _requests.set(saved.requestsIssued)
+            _hits.set(saved.cacheHits)
+        }
+    }
+
+    val bytesDownloaded: Long get() = _bytes.get()
+    val requestsIssued: Long get() = _requests.get()
+    val cacheHits: Long get() = _hits.get()
+    val month: String get() = currentMonth
+
+    fun recordRequest() { rollIfNeeded(); _requests.incrementAndGet(); persist() }
+    fun recordBytes(count: Long) { rollIfNeeded(); _bytes.addAndGet(count); persist() }
+
+    /**
+     * Cache hits are counted but not persisted on every call: they happen on every poll for
+     * every slot, so writing them through would mean a disk write every few seconds for a
+     * number nobody bills on.
+     */
+    fun recordCacheHit() { rollIfNeeded(); _hits.incrementAndGet() }
 
     fun reset() {
-        _bytesDownloaded.set(0); _requestsIssued.set(0); _cacheHits.set(0)
+        _bytes.set(0); _requests.set(0); _hits.set(0)
+        persist()
+    }
+
+    private fun rollIfNeeded() {
+        val now = monthKey()
+        if (now != currentMonth) {
+            currentMonth = now
+            _bytes.set(0); _requests.set(0); _hits.set(0)
+        }
+    }
+
+    private fun persist() {
+        store.save(Snapshot(currentMonth, _bytes.get(), _requests.get(), _hits.get()))
+    }
+
+    companion object {
+        fun defaultMonthKey(atMs: Long = System.currentTimeMillis()): String {
+            val date = java.time.Instant.ofEpochMilli(atMs).atZone(java.time.ZoneOffset.UTC)
+            return "%04d-%02d".format(date.year, date.monthValue)
+        }
     }
 }

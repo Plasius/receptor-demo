@@ -12,6 +12,7 @@
   look gapless.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -38,6 +39,35 @@
         android:scaleType="fitCenter"
         android:contentDescription="@null" />
 
+    <!--
+      Diagnostics, revealed by five taps in the top-left corner. Hidden by default because
+      this is a public advertising screen, and reachable without tools because the
+      alternative is a technician on a ladder with a laptop.
+    -->
+    <ScrollView
+        android:id="@+id/diagnosticsPanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E6000000"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/diagnosticsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textColor="#FFE0E0E0"
+            android:textSize="18sp"
+            tools:ignore="HardcodedText" />
+    </ScrollView>
+
+    <View
+        android:id="@+id/diagnosticsTapTarget"
+        android:layout_width="140dp"
+        android:layout_height="140dp"
+        android:layout_gravity="top|start" />
+
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
@@ -45,7 +75,5 @@
         android:layout_gravity="center"
         android:textColor="@color/status_text"
         android:textSize="28sp"
-        android:visibility="gone"
-        tools:ignore="HardcodedText"
-        xmlns:tools="http://schemas.android.com/tools" />
+        android:visibility="gone" />
 </FrameLayout>

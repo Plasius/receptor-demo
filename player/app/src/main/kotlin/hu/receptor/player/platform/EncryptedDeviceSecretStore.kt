@@ -41,6 +41,7 @@ class EncryptedDeviceSecretStore(
     override fun store(deviceId: String, deviceSecret: String, assetId: String) {
         cachedSecret = deviceSecret
         cachedDeviceId = deviceId
+        hu.receptor.player.status.PlayerStatus.assetId = assetId
         // commit(), not apply(): the secret is returned by the server exactly once. If the
         // process dies before an async write lands, an operator has to issue a new token
         // and physically revisit the unit. The blocking write is worth it, once.

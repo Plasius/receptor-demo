@@ -49,7 +49,28 @@ data class DecoderCapabilities(
      */
     val canPlay4k: Boolean get() = avc?.supportsPortrait4k == true || hevc?.supportsPortrait4k == true
 
+    /**
+     * Short enough to read at a glance on the diagnostics panel.
+     *
+     * What an operator needs is whether each codec is hardware-backed and whether 4K is
+     * supported — not codec vendor names. The full detail goes to the log at startup, where
+     * there is room for it.
+     */
     fun summary(): String = buildString {
+        append(if (recommendedMode == PlayoutMode.SINGLE_DECODER) "1×dec" else "2×dec")
+        append(" avc:").append(describe(avc))
+        append(" hevc:").append(describe(hevc))
+    }
+
+    private fun describe(profile: CodecProfile?): String = when {
+        profile == null -> "none"
+        !profile.isHardware -> "sw"
+        !profile.supportsPortrait4k -> "hw!4k"
+        else -> "hw4k"
+    }
+
+    /** The full picture, for the log and for the fleet record. */
+    fun detail(): String = buildString {
         append("mode=$recommendedMode")
         avc?.let { append(" avc=${it.codecName}(${it.maxSupportedInstances}x, hw=${it.isHardware})") }
         hevc?.let { append(" hevc=${it.codecName}(${it.maxSupportedInstances}x, hw=${it.isHardware})") }
@@ -94,7 +115,7 @@ object DecoderProbe {
             recommendedMode = PlayoutMode.SINGLE_DECODER,
             notes = notes,
         )
-        log.i(TAG, "Decoder capabilities: ${capabilities.summary()}")
+        log.i(TAG, "Decoder capabilities: ${capabilities.detail()}")
         return capabilities
     }
 

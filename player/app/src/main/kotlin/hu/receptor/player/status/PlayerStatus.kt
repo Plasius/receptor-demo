@@ -40,6 +40,17 @@ object PlayerStatus {
     /** What this box's decoders can actually do. Belongs in the fleet record. */
     @Volatile var decoderSummary: String? = null
 
+    /** Human-readable id from master data, e.g. VBX-NYUG-01. */
+    @Volatile var assetId: String? = null
+
+    /** The loop the SERVER believes we should be on; differs while a download is pending. */
+    @Volatile var serverPlaylistVersion: String? = null
+
+    @Volatile var clockOffsetMs: Long = 0
+
+    /** Slot-boundary lateness. Sustained growth is the earliest sign a box is struggling. */
+    @Volatile var p99LatenessMs: Long = 0
+
     fun setUnprovisioned() {
         _display.value = Display(provisioned = false)
     }
@@ -57,6 +68,8 @@ object PlayerStatus {
                         s.consecutiveHeartbeatFailures == 0,
                 )
                 pendingPlayLogHours = s.pendingPlayLogHours
+                serverPlaylistVersion = s.serverPlaylistVersion
+                clockOffsetMs = s.clockOffsetMs
             }
         }
     }

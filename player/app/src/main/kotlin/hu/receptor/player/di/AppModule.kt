@@ -10,7 +10,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import hu.receptor.player.BuildConfig
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.core.common.MemoryMonitor
 import hu.receptor.player.core.common.PlayerLog
+import hu.receptor.player.core.common.RotatingLog
 import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.CorrectedClock
 import hu.receptor.player.core.time.DeadlineScheduler
@@ -37,8 +39,10 @@ import hu.receptor.player.platform.AndroidTelemetry
 import hu.receptor.player.platform.ElapsedRealtimeClock
 import hu.receptor.player.platform.HandlerDeadlineScheduler
 import hu.receptor.player.platform.EncryptedDeviceSecretStore
-import hu.receptor.player.platform.LogcatPlayerLog
+import hu.receptor.player.platform.CompositePlayerLog
+import hu.receptor.player.platform.PrefsTransferStatsStore
 import hu.receptor.player.platform.SystemWallClock
+import hu.receptor.player.watchdog.ServiceLiveness
 import okhttp3.OkHttpClient
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -54,7 +58,17 @@ import javax.inject.Singleton
 object AppModule {
 
     @Provides @Singleton
-    fun playerLog(): PlayerLog = LogcatPlayerLog()
+    fun rotatingLog(@ApplicationContext context: Context) =
+        RotatingLog(java.io.File(context.filesDir, "logs"))
+
+    @Provides @Singleton
+    fun playerLog(rotating: RotatingLog): PlayerLog = CompositePlayerLog(rotating)
+
+    @Provides @Singleton
+    fun memoryMonitor() = MemoryMonitor()
+
+    @Provides @Singleton
+    fun serviceLiveness(@ApplicationContext context: Context) = ServiceLiveness(context)
 
     @Provides @Singleton
     fun configStore(@ApplicationContext context: Context) = PlayerConfigStore(context)
@@ -126,7 +140,8 @@ object AppModule {
         MediaFileStore(context.filesDir)
 
     @Provides @Singleton
-    fun mediaTransferStats() = MediaTransferStats()
+    fun mediaTransferStats(@ApplicationContext context: Context) =
+        MediaTransferStats(PrefsTransferStatsStore(context))
 
     /**
      * Resolved lazily, exactly like [apiSource]: the base URL arrives after the process has

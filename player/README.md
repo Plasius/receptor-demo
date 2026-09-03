@@ -113,7 +113,15 @@ stored server-side with matching hour, booking, media id, play count and measure
 resolving to the right client. After four loop cycles exactly two rows existed — the two
 booked slots — with nothing written for the unsold, programmatic or creative-less slots.
 
-Next: Phase 5 — watchdogs, diagnostics overlay, and the resilience suite.
+**Phase 5 — resilience and operations.** Complete. Four watchdog layers, a rotating
+on-device log, a memory monitor for the leak that only appears after weeks of uptime, a
+hidden diagnostics panel (five taps in the top-left corner), and a scheduled-restart
+mechanism that ships **disabled** — to be enabled only if the pilot's memory trend justifies
+it.
+
+244 unit tests. Verified on a device, including a startup crash the graph had introduced:
+once the object graph included the keystore and the database, Hilt's field injection alone
+exceeded Android's foreground-service start deadline.
 
 ## Testing
 

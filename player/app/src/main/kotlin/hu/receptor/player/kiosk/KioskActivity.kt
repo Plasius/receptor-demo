@@ -22,6 +22,7 @@ import hu.receptor.player.core.time.DeadlineScheduler
 import hu.receptor.player.core.time.MonotonicClock
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.media.MediaFileStore
+import hu.receptor.player.diagnostics.DiagnosticsCollector
 import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.playout.DecoderProbe
 import hu.receptor.player.feature.playout.ExoPlayoutSurface
@@ -43,7 +44,19 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class KioskActivity : AppCompatActivity() {
 
-    private companion object { const val TAG = "KioskActivity" }
+    private companion object {
+        const val TAG = "KioskActivity"
+        const val DIAGNOSTICS_TAP_COUNT = 5
+        /**
+         * Deliberately forgiving. Five unhurried taps by someone standing in front of a
+         * mounted totem take longer than they seem to — three seconds turned out to be
+         * borderline even for scripted taps — and a gesture nobody can reliably perform is
+         * the same as no gesture at all. Five seconds is still far too short for stray
+         * touches to accumulate.
+         */
+        const val DIAGNOSTICS_TAP_WINDOW_MS = 5_000L
+        const val DIAGNOSTICS_AUTO_HIDE_MS = 60_000L
+    }
 
 
     @Inject lateinit var log: PlayerLog
@@ -51,6 +64,7 @@ class KioskActivity : AppCompatActivity() {
     @Inject lateinit var scheduler: DeadlineScheduler
     @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
     @Inject lateinit var fileStore: MediaFileStore
+    @Inject lateinit var diagnostics: DiagnosticsCollector
 
     private lateinit var kiosk: KioskController
     private var engine: PlayoutEngine? = null
@@ -59,6 +73,9 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var blackPlane: View
     private lateinit var imagePlane: ImageView
     private lateinit var statusText: TextView
+    private lateinit var diagnosticsPanel: View
+    private lateinit var diagnosticsText: TextView
+    private lateinit var diagnosticsTapTarget: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +90,10 @@ class KioskActivity : AppCompatActivity() {
         blackPlane = findViewById(R.id.blackPlane)
         imagePlane = findViewById(R.id.imagePlane)
         statusText = findViewById(R.id.statusText)
+        diagnosticsPanel = findViewById(R.id.diagnosticsPanel)
+        diagnosticsText = findViewById(R.id.diagnosticsText)
+        diagnosticsTapTarget = findViewById(R.id.diagnosticsTapTarget)
+        wireDiagnosticsGesture()
 
         hideSystemBars()
 
@@ -121,6 +142,7 @@ class KioskActivity : AppCompatActivity() {
             onSlotComplete = { report ->
                 // Off the scheduler thread: the deadline path may not touch the database.
                 lifecycleScope.launch { PlayoutController.recordSlot(report) }
+                PlayerStatus.p99LatenessMs = engine?.p99LatenessMs() ?: 0
             },
             // Held by the process, so an Activity recreation resumes the loop's phase
             // rather than restarting the cycle at slot 0.
@@ -152,6 +174,46 @@ class KioskActivity : AppCompatActivity() {
      * scheduler thread at a slot boundary, where a Room query would be a correctness bug as
      * much as a performance one.
      */
+    /**
+     * Five taps in the top-left corner reveal diagnostics; one tap anywhere dismisses them.
+     *
+     * Hidden because this is a public advertising screen. Reachable without tools because
+     * the alternative is a technician up a ladder with a laptop and an ADB cable, and the
+     * questions they need answered — is it registered, which loop, how much data — take
+     * five seconds to read.
+     *
+     * The taps must be consecutive and quick, so a stray touch cannot expose it.
+     */
+    private fun wireDiagnosticsGesture() {
+        var taps = 0
+        var firstTapAtMs = 0L
+
+        diagnosticsTapTarget.setOnClickListener {
+            val now = System.currentTimeMillis()
+            if (now - firstTapAtMs > DIAGNOSTICS_TAP_WINDOW_MS) {
+                taps = 0
+                firstTapAtMs = now
+            }
+            taps++
+            if (taps >= DIAGNOSTICS_TAP_COUNT) {
+                taps = 0
+                showDiagnostics()
+            }
+        }
+        diagnosticsPanel.setOnClickListener { diagnosticsPanel.visibility = View.GONE }
+    }
+
+    private fun showDiagnostics() {
+        diagnosticsText.text = diagnostics.report().render()
+        diagnosticsPanel.visibility = View.VISIBLE
+        // Never leave it up: a technician who walks away must not leave a diagnostics panel
+        // on a public screen.
+        diagnosticsPanel.postDelayed(
+            { diagnosticsPanel.visibility = View.GONE },
+            DIAGNOSTICS_AUTO_HIDE_MS,
+        )
+    }
+
     private fun localFileFor(ref: MediaRef): java.io.File? =
         fileStore.finalFile(ref.contentHash).takeIf { it.isFile }
 
