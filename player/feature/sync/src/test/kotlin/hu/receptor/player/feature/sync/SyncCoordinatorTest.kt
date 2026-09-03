@@ -218,6 +218,33 @@ class SyncCoordinatorTest {
         assertThat(sleeper.requested.last()).isGreaterThan(sleeper.requested.first())
     }
 
+    @Test fun `a stale 401 does not wipe a credential obtained concurrently`() = runTest {
+        // Observed on a real device: the heartbeat loop registered and stored a secret
+        // while the playlist loop was already in flight with none. The playlist loop's 401
+        // then cleared the fresh secret, and the two loops destroyed each other's work in a
+        // registration loop that never settled.
+        //
+        // A rejection only says something about the credential it was issued against.
+        runLoop(iterations = 1)
+        val good = secrets.secret
+        assertThat(good).isNotNull()
+
+        val registration = RegistrationManager(
+            apiSource, secrets, tokens, telemetry,
+            RegistrationManager.HardwareInfo("11", "VisionFlow", "55DM66D", 2160, 3840),
+        )
+        // A 401 earned by a credential we no longer hold — or never held.
+        registration.onCredentialRejected(presentedSecret = null)
+        assertThat(secrets.secret).isEqualTo(good)
+
+        registration.onCredentialRejected(presentedSecret = "some-older-secret")
+        assertThat(secrets.secret).isEqualTo(good)
+
+        // But a 401 against the credential actually in use must still clear it.
+        registration.onCredentialRejected(presentedSecret = good)
+        assertThat(secrets.secret).isNull()
+    }
+
     @Test fun `a revoked credential is cleared so the unit can be re-provisioned`() = runTest {
         runLoop(iterations = 1)
         assertThat(secrets.secret).isNotNull()

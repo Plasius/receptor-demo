@@ -24,6 +24,7 @@ kotlin {
 dependencies {
     api(project(":core:time"))
     api(project(":core:common"))
+    api(project(":data:media"))
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.core)
     api(libs.okhttp.mockwebserver)

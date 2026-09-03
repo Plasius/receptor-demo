@@ -179,3 +179,71 @@ while OkHttp is still working on real threads, so a time-advancing test races th
 Injecting the wait removes the race and makes the interval directly observable — "honours
 the server's cadence" is asserted as *the coordinator asked to wait 300 000 ms*, which is
 the actual requirement.
+
+## D15 — The bandwidth budget is guarded by four layers, and the guard is mutation-tested
+
+The requirement — never re-download a creative already held — is protected by:
+
+1. **Module boundary.** `:data:network` has no media endpoint; `MediaDownloader`,
+   `MediaFetchGate` and `DownloadOutcome` are `internal` to `:data:media`. Kotlin's
+   `internal` is module-scoped, so no other module can compile a call to them.
+2. **Single funnel.** `MediaRepository.ensureAvailable` is the only download call site in
+   the codebase. Its mutex also delivers strictly serialized downloads, which is what the
+   shared 2.4 GHz link needs.
+3. **A production assertion.** `MediaFetchGate.authorize` throws immediately before the
+   socket opens if the hash is already VERIFIED. Layers 1, 2 and 4 protect the code as
+   written; only this one catches a second call site added later *inside* the module.
+4. **An architecture test.** Fails the build if a media request path appears outside
+   `:data:media`. It strips comments first, because the honest way to keep the endpoint out
+   of `:data:network` is to write a comment saying so.
+
+The guard was verified by deliberately breaking it: replacing the cache check with `false`
+fails eight tests, and `MediaFetchGate` fires in production code with its explanatory
+message. A gate nobody has seen fail is not known to work.
+
+`MediaCacheContractTest` includes a simulated month — 8 640 polls, two creative changes —
+that asserts total transfer stays under 600 MB. It runs in three seconds, which is what
+makes it affordable on every commit. A guard that is too slow to run is not a guard.
+
+## D16 — The fixture bug that would have weakened the budget test
+
+`FakeMediaAsset.content` seeded its PRNG with `seed.hashCode() or 1L`. Consecutive seeds
+("a-0", "a-1") have hash codes differing by one, and `or 1` mapped both onto the same
+value — so distinct creatives silently shared a byte stream and a content hash. Thirteen
+creatives behaved as eight.
+
+The budget test still passed. It would have kept passing while measuring a fleet that
+downloaded less than the real one. Replaced with FNV-1a over the whole seed.
+
+Worth remembering: a test fixture that makes the system look better than it is fails
+silently, and in exactly the direction nobody investigates.
+
+## D17 — Anything built from provisioning config must be resolved per use
+
+Phase 1 fixed `ApiSource` after the API client captured a null server URL at graph creation
+(D12). That fix was incomplete: `MediaRepository` was still created once in
+`PlayerService.startSync()`, so a unit whose service started before provisioning landed
+never started its playlist loop at all.
+
+The resulting failure was **worse than the original**. The unit registered, heartbeated, and
+reported itself online and healthy — while never downloading a single creative. An operator
+looking at `/lejatszok` would have seen a green row in front of a blank screen.
+
+Both are now `ApiSource` / `MediaSource`, resolved on every pass and cached once built. The
+rule: nothing derived from provisioning config may be captured at construction.
+
+## D18 — A 401 only means something about the credential that earned it
+
+Found on a real device once the playlist loop was running alongside the heartbeat loop.
+
+The heartbeat loop registered and stored a fresh secret while the playlist loop was already
+in flight holding none. The playlist loop's 401 then called `onCredentialRejected()`, which
+cleared the secret the heartbeat loop had *just* obtained. The two loops proceeded to
+destroy each other's work in a registration loop that never settled.
+
+`onCredentialRejected` now takes the credential the failing call actually presented and
+clears only if it still matches. The playlist loop additionally declines to poll without a
+credential, since the 401 it would earn is exactly what started the race.
+
+This is the cost of two independent loops sharing mutable auth state, and it is why they are
+worth testing together rather than only in isolation.

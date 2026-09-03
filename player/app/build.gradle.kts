@@ -55,6 +55,8 @@ dependencies {
     implementation(project(":core:time"))
     implementation(project(":core:common"))
     implementation(project(":feature:sync"))
+    implementation(project(":data:db"))
+    implementation(project(":data:media"))
 
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.android)

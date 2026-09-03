@@ -23,6 +23,7 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:time"))
     api(project(":data:network"))
+    api(project(":data:media"))
     api(project(":core:common"))
 
     implementation(libs.kotlin.stdlib)

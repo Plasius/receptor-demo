@@ -2,6 +2,8 @@ package hu.receptor.player.feature.sync
 
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.common.Sleeper
+import hu.receptor.player.core.model.Loop
+import hu.receptor.player.core.model.LoopFingerprint
 import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.HourBoundaries
 import hu.receptor.player.core.time.WallClock
@@ -36,6 +38,9 @@ class SyncCoordinator(
     private val status: PlayerStatusSource,
     private val offsetTracker: ClockOffsetTracker,
     private val wallClock: WallClock,
+    private val playlistSync: PlaylistSync? = null,
+    /** Invoked when a loop is fully downloaded and verified. Phase 3 starts playing it. */
+    private val onLoopReady: (Loop) -> Unit = {},
     private val sleeper: Sleeper = Sleeper.Real,
     private val log: PlayerLog = PlayerLog.NoOp,
 ) {
@@ -48,6 +53,11 @@ class SyncCoordinator(
         val lastHeartbeatAtMs: Long? = null,
         val consecutiveHeartbeatFailures: Int = 0,
         val serverPlaylistVersion: String? = null,
+        /** The loop actually running. Null until the first full download succeeds. */
+        val activeFingerprint: LoopFingerprint? = null,
+        val activePlaylistVersion: String? = null,
+        val lastPlaylistPollAtMs: Long? = null,
+        val downloadsPending: Boolean = false,
         val clockOffsetMs: Long = 0,
         val clockDriftWarning: Boolean = false,
         val deactivated: Boolean = false,
@@ -56,7 +66,76 @@ class SyncCoordinator(
 
     fun start(scope: CoroutineScope) {
         scope.launch { heartbeatLoop(scope) }
+        // Always started. Whether a server URL exists yet is a per-poll question, not a
+        // startup one — see MediaSource for the bug that taught us this.
+        playlistSync?.let { sync -> scope.launch { playlistLoop(scope, sync) } }
     }
+
+    /**
+     * Polls the playlist on the server-supplied cadence.
+     *
+     * Independent of the heartbeat loop on purpose: a stalled or backing-off heartbeat must
+     * not stop content updates, and vice versa. A screen showing last week's advert because
+     * telemetry was unhappy would be a poor trade.
+     */
+    private suspend fun playlistLoop(scope: CoroutineScope, sync: PlaylistSync) {
+        val backoff = Backoff()
+
+        while (scope.isActive) {
+            var intervalMs = DEFAULT_POLL_SEC * 1000L
+            val presented = secrets.deviceSecret()
+
+            // Nothing useful can come of polling without a credential, and the 401 it would
+            // earn is exactly what used to race registration.
+            if (presented == null) {
+                sleeper.sleep(UNPROVISIONED_POLL_MS)
+                continue
+            }
+
+            when (val outcome = sync.poll(_state.value.activeFingerprint)) {
+                is PlaylistOutcome.Unchanged -> {
+                    backoff.reset()
+                    lastNextPollSeconds = outcome.nextPollSeconds
+                    _state.value = _state.value.copy(
+                        lastPlaylistPollAtMs = wallClock.nowMs(), downloadsPending = false,
+                    )
+                }
+                is PlaylistOutcome.ReadyToSwap -> {
+                    backoff.reset()
+                    lastNextPollSeconds = outcome.nextPollSeconds
+                    _state.value = _state.value.copy(
+                        activeFingerprint = outcome.loop.fingerprint,
+                        activePlaylistVersion = outcome.loop.playlistVersion.raw,
+                        lastPlaylistPollAtMs = wallClock.nowMs(),
+                        downloadsPending = false,
+                    )
+                    onLoopReady(outcome.loop)
+                }
+                is PlaylistOutcome.DownloadsPending -> {
+                    // The current loop keeps playing. Retry sooner than a full poll
+                    // interval, but backed off, because the usual cause is a slow or
+                    // congested link rather than anything that will change instantly.
+                    _state.value = _state.value.copy(downloadsPending = true)
+                    intervalMs = backoff.nextDelayMs()
+                }
+                is PlaylistOutcome.Failed -> {
+                    if (outcome.authRejected) registration.onCredentialRejected(presented)
+                    intervalMs = backoff.nextDelayMs()
+                }
+                PlaylistOutcome.NotProvisioned -> intervalMs = UNPROVISIONED_POLL_MS
+            }
+
+            // Honour the server's cadence when it gave us one; it is how the backend
+            // controls fleet load.
+            val serverInterval = lastNextPollSeconds
+            if (serverInterval != null && intervalMs == DEFAULT_POLL_SEC * 1000L) {
+                intervalMs = serverInterval.coerceIn(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC) * 1000L
+            }
+            sleeper.sleep(intervalMs)
+        }
+    }
+
+    @Volatile private var lastNextPollSeconds: Int? = null
 
     private suspend fun heartbeatLoop(scope: CoroutineScope) {
         val backoff = Backoff()
@@ -83,6 +162,9 @@ class SyncCoordinator(
                 continue
             }
 
+            // Captured before the call so a 401 can be attributed to the exact credential
+            // that produced it.
+            val presented = secrets.deviceSecret()
             when (val outcome = sendHeartbeat()) {
                 is HeartbeatOutcome.Success -> {
                     backoff.reset()
@@ -95,7 +177,7 @@ class SyncCoordinator(
                     sleeper.sleep(DEACTIVATED_HEARTBEAT_MS)
                 }
                 is HeartbeatOutcome.CredentialRejected -> {
-                    registration.onCredentialRejected()
+                    registration.onCredentialRejected(presented)
                     sleeper.sleep(backoff.nextDelayMs())
                 }
                 is HeartbeatOutcome.Retry -> sleeper.sleep(backoff.nextDelayMs())
@@ -175,5 +257,6 @@ class SyncCoordinator(
         const val DEACTIVATED_HEARTBEAT_MS = 5 * 60_000L
         const val UNUSABLE_TOKEN_RETRY_MS = 15 * 60_000L
         const val UNPROVISIONED_POLL_MS = 10_000L
+        const val DEFAULT_POLL_SEC = 300
     }
 }

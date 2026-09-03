@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.core.common.PlayerLog
+import hu.receptor.player.platform.EncryptedDeviceSecretStore
 
 /**
  * Clears provisioning so a bench unit can be set up again. **Debug builds only** — this
@@ -27,6 +29,13 @@ class DevResetReceiver : BroadcastReceiver() {
 
         PlayerConfigStore(context).resetProvisioning()
 
+        // The device secret lives in a separate encrypted store, and clearing only the
+        // config left a stale secret behind: the app then presented it, collected a 401,
+        // cleared it, and re-registered. That recovered — which is the right production
+        // behaviour for a revoked credential — but it made every bench re-provision start
+        // with a burst of authentication errors that looked like a real fault.
+        EncryptedDeviceSecretStore(context, PlayerLog.NoOp).clear()
+
         // ProvisioningReceiver disabled itself after the last successful setup; bring it
         // back so the next provisioning broadcast is accepted.
         context.packageManager.setComponentEnabledSetting(
@@ -34,7 +43,14 @@ class DevResetReceiver : BroadcastReceiver() {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP,
         )
-        Log.w(TAG, "Provisioning reset (debug build)")
+        Log.w(TAG, "Provisioning reset (debug build); restarting process")
+
+        // Restart rather than merely clearing the files. The running process holds the
+        // device secret in memory — read once at startup, deliberately, because the
+        // keystore is slow — so a file-level wipe leaves it presenting a stale credential
+        // and collecting 401s until it re-registers. It self-heals, but the noise looks
+        // exactly like a real fault. The HOME registration brings the app straight back.
+        Runtime.getRuntime().exit(0)
     }
 
     private companion object {

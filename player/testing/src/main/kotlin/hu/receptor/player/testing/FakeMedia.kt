@@ -28,7 +28,16 @@ class FakeMediaAsset(
          */
         fun content(seed: String, sizeBytes: Int): ByteArray {
             val out = ByteArray(sizeBytes)
-            var state = seed.hashCode().toLong() or 1L
+            // FNV-1a over the whole seed, not String.hashCode() masked with `or 1`. That
+            // earlier form collapsed consecutive seeds ("a-0" and "a-1") onto the SAME byte
+            // stream, so distinct creatives silently shared a content hash — which quietly
+            // weakened the budget test by making the cache look better than it was.
+            var state = -0x340d631b7bdddcdbL
+            for (c in seed) {
+                state = state xor c.code.toLong()
+                state *= 0x100000001b3L
+            }
+            state = state or 1L
             for (i in out.indices) {
                 state = state * 6364136223846793005L + 1442695040888963407L
                 out[i] = (state ushr 33).toByte()

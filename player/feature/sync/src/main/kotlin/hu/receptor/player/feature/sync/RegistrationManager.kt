@@ -113,10 +113,24 @@ class RegistrationManager(
     }
 
     /**
-     * Called when an authenticated call returns 401. The secret is dead — an operator
-     * revoked it, or the device row was reset — so drop it and wait for a new token.
+     * Called when an authenticated call returns 401.
+     *
+     * [presentedSecret] is the credential that call actually used, and comparing it against
+     * the stored one is load-bearing rather than defensive. The heartbeat and playlist
+     * loops run independently: one can be registering while the other is mid-flight with no
+     * credential at all. Clearing unconditionally meant the second loop's 401 wiped the
+     * secret the first had just obtained, and the two then destroyed each other's work
+     * indefinitely — observed on a real device as a registration loop that never settled.
+     *
+     * A rejection only means anything about the credential it was issued against.
      */
-    fun onCredentialRejected() {
+    fun onCredentialRejected(presentedSecret: String?) {
+        val current = secrets.deviceSecret()
+        if (current == null) return
+        if (presentedSecret != current) {
+            log.w(TAG, "Ignoring stale 401: it was issued against a credential we no longer hold")
+            return
+        }
         log.e(TAG, "Device credential rejected; clearing secret and awaiting re-provisioning")
         secrets.clear()
     }

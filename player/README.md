@@ -76,12 +76,27 @@ Receptor instance, not a mock: the emulator registers with a seeded token, appea
 95 unit tests, all green, including `FakeReceptorServer` — an executable encoding of every
 place the running server contradicts the spec document.
 
-Next: Phase 2 — the content-hash cache and downloader, the bandwidth-critical layer.
+**Phase 2 — content-hash cache and downloader.** Complete. Verified on a device against a
+real Receptor instance: 8 playlist polls produced exactly 4 media requests, one per distinct
+creative, with zero redundant downloads. Changing only the network's house creative — which
+leaves `playlistVersion` byte-identical — was still detected and fetched exactly one file,
+which is the gap `LoopFingerprint` exists to close.
+
+144 unit tests. The suite includes a simulated month (8 640 polls, two creative changes)
+asserting total transfer stays under 600 MB, and that test gates the build.
+
+Next: Phase 3 — the playout engine.
 
 ## Testing
 
 ```bash
 ./gradlew build          # compile, lint and all unit tests
+```
+
+The bandwidth guard specifically:
+
+```bash
+./gradlew :data:media:test
 ```
 
 End-to-end against a real Receptor (no staging instance exists, so this is the real thing):

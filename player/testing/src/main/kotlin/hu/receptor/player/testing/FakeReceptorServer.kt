@@ -82,13 +82,22 @@ class FakeReceptorServer {
     val mediaRequestsByHash: MutableMap<String, Int> = ConcurrentHashMap()
     val mediaBytesServed = AtomicLong(0)
 
-    fun mediaRequestCount(): Int = mediaRequestsByHash.values.sum()
+    /**
+     * Every media request that arrived, including ones answered 401, 403 or 404.
+     *
+     * Counted separately from the per-hash map because a rejected request still consumed a
+     * round trip — and "does a 404 get retried in a storm?" is a question about arrivals,
+     * not successes. A miss also has no hash to key on.
+     */
+    private val mediaRequestsTotal = AtomicInteger(0)
+
+    fun mediaRequestCount(): Int = mediaRequestsTotal.get()
     fun mediaRequestCount(hash: String): Int = mediaRequestsByHash[hash] ?: 0
 
     fun resetCounters() {
         playlistRequests.set(0); heartbeatRequests.set(0)
         playLogRequests.set(0); registerRequests.set(0)
-        mediaRequestsByHash.clear(); mediaBytesServed.set(0)
+        mediaRequestsByHash.clear(); mediaBytesServed.set(0); mediaRequestsTotal.set(0)
     }
 
     /** Bodies the client sent, so tests can assert on the exact wire format. */
@@ -109,8 +118,23 @@ class FakeReceptorServer {
 
     fun baseUrl(): String = server.url("/").toString()
 
+    /**
+     * Assets the server can serve but which no current slot references.
+     *
+     * The real server serves anything in its media library, not only what today's playlist
+     * happens to use — a creative stays fetchable after a booking moves off it. Tests that
+     * exercise the cache directly need that, and a fake that 404s them would be modelling
+     * a restriction the server does not have.
+     */
+    private val library = mutableListOf<FakeMediaAsset>()
+
+    fun publish(asset: FakeMediaAsset) {
+        if (library.none { it.assetId == asset.assetId }) library += asset
+    }
+
     private fun allMedia(): List<FakeMediaAsset> =
-        (slots.mapNotNull { it.media } + listOfNotNull(fallbackMedia)).distinctBy { it.contentHash }
+        (slots.mapNotNull { it.media } + listOfNotNull(fallbackMedia) + library)
+            .distinctBy { it.assetId }
 
     // ---- dispatch -----------------------------------------------------------------
 
@@ -132,8 +156,10 @@ class FakeReceptorServer {
                 path == "/api/player/playlog" -> {
                     playLogRequests.incrementAndGet(); authed(request) { playLog(request) }
                 }
-                path.startsWith("/api/player/media/") ->
+                path.startsWith("/api/player/media/") -> {
+                    mediaRequestsTotal.incrementAndGet()
                     authed(request) { media(request, path.removePrefix("/api/player/media/")) }
+                }
                 else -> json(404, """{"error":"Unknown resource."}""")
             }
         }

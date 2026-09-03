@@ -17,9 +17,16 @@ import hu.receptor.player.core.time.MonotonicClock
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.data.network.PlayerApiClient
+import hu.receptor.player.data.db.PlayerDatabase
+import hu.receptor.player.data.db.RoomMediaIndex
+import hu.receptor.player.data.media.MediaFileStore
+import hu.receptor.player.data.media.MediaIndex
+import hu.receptor.player.data.media.MediaRepository
+import hu.receptor.player.data.media.MediaTransferStats
 import hu.receptor.player.data.network.PlayerApiFactory
 import hu.receptor.player.feature.sync.ApiSource
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
+import hu.receptor.player.feature.sync.MediaSource
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.platform.AndroidTelemetry
 import hu.receptor.player.platform.ElapsedRealtimeClock
@@ -85,6 +92,38 @@ object AppModule {
         client: OkHttpClient,
         @RawWallClock wall: WallClock,
     ): ApiSource = LazyApiSource(config, client, wall)
+
+    @Provides @Singleton
+    fun database(@ApplicationContext context: Context): PlayerDatabase =
+        PlayerDatabase.create(context)
+
+    @Provides @Singleton
+    fun mediaIndex(db: PlayerDatabase): MediaIndex = RoomMediaIndex(db.cachedMedia())
+
+    @Provides @Singleton
+    fun mediaFileStore(@ApplicationContext context: Context): MediaFileStore =
+        // filesDir, never getExternalFilesDir: on AOSP signage boxes the emulated external
+        // mount is frequently tiny, absent, or not mounted yet at boot — and losing the
+        // cache means re-downloading everything.
+        MediaFileStore(context.filesDir)
+
+    @Provides @Singleton
+    fun mediaTransferStats() = MediaTransferStats()
+
+    /**
+     * Resolved lazily, exactly like [apiSource]: the base URL arrives after the process has
+     * already started, so anything captured at graph creation captures a null forever.
+     */
+    @Provides @Singleton
+    fun mediaSource(
+        index: MediaIndex,
+        files: MediaFileStore,
+        @ServerCorrectedClock clock: WallClock,
+        stats: MediaTransferStats,
+        log: PlayerLog,
+        client: OkHttpClient,
+        config: PlayerConfigStore,
+    ): MediaSource = LazyMediaSource(config, index, files, clock, stats, log, client)
 
     @Provides @Singleton
     fun telemetry(@ApplicationContext context: Context): DeviceTelemetryProvider =

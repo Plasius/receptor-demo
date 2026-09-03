@@ -16,9 +16,12 @@ import hu.receptor.player.core.time.ClockOffsetTracker
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.feature.sync.ApiSource
+import hu.receptor.player.data.media.MediaTransferStats
 import hu.receptor.player.di.RawWallClock
 import hu.receptor.player.feature.sync.DeviceTelemetryProvider
 import hu.receptor.player.feature.sync.PlayerStatusSource
+import hu.receptor.player.feature.sync.MediaSource
+import hu.receptor.player.feature.sync.PlaylistSync
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.feature.sync.SyncCoordinator
 import hu.receptor.player.kiosk.KioskController
@@ -26,6 +29,9 @@ import hu.receptor.player.status.PlayerStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /**
@@ -47,6 +53,8 @@ class PlayerService : Service() {
     @Inject @RawWallClock lateinit var wallClock: WallClock
     /** Resolves the client lazily; null until a technician has provisioned a server URL. */
     @Inject lateinit var apiSource: ApiSource
+    @Inject lateinit var mediaSource: MediaSource
+    @Inject lateinit var transferStats: MediaTransferStats
 
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -85,6 +93,8 @@ class PlayerService : Service() {
             log = log,
         )
 
+        reconcileCacheWhenAvailable()
+
         val coordinator = SyncCoordinator(
             apiSource = apiSource,
             secrets = secrets,
@@ -93,11 +103,47 @@ class PlayerService : Service() {
             status = statusSource,
             offsetTracker = offsetTracker,
             wallClock = wallClock,
+            playlistSync = PlaylistSync(apiSource, mediaSource, log),
+            onLoopReady = { loop ->
+                // Phase 3 starts playing here. Until then, record that a complete,
+                // verified loop is on disk — which is what the heartbeat reports.
+                PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
+                log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
+            },
             log = log,
         )
         PlayerStatus.observe(coordinator.state, scope)
         coordinator.start(scope)
         log.i(TAG, "Sync started (server=${config.serverUrl ?: "pending provisioning"})")
+    }
+
+    /**
+     * Reconciles the cache against disk once a server URL exists.
+     *
+     * Cheap by design — existence and length only, never a full re-hash, which on slow eMMC
+     * would be minutes of black screen on a public display. It waits for provisioning
+     * rather than giving up, since the service routinely starts first.
+     */
+    private fun reconcileCacheWhenAvailable() {
+        scope.launch {
+            val media = withTimeoutOrNull(RECONCILE_WAIT_MS) {
+                var repo = mediaSource.current()
+                while (repo == null) {
+                    delay(RECONCILE_POLL_MS)
+                    repo = mediaSource.current()
+                }
+                repo
+            } ?: return@launch
+
+            val result = media.reconcile()
+            if (result.adoptedOrphans > 0 || result.droppedRows > 0) {
+                log.i(
+                    TAG,
+                    "Cache reconciled: ${result.adoptedOrphans} orphan(s) adopted, " +
+                        "${result.droppedRows} stale row(s) dropped",
+                )
+            }
+        }
     }
 
     /**
@@ -149,5 +195,7 @@ class PlayerService : Service() {
         const val TAG = "PlayerService"
         const val CHANNEL_ID = "playout"
         const val NOTIFICATION_ID = 1
+        const val RECONCILE_WAIT_MS = 10 * 60_000L
+        const val RECONCILE_POLL_MS = 5_000L
     }
 }
