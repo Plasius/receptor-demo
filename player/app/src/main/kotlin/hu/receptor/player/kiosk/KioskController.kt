@@ -83,13 +83,13 @@ class KioskController(private val context: Context) {
             dpm.setSystemSetting(admin, Settings.System.SCREEN_OFF_TIMEOUT, MAX_TIMEOUT_MS)
         }
 
-        listOf(
-            UserManager.DISALLOW_SAFE_BOOT,
-            UserManager.DISALLOW_FACTORY_RESET,
-            UserManager.DISALLOW_ADD_USER,
-            UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
-            UserManager.DISALLOW_ADJUST_VOLUME,
-        ).forEach { restriction ->
+        // Note what is deliberately NOT here: DISALLOW_FACTORY_RESET.
+        //
+        // Lock task already makes Settings unreachable, so the restriction adds almost no
+        // protection — while it removes the operator's simplest way to recover a unit,
+        // leaving only a hardware key combo in recovery mode. On a totem screwed to a wall
+        // that is a genuinely bad trade.
+        RESTRICTIONS.forEach { restriction ->
             attempt("user restriction $restriction") {
                 dpm.addUserRestriction(admin, restriction)
             }
@@ -99,6 +99,50 @@ class KioskController(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
             }
+        }
+    }
+
+    /**
+     * Hands the device back.
+     *
+     * Every unit will eventually need this: returned from a site, repurposed, or simply
+     * being taken out of the fleet. Without it the only route back to a normal Android
+     * device is a hardware key combination in recovery mode, which on a wall-mounted totem
+     * means taking it off the wall.
+     *
+     * Order matters. Ownership is relinquished **last**, because the calls before it all
+     * require the privileges being given up — get it wrong and the device is left half
+     * locked with nothing able to finish the job.
+     */
+    fun releaseDeviceOwnership(): Boolean {
+        if (!isDeviceOwner) {
+            Log.w(TAG, "Not device owner; nothing to release")
+            return false
+        }
+
+        attempt("clear lock task packages") { dpm.setLockTaskPackages(admin, emptyArray()) }
+        attempt("re-enable status bar") { dpm.setStatusBarDisabled(admin, false) }
+        attempt("allow uninstall") {
+            dpm.setUninstallBlocked(admin, context.packageName, false)
+        }
+        attempt("clear persistent HOME") { dpm.clearPackagePersistentPreferredActivities(admin, context.packageName) }
+        RESTRICTIONS.forEach { restriction ->
+            attempt("clear restriction $restriction") { dpm.clearUserRestriction(admin, restriction) }
+        }
+        attempt("restore screen timeout") {
+            dpm.setSystemSetting(admin, Settings.System.SCREEN_OFF_TIMEOUT, DEFAULT_TIMEOUT_MS)
+        }
+        attempt("restore stay-on") {
+            dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0")
+        }
+
+        return try {
+            dpm.clearDeviceOwnerApp(context.packageName)
+            Log.w(TAG, "Device ownership released; the app can now be uninstalled normally")
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to release device ownership", t)
+            false
         }
     }
 
@@ -119,6 +163,16 @@ class KioskController(private val context: Context) {
 
     private companion object {
         const val TAG = "KioskController"
+
+        /** Applied on provisioning, cleared on release. Kept in one place so they match. */
+        val RESTRICTIONS = listOf(
+            UserManager.DISALLOW_SAFE_BOOT,
+            UserManager.DISALLOW_ADD_USER,
+            UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
+            UserManager.DISALLOW_ADJUST_VOLUME,
+        )
+
+        const val DEFAULT_TIMEOUT_MS = "120000"
         const val MAX_TIMEOUT_MS = "2147483647"
 
         /** BATTERY_PLUGGED_AC or USB or WIRELESS. */

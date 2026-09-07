@@ -485,3 +485,36 @@ Three rounds of looking at it on a real screen, rather than reasoning about it:
 The tap window went from three seconds to five: five unhurried taps by someone standing in
 front of a mounted totem take longer than they seem to, and a gesture nobody can reliably
 perform is the same as no gesture at all.
+
+## D28 — Every unit needs a way back to being an ordinary device
+
+A device-owner app resists removal by design, and the emulator confirmed how thoroughly:
+`adb uninstall` returns `DELETE_FAILED_APP_PINNED`, `pm clear` is refused, `am force-stop`
+is a no-op, and `dpm remove-active-admin` only works for `testOnly` builds.
+
+That is correct for a screen in a public underpass and wrong as a permanent state. Units get
+returned, replaced, repurposed, or sold, and "hardware key combination in recovery mode" as
+the only exit means taking a totem off a wall before you can do anything with it.
+
+So `KioskReleaseReceiver` and `provisioning/kilepes.sh` hand the device back. Unlike the
+debug-only reset receiver, this ships in **release builds too**, because decommissioning is a
+lifecycle event rather than a development convenience. The exposure is proportionate: it
+needs adb access to a device you are physically holding, it only acts while the app *is*
+device owner, and the worst outcome is that the app stops controlling the device — a loss of
+control, not a takeover.
+
+Order matters in `releaseDeviceOwnership()`: ownership is relinquished **last**, because
+every call before it requires the privileges being given up. Getting that backwards leaves a
+half-locked device with nothing able to finish the job.
+
+`DISALLOW_FACTORY_RESET` was also removed. Lock task already makes Settings unreachable, so
+it added almost nothing — while removing the operator's simplest recovery route.
+
+Verified as a full cycle on a device: provisioned (uninstall blocked) → released → uninstalled
+successfully → zero device-owner sections remaining.
+
+A footnote worth keeping: the first version of the release script checked ownership once,
+two seconds after the broadcast, and reported "factory reset required" while the release had
+actually succeeded. A verification that cries wolf about a wall-mounted screen is worse than
+none, so it now polls for up to ten seconds and inspects the `Device Owner` section
+specifically rather than any mention of the package.

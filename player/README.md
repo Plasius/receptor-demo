@@ -48,6 +48,21 @@ player. Nothing is typed on the screen.
 
 Issue the registration token in the Receptor admin UI at `/lejatszok`.
 
+## Releasing a unit
+
+A device-owner app cannot be uninstalled, cleared or force-stopped — by design. To hand the
+device back so it becomes an ordinary Android device again:
+
+```bash
+./provisioning/kilepes.sh --torles
+```
+
+That relinquishes device ownership, clears the restrictions, and (with `--torles`) uninstalls
+the app. It works in release builds too, because decommissioning is a real lifecycle event.
+
+If the app is somehow unreachable, a factory reset from **recovery mode** (power off, then
+power + volume up) always works — it bypasses the OS entirely.
+
 ## Module layout
 
 ```
