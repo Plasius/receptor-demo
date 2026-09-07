@@ -137,6 +137,13 @@ class KioskController(private val context: Context) {
         }
 
         return try {
+            // Deprecated since API 33, and kept deliberately. There is no direct
+            // replacement for an app relinquishing its own device ownership: the API the
+            // deprecation notice steers towards is wipeData(), which factory-resets the
+            // device rather than releasing it. That would destroy the buffered
+            // proof-of-play this app exists to protect, so do NOT "fix" this warning that
+            // way. Verified working on API 31; revisit only if the fleet's OS changes.
+            @Suppress("DEPRECATION")
             dpm.clearDeviceOwnerApp(context.packageName)
             Log.w(TAG, "Device ownership released; the app can now be uninstalled normally")
             true
