@@ -46,7 +46,7 @@ export function NewBookingButton({
         Új foglalás
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Új foglalás</DialogTitle>
           </DialogHeader>

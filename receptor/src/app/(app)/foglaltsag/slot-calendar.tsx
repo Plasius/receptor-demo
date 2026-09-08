@@ -150,7 +150,7 @@ export function SlotCalendar({
       </div>
 
       <Dialog open={dialogState !== null} onOpenChange={(open) => !open && setDialogState(null)}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           {dialogState?.mode === "create" && (
             <>
               <DialogHeader>
