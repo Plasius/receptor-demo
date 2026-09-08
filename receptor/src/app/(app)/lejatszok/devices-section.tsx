@@ -109,6 +109,8 @@ type Device = {
   lastPlaybackError: string | null;
   hasPendingRegistrationToken: boolean;
   registrationTokenExpiresAt: string | null;
+  bandwidthLast7DaysBytes: number;
+  bandwidthLast30DaysBytes: number;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -125,6 +127,10 @@ const STATUS_VARIANT: Record<string, "default" | "destructive" | "outline"> = {
 function gb(bytes: number | null): string {
   if (bytes === null) return "—";
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+function bandwidth(bytes: number): string {
+  return bytes === 0 ? "—" : gb(bytes);
 }
 
 function uptime(sec: number | null): string {
@@ -690,13 +696,14 @@ export function DevicesSection({
                   <TableHead>Utoljára látva</TableHead>
                   <TableHead>Futó lista</TableHead>
                   <TableHead>Egészség</TableHead>
+                  <TableHead>Adatforgalom (7/30 nap)</TableHead>
                   <TableHead className="text-right">{hu.common.actions}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {devices.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center text-muted-foreground">
                       {hu.common.noData}
                     </TableCell>
                   </TableRow>
@@ -736,6 +743,10 @@ export function DevicesSection({
                       <p>üzemidő: {uptime(d.uptimeSec)}</p>
                       {d.networkType && <p>{d.networkType}</p>}
                       {d.lastPlaybackError && <p className="text-destructive">{d.lastPlaybackError}</p>}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <p>7 nap: {bandwidth(d.bandwidthLast7DaysBytes)}</p>
+                      <p>30 nap: {bandwidth(d.bandwidthLast30DaysBytes)}</p>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-wrap justify-end gap-1.5">

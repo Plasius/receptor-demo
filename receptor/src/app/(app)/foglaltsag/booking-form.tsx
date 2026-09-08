@@ -260,6 +260,12 @@ export function BookingForm({
           step={1}
           defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
         />
+        <p className="text-xs text-muted-foreground">
+          Ez az összeg slotonként/foglalásonként értendő, és minden naptári hónapban újra számlázódik, amíg a
+          foglalás aktív — nem a teljes foglalási időszak egyszeri ára. Ha egy kampányban több slot is le van
+          foglalva ugyanabban a hónapban, a kampány havi számlázott összege ezek Havi díjának összege (lásd:
+          Pénzügy → Kampány kiszámlázás).
+        </p>
       </div>
 
       <DialogFooter>

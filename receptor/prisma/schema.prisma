@@ -420,11 +420,30 @@ model Device {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  capex    DeviceCapex[]
-  playLogs PlayLog[]
+  capex          DeviceCapex[]
+  playLogs       PlayLog[]
+  bandwidthLogs  DeviceBandwidthLog[]
 
   @@index([locationId])
   @@index([deviceTypeId])
+}
+
+/// Napi lebontású, eszközönkénti kiszolgált bájtszám a lejátszó média-
+/// végpontjáról (docs/player-api.md §9 sávszélesség-költségvetés). Napi
+/// granularitás elég a "miért fogy a mobilnet-keret" kérdéshez, és
+/// eszközönként ~365 sor/év — nincs szükség purge-ra, mint a PlayLog-nál.
+model DeviceBandwidthLog {
+  id          String   @id @default(cuid())
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  /// UTC nap eleje — ez a napi bucket kulcsa.
+  date        DateTime
+  bytesServed BigInt   @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([deviceId, date])
+  @@index([date])
 }
 
 /// REQ-M2-02: egy eszközre eső beruházási tétel (vétel + telepítés + kábelezés

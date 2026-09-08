@@ -6,7 +6,7 @@ import { monthRange } from "@/lib/dates";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hu } from "@/lib/hu";
-import { listPlayers } from "@/server/signage/queries";
+import { listPlayers, getDeviceBandwidthUsage } from "@/server/signage/queries";
 import { DevicesSection } from "./devices-section";
 import { DeviceTypesSection } from "./device-types-section";
 
@@ -17,8 +17,9 @@ export default async function LejatszokPage() {
   const now = new Date();
   const { start: currentMonthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
-  const [players, locations, deviceTypesRaw, devicesRaw, costInvoiceDocuments] = await Promise.all([
+  const [players, bandwidthUsage, locations, deviceTypesRaw, devicesRaw, costInvoiceDocuments] = await Promise.all([
     listPlayers(),
+    getDeviceBandwidthUsage(),
     prisma.location.findMany({ include: { network: true }, orderBy: { name: "asc" } }),
     prisma.deviceType.findMany({ orderBy: { name: "asc" } }),
     prisma.device.findMany({
@@ -36,6 +37,7 @@ export default async function LejatszokPage() {
 
   const devices = devicesRaw.map((d) => {
     const runtime = playersById.get(d.id)!;
+    const bandwidth = bandwidthUsage.get(d.id) ?? { last7DaysBytes: 0, last30DaysBytes: 0 };
     return {
       id: d.id,
       assetId: d.assetId,
@@ -84,6 +86,8 @@ export default async function LejatszokPage() {
       registrationTokenExpiresAt: runtime.registrationTokenExpiresAt
         ? runtime.registrationTokenExpiresAt.toISOString()
         : null,
+      bandwidthLast7DaysBytes: bandwidth.last7DaysBytes,
+      bandwidthLast30DaysBytes: bandwidth.last30DaysBytes,
     };
   });
 

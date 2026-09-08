@@ -5,6 +5,8 @@ import {
   listPlayers,
   listMediaAssets,
   getCampaignDeliveryForMonth,
+  recordDeviceBandwidth,
+  getDeviceBandwidthUsage,
 } from "@/server/signage/queries";
 import { monthRange } from "@/lib/dates";
 import {
@@ -36,6 +38,43 @@ describe("computeOverlapHours", () => {
   it("is 0 for disjoint intervals, including ones that merely touch", () => {
     expect(computeOverlapHours(d("2026-10-01"), d("2026-11-01"), d("2026-09-01"), d("2026-10-01"))).toBe(0);
     expect(computeOverlapHours(d("2026-01-01"), d("2026-02-01"), d("2026-09-01"), d("2026-10-01"))).toBe(0);
+  });
+});
+
+describe("recordDeviceBandwidth / getDeviceBandwidthUsage", () => {
+  async function setupDevice() {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    return createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+  }
+
+  it("accumulates same-day requests into one row instead of overwriting", async () => {
+    const device = await setupDevice();
+    const now = d("2026-09-08");
+    await recordDeviceBandwidth(device.id, 1_000_000, now);
+    await recordDeviceBandwidth(device.id, 2_000_000, now);
+
+    const usage = await getDeviceBandwidthUsage(now);
+    expect(usage.get(device.id)?.last7DaysBytes).toBe(3_000_000);
+  });
+
+  it("excludes days outside the 7-day window but includes them in 30", async () => {
+    const device = await setupDevice();
+    const now = d("2026-09-08");
+    await recordDeviceBandwidth(device.id, 500_000, new Date(now.getTime() - 10 * 86_400_000));
+    await recordDeviceBandwidth(device.id, 700_000, new Date(now.getTime() - 2 * 86_400_000));
+
+    const usage = await getDeviceBandwidthUsage(now);
+    expect(usage.get(device.id)?.last7DaysBytes).toBe(700_000);
+    expect(usage.get(device.id)?.last30DaysBytes).toBe(1_200_000);
+  });
+
+  it("ignores non-positive byte counts", async () => {
+    const device = await setupDevice();
+    await recordDeviceBandwidth(device.id, 0, d("2026-09-08"));
+    const usage = await getDeviceBandwidthUsage(d("2026-09-08"));
+    expect(usage.has(device.id)).toBe(false);
   });
 });
 

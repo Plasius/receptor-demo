@@ -95,3 +95,78 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
     };
   });
 }
+
+export type ClientCampaignBillingSpot = {
+  bookingId: string;
+  networkName: string;
+  slotIndex: number;
+  mediaName: string;
+  priceMinor: number;
+};
+
+export type ClientCampaignBillingRow = {
+  campaignId: string;
+  campaignTitle: string;
+  spots: ClientCampaignBillingSpot[];
+  totalMinor: number;
+  invoice: { id: string; invoiceNumber: string | null; status: string; grossAmountMinor: number } | null;
+};
+
+/**
+ * Kampány kiszámlázás nézet: egy ügyfél adott havi kampányai, sloton­ként
+ * lebontva. Ugyanazt a "melyik foglalás aktív ebben a hónapban" szűrést
+ * használja, mint a tényleges automatikus számlázás
+ * (createMonthlyDraftInvoiceForCampaign) — ez a nézet csak megmutatja, mi
+ * fog/fogott számlázódni, nem hoz létre semmit. Egy kampány Havi díja a
+ * benne aktív foglalások (slotok) Havi díjának összege, mert a Havi díj
+ * mezők bookingonkéntiek (ld. Booking.priceMinor doksi) — pontosan ez a
+ * tétel, amit a felhasználó tisztázni kért a foglaltság táblában.
+ */
+export async function getClientCampaignBillingForMonth(
+  clientId: string,
+  monthStart: Date,
+  monthEnd: Date,
+): Promise<ClientCampaignBillingRow[]> {
+  const periodKey = monthStart.toISOString().slice(0, 7);
+
+  const campaigns = await prisma.campaign.findMany({
+    where: {
+      clientId,
+      bookings: { some: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } } },
+    },
+    include: {
+      bookings: {
+        where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
+        include: { network: true },
+        orderBy: [{ network: { name: "asc" } }, { slotIndex: "asc" }],
+      },
+      invoices: { where: { billingPeriodStart: monthStart } },
+    },
+    orderBy: { title: "asc" },
+  });
+
+  return campaigns.map((c) => {
+    const spots = c.bookings.map((b) => ({
+      bookingId: b.id,
+      networkName: b.network.name,
+      slotIndex: b.slotIndex,
+      mediaName: b.mediaName,
+      priceMinor: b.priceMinor,
+    }));
+    const invoice = c.invoices[0];
+    return {
+      campaignId: c.id,
+      campaignTitle: `${c.title} (${periodKey})`,
+      spots,
+      totalMinor: spots.reduce((sum, s) => sum + s.priceMinor, 0),
+      invoice: invoice
+        ? {
+            id: invoice.id,
+            invoiceNumber: invoice.invoiceNumber,
+            status: invoice.status,
+            grossAmountMinor: invoice.grossAmountMinor,
+          }
+        : null,
+    };
+  });
+}

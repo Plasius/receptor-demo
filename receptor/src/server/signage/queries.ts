@@ -892,3 +892,61 @@ export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpi
     networksWithoutFallback: networks,
   };
 }
+
+function utcDayStart(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/**
+ * Records bytes served to a device by the player media endpoint, bucketed by
+ * UTC day. Called once per request from the media route (not from the
+ * cookie-authenticated operator preview route, which serves no device) — a
+ * device re-downloading its cache after losing registration shows up here as
+ * a spike, which is the actual diagnostic value of this table.
+ */
+export async function recordDeviceBandwidth(deviceId: string, bytes: number, now: Date = new Date()): Promise<void> {
+  if (bytes <= 0) return;
+  const date = utcDayStart(now);
+  await prisma.deviceBandwidthLog.upsert({
+    where: { deviceId_date: { deviceId, date } },
+    create: { deviceId, date, bytesServed: BigInt(bytes) },
+    update: { bytesServed: { increment: BigInt(bytes) } },
+  });
+}
+
+export type DeviceBandwidthUsage = { last7DaysBytes: number; last30DaysBytes: number };
+
+/**
+ * 7-day and 30-day rolling bandwidth totals per device, for the Lejátszók
+ * list. Two aggregate queries (not one groupBy with a CASE) because SQLite's
+ * groupBy in Prisma can't conditionally sum by date range in one pass.
+ */
+export async function getDeviceBandwidthUsage(now: Date = new Date()): Promise<Map<string, DeviceBandwidthUsage>> {
+  const since7 = utcDayStart(new Date(now.getTime() - 7 * 86_400_000));
+  const since30 = utcDayStart(new Date(now.getTime() - 30 * 86_400_000));
+
+  const [last7, last30] = await Promise.all([
+    prisma.deviceBandwidthLog.groupBy({
+      by: ["deviceId"],
+      where: { date: { gte: since7 } },
+      _sum: { bytesServed: true },
+    }),
+    prisma.deviceBandwidthLog.groupBy({
+      by: ["deviceId"],
+      where: { date: { gte: since30 } },
+      _sum: { bytesServed: true },
+    }),
+  ]);
+
+  const usage = new Map<string, DeviceBandwidthUsage>();
+  for (const row of last30) {
+    usage.set(row.deviceId, { last7DaysBytes: 0, last30DaysBytes: Number(row._sum.bytesServed ?? BigInt(0)) });
+  }
+  for (const row of last7) {
+    const existing = usage.get(row.deviceId);
+    const last7DaysBytes = Number(row._sum.bytesServed ?? BigInt(0));
+    if (existing) existing.last7DaysBytes = last7DaysBytes;
+    else usage.set(row.deviceId, { last7DaysBytes, last30DaysBytes: 0 });
+  }
+  return usage;
+}
