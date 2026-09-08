@@ -206,6 +206,31 @@ export async function createDeviceTypeAction(formData: FormData): Promise<Action
 }
 
 
+export async function updateDeviceTypeAction(id: string, formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const parsed = deviceTypeSchema.safeParse(formToRecord(formData));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+
+  const before = await prisma.deviceType.findUnique({ where: { id } });
+  if (!before) return { ok: false, error: "Nincs ilyen eszköztípus." };
+
+  const duplicate = await prisma.deviceType.findUnique({ where: { name: parsed.data.name } });
+  if (duplicate && duplicate.id !== id) return { ok: false, error: "Már létezik ilyen nevű eszköztípus." };
+
+  const { maxDurationSecRaw, ...rest } = parsed.data;
+  const data = { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null };
+  await prisma.deviceType.update({ where: { id }, data });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "DeviceType",
+    entityId: id,
+    changes: diffFields(before, data),
+  });
+  revalidateMasterData();
+  return { ok: true };
+}
+
 export async function deleteDeviceTypeAction(id: string): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
   const existing = await prisma.deviceType.findUnique({ where: { id } });
@@ -287,6 +312,26 @@ export async function createDeviceCapexAction(formData: FormData): Promise<Actio
 
   const capex = await prisma.deviceCapex.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceCapex", entityId: capex.id });
+  revalidateMasterData();
+  return { ok: true };
+}
+
+export async function updateDeviceCapexAction(id: string, formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const parsed = deviceCapexSchema.safeParse(formToRecord(formData));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
+
+  const before = await prisma.deviceCapex.findUnique({ where: { id } });
+  if (!before) return { ok: false, error: "Nincs ilyen beruházási tétel." };
+
+  await prisma.deviceCapex.update({ where: { id }, data: parsed.data });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "DeviceCapex",
+    entityId: id,
+    changes: diffFields(before, parsed.data),
+  });
   revalidateMasterData();
   return { ok: true };
 }

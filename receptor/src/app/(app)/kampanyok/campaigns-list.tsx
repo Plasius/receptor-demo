@@ -323,27 +323,27 @@ export function CampaignsList({
             )}
             {campaigns.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="font-medium">{c.title}</TableCell>
-                <TableCell>{c.clientName}</TableCell>
-                <TableCell>{c.networkNames.join(", ") || "—"}</TableCell>
-                <TableCell>{c.bookingCount}</TableCell>
-                <TableCell>{formatMoney(c.totalMonthlyPriceMinor)}</TableCell>
-                <TableCell>
+                <TableCell className="max-w-[180px] whitespace-normal align-top font-medium">{c.title}</TableCell>
+                <TableCell className="max-w-[160px] whitespace-normal align-top">{c.clientName}</TableCell>
+                <TableCell className="max-w-[140px] whitespace-normal align-top">{c.networkNames.join(", ") || "—"}</TableCell>
+                <TableCell className="align-top">{c.bookingCount}</TableCell>
+                <TableCell className="align-top">{formatMoney(c.totalMonthlyPriceMinor)}</TableCell>
+                <TableCell className="align-top whitespace-nowrap">
                   {formatDate(c.startDate)} – {formatDate(c.endDate)}
                 </TableCell>
-                <TableCell>
+                <TableCell className="whitespace-normal align-top">
                   <StatusCell campaignId={c.id} status={c.status} canEdit={canEdit} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-w-[200px] whitespace-normal align-top">
                   <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-w-[180px] whitespace-normal align-top">
                   <DeliveryCell delivery={c.delivery} campaignId={c.id} period={period} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-w-[220px] whitespace-normal align-top">
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right align-top">
                   {canEdit && (
                     <DeleteButton
                       title={c.title}

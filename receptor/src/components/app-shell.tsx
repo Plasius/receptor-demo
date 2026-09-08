@@ -145,7 +145,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           </div>
         </div>
       </aside>
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b bg-background px-4 md:hidden">
           <span className="text-lg font-semibold">{hu.app.name}</span>
           <form action={logoutAction}>
@@ -154,7 +154,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             </Button>
           </form>
         </header>
-        <main className="flex-1 overflow-auto p-4 md:p-6">{children}</main>
+        <main className="min-w-0 flex-1 overflow-auto p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

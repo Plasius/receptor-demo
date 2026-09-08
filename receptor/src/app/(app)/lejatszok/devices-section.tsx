@@ -9,6 +9,7 @@ import {
   updateDeviceAction,
   deleteDeviceAction,
   createDeviceCapexAction,
+  updateDeviceCapexAction,
   deleteDeviceCapexAction,
 } from "@/server/masterdata/actions";
 import {
@@ -47,7 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
 
 type DeviceCapex = {
@@ -279,8 +280,9 @@ function DeviceForm({
   );
 }
 
-function CapexForm({ deviceId, documents, onSubmit, pending }: {
+function CapexForm({ deviceId, capex, documents, onSubmit, pending }: {
   deviceId: string;
+  capex?: DeviceCapex;
   documents: Option[];
   onSubmit: (formData: FormData) => void;
   pending: boolean;
@@ -291,37 +293,73 @@ function CapexForm({ deviceId, documents, onSubmit, pending }: {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor={`purchase-${deviceId}`}>Vételár (Ft)</Label>
-          <Input id={`purchase-${deviceId}`} name="purchaseMajor" type="number" min={0} required />
+          <Input
+            id={`purchase-${deviceId}`}
+            name="purchaseMajor"
+            type="number"
+            min={0}
+            defaultValue={capex ? toMajor(capex.purchaseMinor) : undefined}
+            required
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`install-${deviceId}`}>Telepítés (Ft)</Label>
-          <Input id={`install-${deviceId}`} name="installationMajor" type="number" min={0} defaultValue={0} />
+          <Input
+            id={`install-${deviceId}`}
+            name="installationMajor"
+            type="number"
+            min={0}
+            defaultValue={capex ? toMajor(capex.installationMinor) : 0}
+          />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor={`cabling-${deviceId}`}>Kábelezés (Ft)</Label>
-          <Input id={`cabling-${deviceId}`} name="cablingMajor" type="number" min={0} defaultValue={0} />
+          <Input
+            id={`cabling-${deviceId}`}
+            name="cablingMajor"
+            type="number"
+            min={0}
+            defaultValue={capex ? toMajor(capex.cablingMinor) : 0}
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`ancillary-${deviceId}`}>Egyéb (Ft)</Label>
-          <Input id={`ancillary-${deviceId}`} name="ancillaryMajor" type="number" min={0} defaultValue={0} />
+          <Input
+            id={`ancillary-${deviceId}`}
+            name="ancillaryMajor"
+            type="number"
+            min={0}
+            defaultValue={capex ? toMajor(capex.ancillaryMinor) : 0}
+          />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor={`life-${deviceId}`}>Élettartam (hónap)</Label>
-          <Input id={`life-${deviceId}`} name="usefulLifeMonths" type="number" min={1} defaultValue={36} required />
+          <Input
+            id={`life-${deviceId}`}
+            name="usefulLifeMonths"
+            type="number"
+            min={1}
+            defaultValue={capex?.usefulLifeMonths ?? 36}
+            required
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`date-${deviceId}`}>Vásárlás dátuma</Label>
-          <Input id={`date-${deviceId}`} name="purchaseDate" type="date" required />
+          <Input id={`date-${deviceId}`} name="purchaseDate" type="date" defaultValue={capex?.purchaseDate} required />
         </div>
       </div>
       {documents.length > 0 && (
         <div className="space-y-2">
           <Label htmlFor={`doc-${deviceId}`}>Beszállítói számla (opcionális)</Label>
-          <Select name="supplierDocumentId" items={Object.fromEntries(documents.map((d) => [d.id, d.name]))}>
+          <Select
+            name="supplierDocumentId"
+            items={Object.fromEntries(documents.map((d) => [d.id, d.name]))}
+            defaultValue={capex?.supplierDocumentId ?? undefined}
+          >
             <SelectTrigger id={`doc-${deviceId}`} className="w-full">
               <SelectValue placeholder="Nincs kiválasztva" />
             </SelectTrigger>
@@ -337,7 +375,7 @@ function CapexForm({ deviceId, documents, onSubmit, pending }: {
       )}
       <div className="space-y-2">
         <Label htmlFor={`notes-${deviceId}`}>{hu.common.notes}</Label>
-        <Input id={`notes-${deviceId}`} name="notes" />
+        <Input id={`notes-${deviceId}`} name="notes" defaultValue={capex?.notes ?? ""} />
       </div>
       <DialogFooter>
         <Button type="submit" disabled={pending}>
@@ -350,6 +388,7 @@ function CapexForm({ deviceId, documents, onSubmit, pending }: {
 
 function CapexDialog({ device, documents }: { device: Device; documents: Option[] }) {
   const [open, setOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<DeviceCapex | null>(null);
   const [pending, startTransition] = useTransition();
 
   function handleCreate(formData: FormData) {
@@ -357,6 +396,19 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
       const result = await createDeviceCapexAction(formData);
       if (result.ok) toast.success("Beruházási tétel rögzítve.");
       else toast.error(result.error);
+    });
+  }
+
+  function handleUpdate(formData: FormData) {
+    startTransition(async () => {
+      if (!editTarget) return;
+      const result = await updateDeviceCapexAction(editTarget.id, formData);
+      if (result.ok) {
+        toast.success("Beruházási tétel frissítve.");
+        setEditTarget(null);
+      } else {
+        toast.error(result.error);
+      }
     });
   }
 
@@ -369,41 +421,64 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setEditTarget(null);
+      }}
+    >
       <DialogTrigger render={<Button variant="outline" size="sm">Beruházás ({device.capex.length})</Button>} />
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Beruházás (CAPEX) — {device.assetId}</DialogTitle>
         </DialogHeader>
-        {device.capex.length > 0 && (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Vásárlás</TableHead>
-                <TableHead>Összesen</TableHead>
-                <TableHead>Élettartam</TableHead>
-                <TableHead>Havi écsökkenés</TableHead>
-                <TableHead className="text-right">{hu.common.actions}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {device.capex.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell>{formatDate(c.purchaseDate)}</TableCell>
-                  <TableCell>{formatMoney(c.totalMinor)}</TableCell>
-                  <TableCell>{c.usefulLifeMonths} hó</TableCell>
-                  <TableCell>{formatMoney(c.monthlyAmortizationMinor)}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(c.id)}>
-                      {hu.common.delete}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        {editTarget ? (
+          <CapexForm
+            deviceId={device.id}
+            capex={editTarget}
+            documents={documents}
+            onSubmit={handleUpdate}
+            pending={pending}
+          />
+        ) : (
+          <>
+            {device.capex.length > 0 && (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Vásárlás</TableHead>
+                    <TableHead>Összesen</TableHead>
+                    <TableHead>Élettartam</TableHead>
+                    <TableHead>Havi écsökkenés</TableHead>
+                    <TableHead className="text-right">{hu.common.actions}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {device.capex.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>{formatDate(c.purchaseDate)}</TableCell>
+                      <TableCell>{formatMoney(c.totalMinor)}</TableCell>
+                      <TableCell>{c.usefulLifeMonths} hó</TableCell>
+                      <TableCell>{formatMoney(c.monthlyAmortizationMinor)}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1.5">
+                          <Button variant="outline" size="sm" disabled={pending} onClick={() => setEditTarget(c)}>
+                            {hu.common.edit}
+                          </Button>
+                          <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(c.id)}>
+                            {hu.common.delete}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+            <CapexForm deviceId={device.id} documents={documents} onSubmit={handleCreate} pending={pending} />
+          </>
         )}
-        <CapexForm deviceId={device.id} documents={documents} onSubmit={handleCreate} pending={pending} />
       </DialogContent>
     </Dialog>
   );
