@@ -13,7 +13,7 @@ export const hu = {
     kampanyok: "Kampányok",
     penzugy: "Pénzügy",
     dokumentumok: "Dokumentumok",
-    szamlazas: "Számlázás",
+    szamlazas: "Számlázz.hu",
     torzsadatok: "Törzsadatok",
     halozatok: "Hálózatok",
     helyszinek: "Helyszínek",

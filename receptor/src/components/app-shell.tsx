@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -29,6 +29,18 @@ import { cn } from "@/lib/utils";
  *
  * A section with a single item (Áttekintés) renders without a heading; a
  * two-way split would misrepresent it as a category.
+ *
+ * Pénzügy is now one page: an editable cash-flow table (line item × month,
+ * by hand or via a Gemini prompt) that replaced the old FinanceEntry-based
+ * tabs (Tételek/Kategóriák/Kintlévőségek/Ismétlődő költségek/Cashflow-
+ * előrejelzés/Egyeztetés) as the Dashboard's source of truth. Dokumentumok
+ * (supplier-invoice scanning into FinanceEntry) has no nav entry anymore for
+ * the same reason — its code is left in place, just unreachable, in case it's
+ * wanted again. Számlázás is unrelated to either: it's the real issued-
+ * invoice lifecycle (retry/void/record payment), labelled "Számlázz.hu" since
+ * that's the actual integration it manages. Kampány kiszámlázás is a read-only
+ * lens onto the same booking data, per client+month, to make clear what a
+ * campaign's "Havi díj" adds up to before/after it's actually invoiced.
  */
 const NAV_SECTIONS = [
   {
@@ -49,7 +61,6 @@ const NAV_SECTIONS = [
     label: "Pénzügy",
     items: [
       { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
-      { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
       { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
       { href: "/kampany-szamlazas", label: hu.nav.kampanySzamlazas, icon: CircleDollarSign, permission: null },
       { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
