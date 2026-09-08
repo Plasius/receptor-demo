@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Router, Building2, Handshake, Users, CalendarClock, Landmark, Clapperboard, MonitorPlay, Cpu, MonitorSmartphone, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Router, Building2, Handshake, Users, Landmark, Clapperboard, MonitorPlay, Cpu, MonitorSmartphone, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -12,14 +12,20 @@ import { can } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 /**
- * The nav is grouped by what the page is for, not by data model — Kampányok
- * stays in the business group even though its delivery column reads from the
- * signage side, because the page itself is a sales/billing record. Hálózat is
- * grouped with it for the same reason: it's the sales inventory unit a
- * booking is sold against, even though the CMS resolves playout against the
- * same row. Eszközök/Eszköztípusok sit in CMS instead — they are the physical
- * screens the signage layer drives, cross-linked from Lejátszók (runtime
- * state) to here (inventory/CAPEX), not the other way round.
+ * The nav is grouped by what the page is for, not by data model. Üzletmenet
+ * is the sales/leasing cycle (a booking's whole lifecycle from site to
+ * client); Pénzügy is everything money-shaped once a sale exists; CMS is the
+ * physical screen fleet and what plays on it, including Hálózat — despite
+ * Foglaltság/Kampányok selling against it, a network's slotCount/
+ * slotDurationSec/programmaticSlotIndex is playout configuration, and every
+ * other row it touches (Device, MediaAsset, PlayLog) is a CMS concept.
+ * Eszközök/Eszköztípusok sit here too — physical screens the signage layer
+ * drives, cross-linked from Lejátszók (runtime state) to here
+ * (inventory/CAPEX), not the other way round.
+ *
+ * Határidők has no entry of its own — it lives as a tab on Áttekintés
+ * (dashboard/page.tsx), since it is itself a cross-cutting summary rather
+ * than a place with its own data to manage.
  *
  * A section with a single item (Áttekintés) renders without a heading; a
  * two-way split would misrepresent it as a category.
@@ -34,19 +40,24 @@ const NAV_SECTIONS = [
     items: [
       { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
       { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
-      { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
-      { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
-      { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
-      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
-      { href: "/halozatok", label: hu.nav.halozatok, icon: Router, permission: "manageMasterData" },
       { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "manageMasterData" },
       { href: "/berbeadok", label: hu.nav.berbeadok, icon: Handshake, permission: "manageMasterData" },
       { href: "/ugyfelek", label: hu.nav.ugyfelek, icon: Users, permission: "manageMasterData" },
     ],
   },
   {
+    label: "Pénzügy",
+    items: [
+      { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
+      { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
+      { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
+      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
+    ],
+  },
+  {
     label: "CMS",
     items: [
+      { href: "/halozatok", label: hu.nav.halozatok, icon: Router, permission: "manageMasterData" },
       { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
       { href: "/eszkozok", label: hu.nav.eszkozok, icon: MonitorSmartphone, permission: "manageMasterData" },
@@ -56,7 +67,6 @@ const NAV_SECTIONS = [
   {
     label: "Rendszer",
     items: [
-      { href: "/hataridok", label: hu.nav.hataridok, icon: CalendarClock, permission: null },
       { href: "/megfeleles", label: hu.nav.megfeleles, icon: ShieldCheck, permission: "manageSettings" },
       { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
     ],

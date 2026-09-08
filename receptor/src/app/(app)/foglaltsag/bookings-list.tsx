@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
-import { Download, Film } from "lucide-react";
+import { Download } from "lucide-react";
 import { cancelBookingAction, deleteBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
@@ -18,7 +18,6 @@ import {
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
-import { CreativeCheckDialog } from "./creative-check-dialog";
 
 type BookingRow = {
   id: string;
@@ -29,18 +28,12 @@ type BookingRow = {
   clientName: string;
   priceMinor: number;
   status: string;
-  creativeCheckStatus: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
   tentative: hu.booking.statusTentative,
   confirmed: hu.booking.statusConfirmed,
   cancelled: hu.booking.statusCancelled,
-};
-
-const CREATIVE_LABEL: Record<string, string> = {
-  passed: "Megfelelt",
-  failed: "Nem felelt meg",
 };
 
 function toCsv(rows: BookingRow[]): string {
@@ -74,12 +67,11 @@ function downloadCsv(rows: BookingRow[]) {
 
 export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; canEdit: boolean }) {
   const [pending, startTransition] = useTransition();
-  const [creativeTarget, setCreativeTarget] = useState<BookingRow | null>(null);
 
   function handleCancel(id: string) {
     startTransition(async () => {
       const result = await cancelBookingAction(id);
-      if (result.ok) toast.success("Foglalás törölve.");
+      if (result.ok) toast.success("Foglalás lemondva.");
       else toast.error(result.error);
     });
   }
@@ -102,7 +94,6 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
             <TableHead>{hu.booking.mediaName}</TableHead>
             <TableHead>{hu.common.amount}</TableHead>
             <TableHead>{hu.common.status}</TableHead>
-            <TableHead>Kreatív</TableHead>
             {canEdit && <TableHead className="text-right">{hu.common.actions}</TableHead>}
           </TableRow>
         </TableHeader>
@@ -120,28 +111,15 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
                   {STATUS_LABEL[b.status] ?? b.status}
                 </Badge>
               </TableCell>
-              <TableCell>
-                {b.creativeCheckStatus ? (
-                  <Badge variant={b.creativeCheckStatus === "passed" ? "secondary" : "destructive"}>
-                    {CREATIVE_LABEL[b.creativeCheckStatus] ?? b.creativeCheckStatus}
-                  </Badge>
-                ) : (
-                  <span className="text-xs text-muted-foreground">Nincs ellenőrizve</span>
-                )}
-              </TableCell>
               {canEdit && (
                 <TableCell className="text-right space-x-1.5">
                   {b.status !== "cancelled" && (
-                    <>
-                      <Button variant="outline" size="sm" onClick={() => setCreativeTarget(b)}>
-                        <Film className="size-4" />
-                      </Button>
-                      {/* Cancelling keeps the row so the sales history stays
-                          readable; deleting is for a booking entered by mistake. */}
-                      <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleCancel(b.id)}>
-                        Lemondás
-                      </Button>
-                    </>
+                    // Cancelling keeps the row so the sales history stays
+                    // readable; deleting (below) is for a booking entered by
+                    // mistake and is refused once anything real depends on it.
+                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleCancel(b.id)}>
+                      Lemondás
+                    </Button>
                   )}
                   <DeleteButton
                     title={`${b.clientName} · ${b.slotIndex + 1}. slot foglalás`}
@@ -154,14 +132,6 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
           ))}
         </TableBody>
       </Table>
-
-      {creativeTarget && (
-        <CreativeCheckDialog
-          bookingId={creativeTarget.id}
-          mediaName={creativeTarget.mediaName}
-          onClose={() => setCreativeTarget(null)}
-        />
-      )}
     </div>
   );
 }

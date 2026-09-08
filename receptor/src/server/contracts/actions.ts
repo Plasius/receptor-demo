@@ -304,7 +304,7 @@ export async function resolveDeadlineAction(deadlineId: string, outcome: string)
 
   await prisma.deadline.update({ where: { id: deadlineId }, data: { resolvedAt: new Date(), outcome } });
   await writeAuditLog({ userId: actor.id, action: "update", entityType: "Deadline", entityId: deadlineId });
-  revalidatePath("/hataridok");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 

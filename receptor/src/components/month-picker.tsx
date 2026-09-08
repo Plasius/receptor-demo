@@ -17,17 +17,21 @@ function shiftMonth(year: number, month0: number, delta: number) {
 export function MonthPicker({
   year,
   month0,
-  basePath = "/hataridok",
+  basePath = "/dashboard",
+  extraParams,
 }: {
   year: number;
   month0: number;
   basePath?: string;
+  /** Extra query params to preserve across navigation, e.g. which tab/sub-tab is active. */
+  extraParams?: Record<string, string>;
 }) {
   const prev = shiftMonth(year, month0, -1);
   const next = shiftMonth(year, month0, 1);
 
   function href(y: number, m0: number) {
-    return `${basePath}?year=${y}&month=${m0 + 1}`;
+    const params = new URLSearchParams({ year: String(y), month: String(m0 + 1), ...extraParams });
+    return `${basePath}?${params.toString()}`;
   }
 
   return (

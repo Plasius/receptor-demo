@@ -4,14 +4,12 @@ import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hu } from "@/lib/hu";
-import { monthRange, toDateOnly, toDateOnlyString } from "@/lib/dates";
-import { getMonthCalendar, getCapacity, getDailyBroadcastList } from "@/server/booking/queries";
+import { monthRange, toDateOnlyString } from "@/lib/dates";
+import { getMonthCalendar } from "@/server/booking/queries";
 import { NetworkMonthPicker } from "./network-month-picker";
 import { NewBookingButton } from "./new-booking-button";
 import { SlotCalendar } from "./slot-calendar";
 import { BookingsList } from "./bookings-list";
-import { CapacityView, ConsolidatedCapacityTable } from "./capacity-view";
-import { DailyBroadcastList } from "./daily-broadcast-list";
 
 type SearchParams = {
   network?: string;
@@ -37,9 +35,6 @@ export default async function FoglaltsagPage({
   const month0 = sp.month ? Number(sp.month) - 1 : now.getUTCMonth();
   const { start: monthStart, end: monthEnd } = monthRange(year, month0);
 
-  const today = toDateOnly(now);
-  const selectedDate = sp.date ? toDateOnly(sp.date) : today;
-
   if (!network) {
     return (
       <div>
@@ -62,7 +57,7 @@ export default async function FoglaltsagPage({
 
   // Deliberately unfiltered: a network mixes screen and totem resolutions, so
   // filtering by dimension here would hide legitimate creatives. Mismatches are
-  // caught by creative validation (server/creative-check), which knows which
+  // caught by ffprobe on upload (server/signage/actions.ts), which knows which
   // devices a booking actually reaches.
   const mediaAssets = await prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } });
   const mediaOptions = mediaAssets.map((m) => ({
@@ -70,24 +65,15 @@ export default async function FoglaltsagPage({
     label: `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
   }));
 
-  const [calendar, capacity, dailySlots, allNetworksCapacity] = await Promise.all([
-    getMonthCalendar(network.id, monthStart, monthEnd, network.slotCount),
-    getCapacity(network.id, network.slotCount, monthStart, monthEnd),
-    getDailyBroadcastList(network.id, selectedDate, network.slotCount),
-    Promise.all(
-      networks.map(async (n) => ({
-        networkId: n.id,
-        networkName: n.name,
-        capacity: await getCapacity(n.id, n.slotCount, monthStart, monthEnd),
-      })),
-    ),
-  ]);
+  const calendar = await getMonthCalendar(network.id, monthStart, monthEnd, network.slotCount);
 
+  // Same month scope as the calendar tab (half-open overlap, matching
+  // getMonthCalendar) — the list used to show all 500 most recent bookings
+  // regardless of the selected month, which disagreed with what Naptár showed.
   const bookings = await prisma.booking.findMany({
-    where: { networkId: network.id },
+    where: { networkId: network.id, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
     include: { client: true },
     orderBy: { startDate: "desc" },
-    take: 500,
   });
 
   return (
@@ -110,8 +96,6 @@ export default async function FoglaltsagPage({
         <TabsList>
           <TabsTrigger value="naptar">Naptár</TabsTrigger>
           <TabsTrigger value="lista">Lista</TabsTrigger>
-          <TabsTrigger value="kapacitas">Kapacitás</TabsTrigger>
-          <TabsTrigger value="napi">Napi adáslista</TabsTrigger>
         </TabsList>
 
         <TabsContent value="naptar" className="pt-4">
@@ -140,24 +124,8 @@ export default async function FoglaltsagPage({
               clientName: b.client.name,
               priceMinor: b.priceMinor,
               status: b.status,
-              creativeCheckStatus: b.creativeCheckStatus,
             }))}
             canEdit={canEdit}
-          />
-        </TabsContent>
-
-        <TabsContent value="kapacitas" className="space-y-4 pt-4">
-          <CapacityView capacity={capacity} slotCount={network.slotCount} />
-          <ConsolidatedCapacityTable rows={allNetworksCapacity} />
-        </TabsContent>
-
-        <TabsContent value="napi" className="pt-4">
-          <DailyBroadcastList
-            date={toDateOnlyString(selectedDate)}
-            slots={dailySlots}
-            networkId={network.id}
-            year={year}
-            month0={month0}
           />
         </TabsContent>
       </Tabs>

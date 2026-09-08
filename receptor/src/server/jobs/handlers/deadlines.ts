@@ -16,7 +16,7 @@ import { STATUTORY_DEADLINE_TYPES, computeStatutoryEscalationTier } from "@/serv
  * ütem), 90 napnál heti ütemre vált (tier 2), 30 napnál napi ütemre (tier 3).
  * Az `escalationTier` csak az UI-sürgősséget jelzi — email nincs a
  * rendszerben, a tényleges "havi/heti/napi" a kezelőn múlik, aki a
- * /hataridok listát/naptárat nézi.
+ * /dashboard Határidők fülének listáját/naptárát nézi.
  *
  * A Deadline `ownerUserId` NOT NULL (REQ-M9-02) — alapértelmezett felelős
  * hiányában (nincs admin) a sweep nem tud sort létrehozni, ezt logolja.
@@ -122,9 +122,9 @@ async function sweepStatutoryDeadlines(defaultOwnerId: string, now: Date): Promi
  * 2) az ügyfél 2 munkanapos elfogadási ablaka az elküldés után, aminek
  *    lejártakor — ha nem érkezett kifejezett elfogadás/kifogás — a kampány
  *    automatikusan "accepted"-re zárul.
- * Mindkét Deadline entityType="Campaign"-ként jelenik meg a /hataridok
- * listán és naptárban, ugyanabban a felületben mint a szerződéses
- * határidők.
+ * Mindkét Deadline entityType="Campaign"-ként jelenik meg a /dashboard
+ * Határidők fülének listáján és naptárában, ugyanabban a felületben mint
+ * a szerződéses határidők.
  */
 async function sweepProofOfPlayDeadlines(defaultOwnerId: string, now: Date): Promise<void> {
   const campaigns = await prisma.campaign.findMany({
