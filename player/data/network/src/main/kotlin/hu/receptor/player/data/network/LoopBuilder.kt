@@ -39,6 +39,13 @@ object LoopBuilder {
                     campaignId = dto.campaignId,
                     media = dto.media?.toRef(),
                     fallbackMedia = dto.fallbackMedia?.toRef(),
+                    // A single-item list is not a rotation; treating it as one would only
+                    // add a branch that behaves identically.
+                    mediaRotation = dto.mediaRotation
+                        ?.map { it.toRef() }
+                        ?.takeIf { it.size > 1 }
+                        .orEmpty(),
+                    mediaRotationLoops = dto.mediaRotationLoops.coerceAtLeast(1),
                 )
             }
 

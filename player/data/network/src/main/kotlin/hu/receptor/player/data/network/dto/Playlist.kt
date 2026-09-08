@@ -51,6 +51,21 @@ data class SlotDto(
      * See docs/spec-notes.md §4 and §5.
      */
     val fallbackMedia: MediaDto? = null,
+    /**
+     * All creatives this booking rotates through, in order.
+     *
+     * Optional and absent on servers that resolve rotation themselves, in which case the
+     * player behaves exactly as before and shows [media]. When present, the player advances
+     * one step per loop cycle — the granularity the booking UI actually promises.
+     */
+    val mediaRotation: List<MediaDto>? = null,
+    /**
+     * How many full loop cycles each rotation item holds before the player advances.
+     *
+     * Defaults to 1 — advance every loop — which is also what the booking UI describes as
+     * "hálózati hurokként váltva a következőre".
+     */
+    val mediaRotationLoops: Int = 1,
 )
 
 @Serializable

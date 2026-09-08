@@ -148,7 +148,15 @@ slot list from `Booking` rows valid for the current day (`status != cancelled`,
         "durationSec": 10,
         "widthPx": 2160,
         "heightPx": 3840
-      }
+      },
+      // Full round-robin rotation for this slot's booking, in order. Empty
+      // when there is no rotation (single fixed creative) — "media" above is
+      // then simply that one creative, exactly as before this field existed.
+      "mediaRotation": [ /* same shape as "media", 0..n items */ ],
+      // How many full network-loop cycles each mediaRotation item holds
+      // before the player advances to the next one. Meaningless when
+      // mediaRotation is empty.
+      "mediaRotationLoops": 1
     },
     {
       "slotIndex": 5,
@@ -189,14 +197,29 @@ slot list from `Booking` rows valid for the current day (`status != cancelled`,
 a hardcoded interval.
 
 **Round-robin creatives:** a slot's booking can hold more than one creative, cycling through
-them in turn (a campaign that wants several videos to share one slot). This is resolved
-**entirely server-side** — a booking with a rotation list still returns one `media` object per
-slot, exactly like a single-creative booking, and which item that is simply changes between
-polls once its configured number of loop cycles has elapsed. The player does not need to know
-rotation exists; it only ever sees "the current media for this slot," and `playlistVersion`
-changes when it does, exactly like any other content change. The practical implication is
-granularity: rotation switches are only as prompt as the next poll, so a very short
-loops-before-switch setting relative to `nextPollSeconds` will look coarser than configured.
+them in turn (a campaign that wants several videos to share one slot). Rotation is resolved
+**by the player, locally, on its own loop clock** — the one component that actually knows when
+a loop cycle completes. The server sends the full ordered list (`mediaRotation`) plus how many
+loop cycles each item holds (`mediaRotationLoops`); the player advances
+`mediaRotation[cycleNumber / mediaRotationLoops % mediaRotation.length]` at every loop boundary,
+independent of poll timing. `media` still carries the poll-time-current item for a player that
+ignores `mediaRotation` entirely (older builds, or a non-rotating slot where the two always
+agree) — nothing about existing behaviour changes for a slot with no rotation.
+
+Because rotation is a purely local concern, the cursor advancing on its own must never look like
+a playlist change: `playlistVersion` only changes when the rotation's **membership** changes
+(a different set of creatives, a different `mediaRotationLoops`), never when the cursor within an
+unchanged rotation moves — otherwise `playlistUpToDate` would flap every cycle for any rotating
+slot regardless of whether the booking actually changed. All devices sharing a rotating booking
+still see the identical sequence, because `mediaRotation`/`mediaRotationLoops` and each device's
+own `loopDurationSec` are the same — cycle number is derived, not stored, so it needs no shared
+clock beyond the two devices agreeing on wall time (§4 covers clock drift).
+
+The play-log evidence model (§5) already fits this without changes: one `PlayLog` row per
+(device, slot, hour) carries a single `mediaAssetId` plus that hour's total `playCount`/`playedMs`
+— when a slot rotates through more than one creative inside an hour, the player reports whichever
+one held the majority of that hour's airtime as the row's `mediaAssetId`. No evidence-model change
+was needed for local rotation.
 
 ---
 

@@ -49,6 +49,18 @@ class MediaTransferStatsTest {
         assertThat(stats.bytesDownloaded).isEqualTo(50)
     }
 
+    @Test fun `cache hits survive a restart too`() {
+        // They originally did not, and the diagnostics panel then reported zero cache hits
+        // on a device whose cache was working perfectly — a number wrong only in the
+        // alarming direction.
+        val store = MemoryStore()
+        MediaTransferStats(store) { "2026-09" }.apply {
+            recordCacheHit(); recordCacheHit(); recordCacheHit()
+        }
+
+        assertThat(MediaTransferStats(store) { "2026-09" }.cacheHits).isEqualTo(3)
+    }
+
     @Test fun `it works without any persistence`() {
         val stats = MediaTransferStats()
         stats.recordBytes(10); stats.recordRequest(); stats.recordCacheHit()

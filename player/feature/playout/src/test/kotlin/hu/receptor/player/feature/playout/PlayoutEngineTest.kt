@@ -34,16 +34,6 @@ class PlayoutEngineTest {
     private val presentFile = File("/dev/null")
     private var missingAssets = setOf<String>()
 
-    /** Survives engine instances, exactly as the device-level store does. */
-    private val anchors = object : LoopAnchorStore {
-        private val stored = mutableMapOf<String, Long>()
-        override fun anchorFor(
-            fingerprint: hu.receptor.player.core.model.LoopFingerprint,
-            ifAbsentElapsedMs: Long,
-        ): Long = stored.getOrPut(fingerprint.value) { ifAbsentElapsedMs }
-        override fun clear() = stored.clear()
-    }
-
     private fun engine() = PlayoutEngine(
         surface = surface,
         scheduler = scheduler,
@@ -52,7 +42,6 @@ class PlayoutEngineTest {
         fileFor = { ref -> if (ref.assetId in missingAssets) null else presentFile },
         onSlotComplete = { reports += it },
         onAnomaly = { anomalies += it },
-        anchors = anchors,
     )
 
     private fun hash(seed: Int) = ContentHash.parse("%064x".format(seed))
@@ -173,7 +162,7 @@ class PlayoutEngineTest {
         scheduler.advance(10_500)
 
         assertThat(surface.visibleCalls().last())
-            .isEqualTo(FakePlayoutSurface.Call.Video(1))
+            .isEqualTo(FakePlayoutSurface.Call.Video(1, "house"))
     }
 
     @Test fun `a sold slot with no creative plays the house ad and raises an alarm`() {
@@ -209,14 +198,14 @@ class PlayoutEngineTest {
         )
         scheduler.advance(1_000)
 
-        assertThat(surface.calls).contains(FakePlayoutSurface.Call.Preroll(1))
+        assertThat(surface.calls).contains(FakePlayoutSurface.Call.Preroll(1, "asset-1"))
     }
 
     @Test fun `a black slot also pre-rolls the next video`() {
         engine().setLoop(loop(slot(0, kind = SlotKind.EMPTY, media = null), slot(1)))
         scheduler.advance(1_000)
 
-        assertThat(surface.calls).contains(FakePlayoutSurface.Call.Preroll(1))
+        assertThat(surface.calls).contains(FakePlayoutSurface.Call.Preroll(1, "asset-1"))
     }
 
     // ---- loop swaps ------------------------------------------------------------------
@@ -295,6 +284,9 @@ class PlayoutEngineTest {
         // anchored at "now", and the cycle restarted from slot 0. Once is survivable;
         // repeatedly, the later slots of the loop would never play — a booking receiving
         // no delivery while the screen looks perfectly healthy.
+        //
+        // Now it falls out of wall-clock phase: any engine, at any moment, lands on the
+        // slot the loop is actually due to be showing.
         val first = engine()
         val theLoop = loop(slot(0), slot(1), slot(2), slot(3), slot(4), slot(5))
         first.setLoop(theLoop)

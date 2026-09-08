@@ -21,8 +21,13 @@ interface PlayoutSurface {
     /** Loads a loop's media. Called on a swap, never at a slot boundary. */
     fun prepare(loop: Loop, fileFor: (MediaRef) -> File?)
 
-    /** Shows the video for [slotIndex], starting from its first frame. */
-    fun showVideo(slotIndex: Int)
+    /**
+     * Shows [ref]'s video from its first frame.
+     *
+     * Addressed by creative rather than by slot: a rotating booking shows a different file
+     * on each loop, so "the video for slot 5" is not a single thing.
+     */
+    fun showVideo(slotIndex: Int, ref: MediaRef)
 
     /** Shows a still. Rendered outside the player, so it needs no decoder. */
     fun showImage(slotIndex: Int, ref: MediaRef, file: File)
@@ -38,7 +43,7 @@ interface PlayoutSurface {
      * an image or black, the next video can be brought to its first frame behind the opaque
      * plane, so the eventual transition is a pure visibility flip with no decode gap.
      */
-    fun preroll(slotIndex: Int)
+    fun preroll(slotIndex: Int, ref: MediaRef)
 
     /** How much of the current item has actually rendered. Used for honest playedMs. */
     fun renderedPositionMs(): Long

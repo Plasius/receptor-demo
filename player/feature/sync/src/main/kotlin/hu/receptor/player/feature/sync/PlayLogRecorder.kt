@@ -40,6 +40,13 @@ class PlayLogRecorder(
         playedMs: Long,
         errorCount: Int,
         atMs: Long,
+        /**
+         * The creative actually on screen. For a rotating booking this differs from
+         * `slot.media`, and the evidence has to name what played rather than what the slot
+         * nominally holds. Defaults to the slot's own creative, which is correct for every
+         * non-rotating slot.
+         */
+        playedMedia: hu.receptor.player.core.model.MediaRef? = null,
     ) {
         if (!slot.isReportable) {
             if (slot.kind == SlotKind.DIRECT && slot.media == null) {
@@ -61,7 +68,7 @@ class PlayLogRecorder(
             // because that value 422s an entire batch.
             kind = PlayLogKind.DIRECT,
             bookingId = slot.bookingId,
-            mediaAssetId = slot.media?.assetId,
+            mediaAssetId = (playedMedia ?: slot.media)?.assetId,
             playedMs = playedMs,
             errorCount = errorCount,
             atMs = atMs,

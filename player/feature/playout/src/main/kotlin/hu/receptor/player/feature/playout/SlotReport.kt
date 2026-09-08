@@ -5,6 +5,12 @@ import hu.receptor.player.core.model.LoopSlot
 /** One completed slot, as the play-log recorder will consume it in Phase 4. */
 data class SlotReport(
     val slot: LoopSlot,
+    /**
+     * The creative actually shown, which is not always `slot.media`: a rotating booking
+     * shows a different one each cycle, and the play log must name what was on screen
+     * rather than what the slot nominally holds.
+     */
+    val playedMedia: hu.receptor.player.core.model.MediaRef?,
     /** Wall-clock time the slot STARTED — the hour it is attributed to. */
     val startedAtWallMs: Long,
     val playedMs: Long,

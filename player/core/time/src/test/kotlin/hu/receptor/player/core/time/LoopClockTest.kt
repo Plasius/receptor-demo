@@ -132,6 +132,49 @@ class LoopClockTest {
         assertThat(clock.isLastSlotOfCycle(3)).isTrue()
     }
 
+    @Test fun `wall-clock anchoring puts every device on the same slot at the same moment`() {
+        // A network is sold as one inventory unit. Anchoring on whenever each device
+        // happened to start would leave one screen on slot 3 while its neighbour showed
+        // slot 5 — the same advert sold as synchronised, delivered as a scatter.
+        val loopSec = 60
+        val offsets = intArrayOf(0, 10, 20, 30, 40, 50)
+        val durations = intArrayOf(10, 10, 10, 10, 10, 10)
+
+        // Two devices with completely unrelated uptimes, anchoring at the same instant.
+        val wallNow = 1_788_256_837_000L      // 37 seconds into some loop
+
+        val deviceA = LoopClock(MonotonicClock { 5_000 })
+        deviceA.anchor(offsets, durations, loopSec, atElapsedMs = 5_000, wallClockMs = wallNow)
+
+        val deviceB = LoopClock(MonotonicClock { 9_999_000 })
+        deviceB.anchor(offsets, durations, loopSec, atElapsedMs = 9_999_000, wallClockMs = wallNow)
+
+        // Both are 37 seconds into the loop, so both are on slot 3.
+        assertThat(deviceA.positionAt(5_000).slotIndex).isEqualTo(3)
+        assertThat(deviceB.positionAt(9_999_000).slotIndex).isEqualTo(3)
+        assertThat(deviceA.positionAt(5_000).intoSlotMs)
+            .isEqualTo(deviceB.positionAt(9_999_000).intoSlotMs)
+    }
+
+    @Test fun `wall-clock anchoring still leaves timing on the monotonic clock`() {
+        // Phase is taken once from the wall clock; the boundaries themselves must not move
+        // afterwards, or an NTP correction mid-loop would stretch or skip a slot.
+        clock.anchor(
+            intArrayOf(0, 10, 20), intArrayOf(10, 10, 10), 30,
+            atElapsedMs = 1_000, wallClockMs = 1_788_256_820_000L,
+        )
+        val boundaries = (0L..4L).map { clock.boundaryElapsedMs(it) }
+
+        // Boundaries are exactly one slot apart regardless of what the wall clock does next.
+        val gaps = boundaries.zipWithNext { a, b -> b - a }
+        assertThat(gaps.distinct()).containsExactly(10_000L)
+    }
+
+    @Test fun `without a wall clock it anchors where it is told, as before`() {
+        clock.anchor(intArrayOf(0, 10), intArrayOf(10, 10), 20, atElapsedMs = 7_777)
+        assertThat(clock.boundaryElapsedMs(0)).isEqualTo(7_777)
+    }
+
     @Test fun `an empty loop is rejected rather than played as nothing`() {
         val thrown = runCatching {
             clock.anchor(IntArray(0), IntArray(0), 0, atElapsedMs = 0)

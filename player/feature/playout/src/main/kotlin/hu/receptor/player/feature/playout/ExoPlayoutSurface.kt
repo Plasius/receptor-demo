@@ -81,21 +81,27 @@ class ExoPlayoutSurface(
             })
         }
 
-    /** Slot index -> position in the player's playlist. Only video slots take a position. */
-    private val videoItemIndex = mutableMapOf<Int, Int>()
+    /**
+     * Content hash -> position in the player's playlist.
+     *
+     * Keyed on the creative rather than the slot because a rotating booking plays several
+     * files in one slot, and because two slots sharing a creative should share one entry.
+     */
+    private val videoItemIndex = mutableMapOf<String, Int>()
 
     override fun prepare(loop: Loop, fileFor: (MediaRef) -> File?) {
         videoItemIndex.clear()
         val items = mutableListOf<MediaItem>()
 
-        loop.slots.forEach { slot ->
-            val item = slot.item
-            if (item is ResolvedItem.Media && item.ref.mediaType == MediaType.VIDEO) {
-                val file = fileFor(item.ref) ?: return@forEach
-                videoItemIndex[slot.slotIndex] = items.size
+        // Every creative the loop can show, including the whole rotation list — otherwise
+        // the second cycle of a rotating slot would find nothing to play.
+        loop.requiredMedia()
+            .filter { it.mediaType == MediaType.VIDEO }
+            .forEach { ref ->
+                val file = fileFor(ref) ?: return@forEach
+                videoItemIndex[ref.contentHash.hex] = items.size
                 items += MediaItem.fromUri(file.toURI().toString())
             }
-        }
 
         // The one place a full re-prepare happens. It costs roughly 200ms and occurs at most
         // a couple of times a month, at a loop boundary — not worth engineering around.
@@ -104,8 +110,8 @@ class ExoPlayoutSurface(
         log.i(TAG, "Prepared loop ${loop.fingerprint} with ${items.size} video item(s)")
     }
 
-    override fun showVideo(slotIndex: Int) {
-        val index = videoItemIndex[slotIndex]
+    override fun showVideo(slotIndex: Int, ref: MediaRef) {
+        val index = videoItemIndex[ref.contentHash.hex]
         if (index == null) {
             showBlack()
             return
@@ -146,8 +152,8 @@ class ExoPlayoutSurface(
         player.pause()
     }
 
-    override fun preroll(slotIndex: Int) {
-        val index = videoItemIndex[slotIndex] ?: return
+    override fun preroll(slotIndex: Int, ref: MediaRef) {
+        val index = videoItemIndex[ref.contentHash.hex] ?: return
         // Bring the next video to its first frame behind whatever is currently visible, and
         // leave it paused. The eventual transition is then a pure visibility flip.
         player.seekTo(index, 0)

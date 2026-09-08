@@ -150,6 +150,32 @@ resolution comparison is a log line, not a persisted data-quality exception as �
   returns `fallbackMedia: null` everywhere. Set one via `/mediatar` before concluding the
   field is broken. Seed media are PNGs, not video.
 
+### 16. Rotation moved to the player (spec updated)
+
+The original contract resolved round-robin creatives **server-side**, returning one `media`
+per slot. That could not keep the promise the booking UI makes to the operator —
+*"hálózati hurokként váltva a következőre"*, one step per network loop — because the server
+can only change its answer when the player polls, five loops later at the default cadence. A
+rotating slot held each creative for five minutes instead of one.
+
+The spec now sends `mediaRotation` (the ordered list) and `mediaRotationLoops` (cycles per
+item), and the player resolves
+`mediaRotation[cycleNumber / mediaRotationLoops % length]` on its own loop clock.
+
+Player-side consequences, all implemented:
+
+- **All rotation items are downloaded before the loop is played.** Otherwise the first cycle
+  looks fine and the second shows black.
+- **The loop fingerprint covers rotation membership** — every creative's hash plus
+  `mediaRotationLoops` — so a change to a creative that is not currently showing is still
+  noticed. The cursor moving within an unchanged rotation is local and must *not* look like
+  a playlist change.
+- **The play log names the creative that actually played**, not `slot.media`. The
+  `play_log_media_tally` table already held per-creative airtime, so the evidence model
+  needed no change; the row names the majority holder for the hour.
+- **The surface addresses creatives by content hash**, not by slot: a rotating slot plays
+  several files, so "the video for slot 5" is not a single thing.
+
 ---
 
 ## Open questions for the backend owner

@@ -38,16 +38,33 @@ class LoopClock(private val mono: MonotonicClock) {
      * Called on exactly three occasions: the first start, a loop swap (anchored at the
      * boundary where the swap happened, so phase stays continuous), and recovery from a gap
      * longer than one loop. Anchoring at any other time would silently shift the phase.
+     *
+     * **Phase comes from the wall clock when [wallClockMs] is supplied.** A network is sold
+     * as one inventory unit, so every screen on it must be showing the same slot at the same
+     * moment. Anchoring on whenever each device happened to start playing would leave one
+     * unit on slot 3 while its neighbour showed slot 5 — the same advert paid for as a
+     * synchronised network, delivered as a scatter.
+     *
+     * Only the *phase* comes from the wall clock, taken once. Timing still runs on the
+     * monotonic clock, so an NTP correction mid-loop cannot stretch or skip a slot.
      */
     fun anchor(
         startOffsetsSec: IntArray,
         durationsSec: IntArray,
         loopDurationSec: Int,
         atElapsedMs: Long = mono.elapsedMs(),
+        wallClockMs: Long? = null,
     ) {
         require(startOffsetsSec.size == durationsSec.size) { "offsets and durations differ" }
         require(startOffsetsSec.isNotEmpty()) { "a loop needs at least one slot" }
-        originElapsedMs = atElapsedMs
+        val loopMs = loopDurationSec * 1000L
+        originElapsedMs = if (wallClockMs != null && loopMs > 0) {
+            // Rewind the origin to where this loop *would* have begun, so boundaries land on
+            // wall-clock loop boundaries shared by every device on the network.
+            atElapsedMs - Math.floorMod(wallClockMs, loopMs)
+        } else {
+            atElapsedMs
+        }
         offsetsMs = LongArray(startOffsetsSec.size) { startOffsetsSec[it] * 1000L }
         durationsMs = LongArray(durationsSec.size) { durationsSec[it] * 1000L }
         loopDurationMs = loopDurationSec * 1000L

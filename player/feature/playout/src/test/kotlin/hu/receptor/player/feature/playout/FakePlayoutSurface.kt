@@ -15,10 +15,10 @@ class FakePlayoutSurface : PlayoutSurface {
 
     sealed interface Call {
         data class Prepare(val fingerprint: String) : Call
-        data class Video(val slotIndex: Int) : Call
+        data class Video(val slotIndex: Int, val assetId: String = "") : Call
         data class Image(val slotIndex: Int, val assetId: String) : Call
         data object Black : Call
-        data class Preroll(val slotIndex: Int) : Call
+        data class Preroll(val slotIndex: Int, val assetId: String = "") : Call
         data object Release : Call
     }
 
@@ -44,7 +44,9 @@ class FakePlayoutSurface : PlayoutSurface {
         calls += Call.Prepare(loop.fingerprint.value)
     }
 
-    override fun showVideo(slotIndex: Int) { calls += Call.Video(slotIndex) }
+    override fun showVideo(slotIndex: Int, ref: MediaRef) {
+        calls += Call.Video(slotIndex, ref.assetId)
+    }
 
     override fun showImage(slotIndex: Int, ref: MediaRef, file: File) {
         calls += Call.Image(slotIndex, ref.assetId)
@@ -52,7 +54,9 @@ class FakePlayoutSurface : PlayoutSurface {
 
     override fun showBlack() { calls += Call.Black }
 
-    override fun preroll(slotIndex: Int) { calls += Call.Preroll(slotIndex) }
+    override fun preroll(slotIndex: Int, ref: MediaRef) {
+        calls += Call.Preroll(slotIndex, ref.assetId)
+    }
 
     override fun renderedPositionMs(): Long = renderedMs
 

@@ -38,11 +38,6 @@ class PlayoutEngine(
     private val fileFor: (MediaRef) -> File?,
     private val onSlotComplete: (SlotReport) -> Unit = {},
     private val onAnomaly: (PlayoutAnomaly) -> Unit = {},
-    /**
-     * Keeps loop phase continuous across engine instances. The engine dies with the
-     * Activity; the loop's phase should not.
-     */
-    private val anchors: LoopAnchorStore = LoopAnchorStore.Ephemeral,
     private val log: PlayerLog = PlayerLog.NoOp,
 ) {
 
@@ -56,6 +51,8 @@ class PlayoutEngine(
     private var currentStartedWallMs: Long = 0
     private var currentStartedElapsedMs: Long = 0
     private var currentErrors: Int = 0
+    private var currentItem: ResolvedItem = ResolvedItem.Black
+    private var currentMedia: MediaRef? = null
 
     /** Lateness samples, for the p99 health metric on the diagnostics screen. */
     private val lateness = ArrayDeque<Long>()
@@ -73,10 +70,9 @@ class PlayoutEngine(
      */
     fun setLoop(loop: Loop) {
         if (activeLoop == null) {
-            // Resume this loop's existing phase if the device already has one. A recreated
-            // Activity must pick the loop up where it was, not restart it at slot 0.
-            val origin = anchors.anchorFor(loop.fingerprint, ifAbsentElapsedMs = mono.elapsedMs())
-            activate(loop, atElapsedMs = origin)
+            // No stored anchor is needed: phase comes from the wall clock, so a recreated
+            // engine lands on exactly the slot the loop is due to be showing.
+            activate(loop, atElapsedMs = mono.elapsedMs())
             // Start from whichever slot is due now, not from the beginning.
             currentSlot = loopClock.positionAt().absoluteSlot
             render(currentSlot)
@@ -111,6 +107,9 @@ class PlayoutEngine(
             durationsSec = loop.slots.map { it.durationSec }.toIntArray(),
             loopDurationSec = loop.loopDurationSec,
             atElapsedMs = atElapsedMs,
+            // Phase from the server-corrected wall clock, so every screen on the network is
+            // showing the same slot at the same moment.
+            wallClockMs = wallClock.nowMs(),
         )
         currentSlot = 0
     }
@@ -148,13 +147,10 @@ class PlayoutEngine(
             // A swap becomes safe exactly at a cycle boundary.
             val pending = pendingLoop
             if (pending != null && loopClock.slotIndexOf(due) == 0) {
-                // A new loop starts a new phase, anchored exactly at the boundary where the
-                // swap happens so nothing jumps.
-                anchors.clear()
-                val swapAt = loopClock.boundaryElapsedMs(due)
-                activate(pending, atElapsedMs = swapAt)
-                anchors.anchorFor(pending.fingerprint, ifAbsentElapsedMs = swapAt)
-                currentSlot = 0
+                // The new loop takes the same wall-clock phase, so the swap is seamless and
+                // every device on the network swaps into step with each other.
+                activate(pending, atElapsedMs = mono.elapsedMs())
+                currentSlot = loopClock.positionAt().absoluteSlot
                 render(currentSlot)
                 scheduleNext(from = null)
                 return@postAtElapsed
@@ -178,7 +174,8 @@ class PlayoutEngine(
         // normal play: the slot did its job, and loop timing outranks the creative. It is
         // recorded as an anomaly so chronic over-length content is visible to operations
         // rather than silently truncated forever.
-        val declared = (slot.media ?: slot.fallbackMedia)?.declaredDurationSec?.times(1000L) ?: 0L
+        val declared = (currentMedia ?: slot.media ?: slot.fallbackMedia)
+            ?.declaredDurationSec?.times(1000L) ?: 0L
         val hardCut = declared > plannedMs
 
         if (hardCut) {
@@ -193,6 +190,7 @@ class PlayoutEngine(
         onSlotComplete(
             SlotReport(
                 slot = slot,
+                playedMedia = currentMedia,
                 startedAtWallMs = currentStartedWallMs,
                 // Cap at the slot length: time on screen is what was delivered, and a
                 // scheduler overrun must not inflate the number an invoice rests on.
@@ -211,12 +209,16 @@ class PlayoutEngine(
 
         currentStartedWallMs = wallClock.nowMs()
         currentStartedElapsedMs = mono.elapsedMs()
+        // Resolved once, here, and remembered: the play log must report the creative that
+        // was actually on screen, which for a rotating booking differs from slot.media.
+        currentItem = slot.itemAt(currentStartedWallMs, loop.loopDurationSec)
+        currentMedia = (currentItem as? ResolvedItem.Media)?.ref
 
         // Six lines a minute at debug level. Cheap, and it is the first thing anyone wants
         // when asked why a particular screen is showing the wrong thing.
         log.d(TAG, "slot $index (${slot.kind}) -> ${describe(slot.item)}")
 
-        when (val item = slot.item) {
+        when (val item = currentItem) {
             is ResolvedItem.Black -> {
                 surface.showBlack()
                 prerollNextVideo(absoluteSlot)
@@ -244,7 +246,7 @@ class PlayoutEngine(
                         // gapless on a loop that mixes stills and video.
                         prerollNextVideo(absoluteSlot)
                     }
-                    MediaType.VIDEO -> surface.showVideo(index)
+                    MediaType.VIDEO -> surface.showVideo(index, item.ref)
                 }
             }
         }
@@ -270,9 +272,9 @@ class PlayoutEngine(
         val loop = activeLoop ?: return
         val nextIndex = loopClock.slotIndexOf(afterSlot + 1)
         val next = loop.slots.getOrNull(nextIndex) ?: return
-        val item = next.item
+        val item = next.itemAt(wallClock.nowMs(), loop.loopDurationSec)
         if (item is ResolvedItem.Media && item.ref.mediaType == MediaType.VIDEO) {
-            surface.preroll(nextIndex)
+            surface.preroll(nextIndex, item.ref)
         }
     }
 

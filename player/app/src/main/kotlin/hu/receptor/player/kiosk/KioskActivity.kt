@@ -182,9 +182,6 @@ class KioskActivity : AppCompatActivity() {
                 lifecycleScope.launch { PlayoutController.recordSlot(report) }
                 PlayerStatus.p99LatenessMs = engine?.p99LatenessMs() ?: 0
             },
-            // Held by the process, so an Activity recreation resumes the loop's phase
-            // rather than restarting the cycle at slot 0.
-            anchors = PlayoutController,
             onAnomaly = { anomaly ->
                 log.w(TAG, "Playout anomaly ${anomaly.type}: ${anomaly.detail}")
                 PlayerStatus.lastPlaybackError = "${anomaly.type}: ${anomaly.detail}".take(500)

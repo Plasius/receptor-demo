@@ -686,3 +686,26 @@ Worth recording because both produced confident, false conclusions:
   at all and the Wi-Fi step looked like it had never run.
 
 Both fixed. The pattern in both: a diagnostic that cannot fail loudly will fail quietly.
+
+## D38 — Loop phase comes from the wall clock, so a network plays in step
+
+A network is sold as one inventory unit. Anchoring each device's loop at whenever it happened
+to start playing leaves one screen on slot 3 while its neighbour shows slot 5 — the same
+campaign sold as synchronised, delivered as a scatter.
+
+`LoopClock.anchor` therefore takes the phase from the server-corrected wall clock:
+
+```
+origin = nowElapsed - (wallClockMs mod loopDurationMs)
+```
+
+Only the *phase* is taken, once. Timing still runs on the monotonic clock, so an NTP
+correction mid-loop cannot stretch or skip a slot. Rotation is keyed the same way, so every
+device on a network shows the same creative at the same moment without any shared state
+beyond agreeing on wall time — which the heartbeat already ensures.
+
+This made `LoopAnchorStore` (D22) redundant and it has been deleted. That mechanism existed
+so a recreated Activity would resume the loop's phase rather than restart at slot 0; with
+phase derived from the clock, any engine at any moment lands on the slot the loop is due to
+be showing. The fix for fleet synchronisation removed a whole mechanism rather than adding
+one.

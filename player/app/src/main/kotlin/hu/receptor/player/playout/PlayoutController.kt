@@ -1,9 +1,7 @@
 package hu.receptor.player.playout
 
 import hu.receptor.player.core.model.Loop
-import hu.receptor.player.core.model.LoopFingerprint
 import hu.receptor.player.core.time.WallClock
-import hu.receptor.player.feature.playout.LoopAnchorStore
 import hu.receptor.player.feature.playout.SlotReport
 import hu.receptor.player.feature.sync.PlayLogRecorder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,38 +18,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * This is also what makes "keep playing while offline" fall out for free: the value here is
  * the last loop that fully downloaded, and nothing on the sync side can take it away.
  */
-object PlayoutController : LoopAnchorStore {
+object PlayoutController {
 
     private val _readyLoop = MutableStateFlow<Loop?>(null)
     val readyLoop: StateFlow<Loop?> = _readyLoop.asStateFlow()
 
     fun publish(loop: Loop) {
         _readyLoop.value = loop
-    }
-
-    // ---- loop phase ---------------------------------------------------------------
-
-    private var anchoredFingerprint: String? = null
-    private var anchoredElapsedMs: Long = 0
-
-    /**
-     * Loop phase belongs to the device, not to whichever Activity instance is alive.
-     *
-     * The engine is built in the Activity because the Activity owns the render planes, so a
-     * recreation would otherwise re-anchor the loop at "now" and restart it at slot 0.
-     */
-    @Synchronized
-    override fun anchorFor(fingerprint: LoopFingerprint, ifAbsentElapsedMs: Long): Long {
-        if (anchoredFingerprint != fingerprint.value) {
-            anchoredFingerprint = fingerprint.value
-            anchoredElapsedMs = ifAbsentElapsedMs
-        }
-        return anchoredElapsedMs
-    }
-
-    @Synchronized
-    override fun clear() {
-        anchoredFingerprint = null
     }
 
     // ---- proof of play ---------------------------------------------------------------
@@ -91,6 +64,7 @@ object PlayoutController : LoopAnchorStore {
                 playedMs = report.playedMs,
                 errorCount = report.errorCount,
                 atMs = now,
+                playedMedia = report.playedMedia,
             )
         }
     }

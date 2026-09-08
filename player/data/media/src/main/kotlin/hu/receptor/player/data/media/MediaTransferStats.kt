@@ -59,11 +59,18 @@ class MediaTransferStats(
     fun recordBytes(count: Long) { rollIfNeeded(); _bytes.addAndGet(count); persist() }
 
     /**
-     * Cache hits are counted but not persisted on every call: they happen on every poll for
-     * every slot, so writing them through would mean a disk write every few seconds for a
-     * number nobody bills on.
+     * Persisted like the others.
+     *
+     * It originally was not, on the reasoning that hits are frequent and nobody bills on
+     * them. That was wrong twice over. The volume is trivial — six hits per 300-second poll
+     * is about one `apply()` every fifty seconds, and `apply()` is asynchronous anyway. And
+     * the consequence was worse than the cost: after any restart the diagnostics panel
+     * reported **zero** cache hits while the cache was working perfectly, which reads as
+     * "the cache is broken" to whoever is standing in front of the screen.
+     *
+     * A number that is only ever wrong in the alarming direction is worse than no number.
      */
-    fun recordCacheHit() { rollIfNeeded(); _hits.incrementAndGet() }
+    fun recordCacheHit() { rollIfNeeded(); _hits.incrementAndGet(); persist() }
 
     fun reset() {
         _bytes.set(0); _requests.set(0); _hits.set(0)
