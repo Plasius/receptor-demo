@@ -73,6 +73,17 @@ export async function POST(req: Request) {
       }
     }
 
+    // Same tolerance as bookingId above: a device can report a mediaAssetId
+    // for an asset that was since replaced or deleted server-side (it only
+    // knows what its own cached playlist told it). Trusting it unchecked
+    // throws a foreign-key violation that fails the whole batch upload —
+    // proof-of-play evidence for every other entry in the request, too.
+    let mediaAssetId: string | null = null;
+    if (entry.mediaAssetId) {
+      const mediaAsset = await prisma.mediaAsset.findUnique({ where: { id: entry.mediaAssetId } });
+      if (mediaAsset) mediaAssetId = mediaAsset.id;
+    }
+
     const existing = await prisma.playLog.findUnique({
       where: {
         deviceId_slotIndex_hourStart: { deviceId: device.id, slotIndex: entry.slotIndex, hourStart },
@@ -84,7 +95,7 @@ export async function POST(req: Request) {
       networkId: device.networkId,
       bookingId,
       campaignId,
-      mediaAssetId: entry.mediaAssetId ?? null,
+      mediaAssetId,
       slotKind: entry.kind,
       externalRef: entry.externalRef ?? null,
       playCount: entry.playCount,
