@@ -28,7 +28,11 @@ function extractMediaSequence(formData: FormData): string[] {
   // De-duplicated, order preserved: the same creative twice in one rotation
   // is very likely a UI double-click, not intent, and the DB has a unique
   // constraint on (bookingId, mediaAssetId) that would otherwise reject it.
-  return [...new Set(raw)];
+  const sequence = [...new Set(raw)];
+  // The form disables submit at zero, but this is the real gate — a slot
+  // with nothing to play is not a valid booking, it's an empty reservation.
+  if (sequence.length === 0) throw new Error("Adjon meg legalább egy kreatívot.");
+  return sequence;
 }
 
 /**

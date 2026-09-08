@@ -37,9 +37,14 @@ export type BookingFormValues = {
 };
 
 /**
- * Manages the round-robin creative list for a slot: add from the media
- * library, remove, reorder is implicit in add order, and how many network-loop
- * cycles each item plays before the next one takes over.
+ * The slot's creative list: what it plays. One entry plays fixed; two or
+ * more rotate, one per network-loop cycle, in add order.
+ *
+ * Replaces what used to be two separate controls — a single "Kreatív"
+ * dropdown plus an optional rotation list — with one: a booking always needs
+ * at least one creative, and a list of exactly one behaves identically to
+ * the old single-select, so there was never a real reason to model them
+ * separately.
  *
  * Local state, not the form's uncontrolled fields, because the list needs
  * add/remove — the submitted values ride along as one hidden input per item,
@@ -63,7 +68,7 @@ function MediaSequenceEditor({
     <div className="space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-1.5">
         {sequence.length === 0 && (
-          <span className="text-xs text-muted-foreground">Nincs körbeforgó kreatív hozzáadva.</span>
+          <span className="text-xs text-destructive">Adjon hozzá legalább egy kreatívot.</span>
         )}
         {sequence.map((id, i) => (
           <Badge key={id} variant="secondary" className="gap-1">
@@ -87,7 +92,7 @@ function MediaSequenceEditor({
           }}
         >
           <SelectTrigger className="w-full">
-            <SelectValue placeholder="+ kreatív hozzáadása a körhöz" />
+            <SelectValue placeholder="+ kreatív hozzáadása" />
           </SelectTrigger>
           <SelectContent>
             {available.map((m) => (
@@ -124,7 +129,16 @@ export function BookingForm({
   onSubmit: (formData: FormData) => void;
   pending: boolean;
 }) {
-  const [sequence, setSequence] = useState<string[]>(initial?.mediaSequence ?? []);
+  // Existing bookings created before creatives were unified into one list may
+  // still carry only the legacy single mediaAssetId (no BookingMedia rows) —
+  // fall back to it so editing one doesn't show an empty, invalid list.
+  const [sequence, setSequence] = useState<string[]>(
+    initial?.mediaSequence && initial.mediaSequence.length > 0
+      ? initial.mediaSequence
+      : initial?.mediaAssetId
+        ? [initial.mediaAssetId]
+        : [],
+  );
 
   return (
     <form action={onSubmit} className="space-y-4">
@@ -228,51 +242,11 @@ export function BookingForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="mediaAssetId">Kreatív (médiatár)</Label>
-        <Select
-          name="mediaAssetId"
-          items={{ "": "— nincs hozzárendelve —", ...Object.fromEntries(mediaAssets.map((m) => [m.id, m.label])) }}
-          defaultValue={initial?.mediaAssetId ?? ""}
-        >
-          <SelectTrigger id="mediaAssetId" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">— nincs hozzárendelve —</SelectItem>
-            {mediaAssets.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                {m.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-xs text-muted-foreground">
-          Ezt a fájlt töltik le a lejátszók. Enélkül a slot a hálózat tartalék kreatívját játssza.
-        </p>
-      </div>
-
-      <div className="space-y-2">
-        <Label>Körbeforgó kreatívok (opcionális)</Label>
+        <Label>Kreatívok</Label>
         <MediaSequenceEditor mediaAssets={mediaAssets} sequence={sequence} onChange={setSequence} />
-        {sequence.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Label htmlFor="mediaRotationLoops" className="shrink-0 text-xs">
-              Hány kör lejátszása után váltson a következőre
-            </Label>
-            <Input
-              id="mediaRotationLoops"
-              name="mediaRotationLoops"
-              type="number"
-              min={1}
-              step={1}
-              defaultValue={initial?.mediaRotationLoops ?? 1}
-              className="w-24"
-            />
-          </div>
-        )}
         <p className="text-xs text-muted-foreground">
-          Ha itt legalább egy kreatívot felvesz, a slot körbeforgásban játssza ezeket a fenti egyedi kreatív
-          helyett — a lista végén a hurok újrakezdődik.
+          Ezeket a fájlokat töltik le a lejátszók. Egy kreatív esetén a slot mindig azt játssza; kettő vagy több
+          esetén körbeforgásban, hálózati hurokként váltva a következőre.
         </p>
       </div>
 
@@ -288,13 +262,8 @@ export function BookingForm({
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="notes">{hu.common.notes}</Label>
-        <Input id="notes" name="notes" defaultValue={initial?.notes} />
-      </div>
-
       <DialogFooter>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || sequence.length === 0}>
           {hu.common.save}
         </Button>
       </DialogFooter>

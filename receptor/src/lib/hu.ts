@@ -99,7 +99,7 @@ export const hu = {
     singular: "Foglalás",
     plural: "Foglalások",
     slotIndex: "Slot",
-    mediaName: "Média neve",
+    mediaName: "Spot neve",
     conflictError: "Ütközés: a slot már foglalt ebben az időszakban.",
     statusTentative: "Előzetes",
     statusConfirmed: "Visszaigazolt",
