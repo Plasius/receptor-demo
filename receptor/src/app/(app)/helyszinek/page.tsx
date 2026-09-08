@@ -32,6 +32,7 @@ export default async function HelyszinekPage() {
         city: l.city,
         address: l.address,
         note: l.note,
+        depositPaidMinor: l.depositPaidMinor,
         status: l.status,
         alternativeSiteClaimStatus: l.alternativeSiteClaimStatus,
         networkId: l.networkId,
@@ -91,17 +92,23 @@ export default async function HelyszinekPage() {
               locationCount: new Set(
                 l.frameworkContracts.flatMap((c) => c.locationAgreements.map((a) => a.locationId)),
               ).size,
-              contracts: l.frameworkContracts.map((c) => ({
-                id: c.id,
-                startDate: toDateOnlyString(c.startDate),
-                endDate: c.endDate ? toDateOnlyString(c.endDate) : null,
-                extensionNoticeLeadDays: c.extensionNoticeLeadDays,
-                extensionCutoffDate: c.extensionCutoffDate ? toDateOnlyString(c.extensionCutoffDate) : null,
-                defaultRentMinor: c.defaultRentMinor,
-                defaultPaymentTermDays: c.defaultPaymentTermDays,
-                signedPdfPath: c.signedPdfPath,
-                notes: c.notes,
-              })),
+              contract: l.frameworkContracts[0]
+                ? {
+                    id: l.frameworkContracts[0].id,
+                    startDate: toDateOnlyString(l.frameworkContracts[0].startDate),
+                    endDate: l.frameworkContracts[0].endDate
+                      ? toDateOnlyString(l.frameworkContracts[0].endDate)
+                      : null,
+                    extensionNoticeLeadDays: l.frameworkContracts[0].extensionNoticeLeadDays,
+                    extensionCutoffDate: l.frameworkContracts[0].extensionCutoffDate
+                      ? toDateOnlyString(l.frameworkContracts[0].extensionCutoffDate)
+                      : null,
+                    defaultRentMinor: l.frameworkContracts[0].defaultRentMinor,
+                    defaultPaymentTermDays: l.frameworkContracts[0].defaultPaymentTermDays,
+                    signedPdfPath: l.frameworkContracts[0].signedPdfPath,
+                    notes: l.frameworkContracts[0].notes,
+                  }
+                : null,
             }))}
           />
         </TabsContent>

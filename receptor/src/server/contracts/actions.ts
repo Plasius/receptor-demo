@@ -77,6 +77,11 @@ export async function createFrameworkContractAction(formData: FormData): Promise
   const parsed = frameworkContractSchema.safeParse(formToRecord(formData));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
 
+  // Bérbeadónként pontosan egy keretszerződés van — megújításkor a meglévőt
+  // kell szerkeszteni, nem újat felvenni.
+  const existing = await prisma.frameworkContract.findUnique({ where: { landlordId: parsed.data.landlordId } });
+  if (existing) return { ok: false, error: "Ennek a bérbeadónak már van keretszerződése — szerkessze azt megújításkor." };
+
   let signedPdfPath: string | null = null;
   const file = formData.get("file");
   if (file instanceof File && file.size > 0) {

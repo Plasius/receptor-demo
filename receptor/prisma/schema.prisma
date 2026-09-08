@@ -150,6 +150,9 @@ model Location {
   latitude      Float?
   longitude     Float?
   note          String?
+  /// Bérbeadónak befizetett kaució — nem az elszámolás része, csak
+  /// nyilvántartás arra, hogy a felmondáskor mennyi jár vissza.
+  depositPaidMinor Int?
   status        String    @default("planned")
   openedAt      DateTime?
   closedAt      DateTime?
@@ -215,9 +218,11 @@ model Landlord {
 /// hálózattal: egy hálózat helyszínei több különböző bérbeadóhoz is
 /// tartozhatnak. Egy bérbeadónak idővel több is lehet (megújítás) — az
 /// "aktuális" az, aminek endDate-je null vagy a jövőben van.
+/// Bérbeadónként pontosan egy keretszerződés van és lesz mindig — nincs
+/// szerződés-történet, a megújítás ugyanazt a sort frissíti.
 model FrameworkContract {
   id                      String    @id @default(cuid())
-  landlordId              String
+  landlordId              String    @unique
   landlord                Landlord  @relation(fields: [landlordId], references: [id], onDelete: Restrict)
   startDate               DateTime
   endDate                 DateTime?

@@ -66,6 +66,7 @@ type Location = {
   city: string | null;
   address: string | null;
   note: string | null;
+  depositPaidMinor: number | null;
   status: string;
   alternativeSiteClaimStatus: string;
   networkId: string;
@@ -135,6 +136,16 @@ function LocationForm({
       <div className="space-y-2">
         <Label htmlFor="note">{hu.common.notes}</Label>
         <Input id="note" name="note" defaultValue={location?.note ?? ""} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="depositPaidMajor">Befizetett kaució (Ft)</Label>
+        <Input
+          id="depositPaidMajor"
+          name="depositPaidMajor"
+          type="number"
+          min={0}
+          defaultValue={location?.depositPaidMinor != null ? toMajor(location.depositPaidMinor) : undefined}
+        />
       </div>
       <DialogFooter>
         <Button type="submit" disabled={pending}>
@@ -443,6 +454,7 @@ export function LocationsSection({
               <TableHead>{hu.location.city}</TableHead>
               <TableHead>Bérbeadó</TableHead>
               <TableHead>Bérleti díj</TableHead>
+              <TableHead>Kaució</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
@@ -455,6 +467,7 @@ export function LocationsSection({
                 <TableCell>{loc.city ?? "—"}</TableCell>
                 <TableCell>{loc.agreement?.landlordName ?? "—"}</TableCell>
                 <TableCell>{loc.agreement?.rentMinor != null ? formatMoney(loc.agreement.rentMinor) : "—"}</TableCell>
+                <TableCell>{loc.depositPaidMinor != null ? formatMoney(loc.depositPaidMinor) : "—"}</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[loc.status]}>{STATUS_LABEL[loc.status]}</Badge>
                 </TableCell>

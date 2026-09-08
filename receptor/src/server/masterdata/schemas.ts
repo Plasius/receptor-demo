@@ -10,13 +10,23 @@ export const networkSchema = z.object({
   active: z.boolean(),
 });
 
-export const locationSchema = z.object({
-  networkId: z.string().min(1, "Válasszon hálózatot."),
-  name: z.string().min(1, "Kötelező mező."),
-  address: z.string().optional().default(""),
-  city: z.string().optional().default(""),
-  note: z.string().optional().default(""),
-});
+export const locationSchema = z
+  .object({
+    networkId: z.string().min(1, "Válasszon hálózatot."),
+    name: z.string().min(1, "Kötelező mező."),
+    address: z.string().optional().default(""),
+    city: z.string().optional().default(""),
+    note: z.string().optional().default(""),
+    depositPaidMajor: z.string().optional().default(""),
+  })
+  .transform((v) => ({
+    networkId: v.networkId,
+    name: v.name,
+    address: v.address,
+    city: v.city,
+    note: v.note,
+    depositPaidMinor: v.depositPaidMajor ? toMinor(Number(v.depositPaidMajor)) : null,
+  }));
 
 export const deviceTypeSchema = z.object({
   name: z.string().min(1, "Kötelező mező."),

@@ -57,7 +57,7 @@ type Landlord = {
   contactPhone: string | null;
   notes: string | null;
   locationCount: number;
-  contracts: FrameworkContract[];
+  contract: FrameworkContract | null;
 };
 
 function LandlordForm({
@@ -262,7 +262,7 @@ export function LandlordsSection({ landlords }: { landlords: Landlord[] }) {
               <TableHead>{hu.common.name}</TableHead>
               <TableHead>{hu.client.taxId}</TableHead>
               <TableHead>Helyszínek</TableHead>
-              <TableHead>Keretszerződések</TableHead>
+              <TableHead>Keretszerződés</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
@@ -279,24 +279,26 @@ export function LandlordsSection({ landlords }: { landlords: Landlord[] }) {
                 <TableCell className="font-medium">{l.name}</TableCell>
                 <TableCell>{l.taxId ?? "—"}</TableCell>
                 <TableCell>{l.locationCount}</TableCell>
-                <TableCell className="space-x-1">
-                  {l.contracts.length === 0 && <span className="text-muted-foreground">—</span>}
-                  {l.contracts.map((c) => (
+                <TableCell>
+                  {l.contract ? (
                     <Badge
-                      key={c.id}
                       variant="outline"
                       className="cursor-pointer"
-                      onClick={() => setContractTarget({ landlord: l, contract: c })}
+                      onClick={() => setContractTarget({ landlord: l, contract: l.contract! })}
                     >
-                      {formatDate(c.startDate)}
-                      {c.extensionCutoffDate ? ` – hossz.hat.: ${formatDate(c.extensionCutoffDate)}` : ""}
+                      {formatDate(l.contract.startDate)}
+                      {l.contract.extensionCutoffDate ? ` – hossz.hat.: ${formatDate(l.contract.extensionCutoffDate)}` : ""}
                     </Badge>
-                  ))}
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right space-x-2">
-                  <Button variant="outline" size="sm" onClick={() => setContractTarget({ landlord: l })}>
-                    + Keretszerződés
-                  </Button>
+                  {!l.contract && (
+                    <Button variant="outline" size="sm" onClick={() => setContractTarget({ landlord: l })}>
+                      + Keretszerződés
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={() => setEditTarget(l)}>
                     {hu.common.edit}
                   </Button>

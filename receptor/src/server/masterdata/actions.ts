@@ -140,7 +140,11 @@ export async function updateLocationAction(id: string, formData: FormData): Prom
   const before = await prisma.location.findUnique({ where: { id } });
   if (!before) return { ok: false, error: "Nincs ilyen helyszín." };
 
-  await prisma.location.update({ where: { id }, data: parsed.data });
+  // `prisma.location.update` rejects a bare `networkId` scalar in its data
+  // object (XOR'd against the relation-object "checked" input shape) even
+  // though `create` accepts it — the FK has to move to a nested `connect`.
+  const { networkId, ...rest } = parsed.data;
+  await prisma.location.update({ where: { id }, data: { ...rest, network: { connect: { id: networkId } } } });
   await writeAuditLog({
     userId: actor.id,
     action: "update",
@@ -270,7 +274,13 @@ export async function updateDeviceAction(id: string, formData: FormData): Promis
   const before = await prisma.device.findUnique({ where: { id } });
   if (!before) return { ok: false, error: "Nincs ilyen eszköz." };
 
-  await prisma.device.update({ where: { id }, data: parsed.data });
+  // Same XOR'd update-input quirk as Location: locationId/deviceTypeId only
+  // exist on the "unchecked" shape, so they have to move to nested connects.
+  const { locationId, deviceTypeId, ...rest } = parsed.data;
+  await prisma.device.update({
+    where: { id },
+    data: { ...rest, location: { connect: { id: locationId } }, deviceType: { connect: { id: deviceTypeId } } },
+  });
   await writeAuditLog({
     userId: actor.id,
     action: "update",
