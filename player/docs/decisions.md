@@ -630,3 +630,59 @@ stranded. It must be released with `kilepes.sh` or re-pointed over adb — both 
 physical access. Whitelisting Settings in lock task would avoid that, at the cost of letting
 anyone at the screen into system settings. That trade is worth deciding deliberately before
 rollout rather than discovering at a site.
+
+## D35 — Wi-Fi is configured by the app, not by the shell
+
+`adb shell cmd wifi connect-network` is not available to the shell UID on every build. A vivo
+device refused it outright:
+
+```
+SecurityException: Uid 2000 does not have access to connect-network wifi command
+```
+
+That matters because a kiosked unit cannot join a network from its own screen either — lock
+task blocks Settings. If neither the shell nor the screen can configure Wi-Fi, a device that
+cannot reach the network cannot be told how to.
+
+A device owner has privileges the shell does not, so `WifiProvisioner` applies the network
+from inside the app and the provisioning broadcast carries the credentials. `beallitas.sh`
+hands them over rather than trying to configure Wi-Fi itself.
+
+`WifiConfiguration` is deprecated in favour of network suggestions, and kept deliberately:
+a suggestion only *offers* a network, leaving a notification for a user to accept, and there
+is nobody standing in front of a signage screen to accept it. Device owners retain the direct
+API for exactly this case.
+
+Lint's `MissingPermission` on `getConfiguredNetworks` is suppressed rather than satisfied —
+the permission it wants is `ACCESS_FINE_LOCATION`, which device owners do not need, and
+declaring location access on an advertising player to silence a rule that does not apply is
+a worse answer than explaining why it does not apply.
+
+**Built but not yet proven end to end**: this session joined Wi-Fi manually, so the
+device-owner path has not been exercised on hardware.
+
+## D36 — Updating a kiosked unit needs two prompts on vivo
+
+Installing over a locked unit fails twice, for two different reasons:
+
+1. lock task blocks the install outright — `lastUpdateTime` simply never moves;
+2. after releasing the kiosk, vivo *still* shows its own install confirmation, and an
+   unanswered one returns `INSTALL_FAILED_ABORTED: User rejected permissions`.
+
+So an adb update to a wall-mounted totem requires a person standing at the screen, twice.
+That is the strongest argument yet for the deferred self-updater (D6): a device-owner silent
+install needs neither prompt, because it bypasses both the installer UI and the lock-task
+restriction.
+
+## D37 — Two of my own verification steps were wrong
+
+Worth recording because both produced confident, false conclusions:
+
+- `beallitas.sh` verified provisioning by reading `/data/data/<pkg>/shared_prefs/`, the
+  credential-encrypted path, after the app had moved to device-protected storage. It reported
+  "the configuration did not arrive" when it had. A check that looks in the wrong place is
+  worse than no check, because it is believed.
+- `WifiProvisioner` was wired with `PlayerLog.NoOp`, so its success or failure left no trace
+  at all and the Wi-Fi step looked like it had never run.
+
+Both fixed. The pattern in both: a diagnostic that cannot fail loudly will fail quietly.

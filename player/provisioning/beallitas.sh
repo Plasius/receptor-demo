@@ -162,17 +162,24 @@ szakasz "Regisztrációs token és szerver átadása"
 # csomag "stopped" állapotba kerül. Ilyenkor a broadcast alapértelmezés szerint NEM
 # kerül kézbesítésre — emulátoron véletlenül működött, egy Android 14-es vivo
 # készüléken viszont csendben elmaradt, és az eszköz beállítatlan maradt.
-"${ADB[@]}" shell am broadcast \
-    --include-stopped-packages \
-    -a hu.receptor.player.action.PROVISION \
-    -n "${PACKAGE}/.provisioning.ProvisioningReceiver" \
-    --es serverUrl "$SERVER_URL" \
-    --es token "$TOKEN" > /dev/null
+BROADCAST_ARGS=(
+    --include-stopped-packages
+    -a hu.receptor.player.action.PROVISION
+    -n "${PACKAGE}/.provisioning.ProvisioningReceiver"
+    --es serverUrl "$SERVER_URL"
+    --es token "$TOKEN"
+)
+[[ -n "$WIFI_SSID" ]]   && BROADCAST_ARGS+=(--es wifiSsid "$WIFI_SSID")
+[[ -n "$WIFI_JELSZO" ]] && BROADCAST_ARGS+=(--es wifiPassword "$WIFI_JELSZO")
+
+"${ADB[@]}" shell am broadcast "${BROADCAST_ARGS[@]}" > /dev/null
 
 # Ellenőrizzük, hogy tényleg megérkezett-e, ne csak feltételezzük.
 sleep 3
+# Az alkalmazás eszközvédett tárolót használ (直接 boot), ezért ott kell keresni:
+# a /data/data/ útvonal a hitelesítéssel titkosított tároló, ahol már nincs semmi.
 if "${ADB[@]}" shell run-as "$PACKAGE" cat \
-      "/data/data/${PACKAGE}/shared_prefs/player_config.xml" 2>/dev/null | grep -q "serverUrl"; then
+      "/data/user_de/0/${PACKAGE}/shared_prefs/player_config.xml" 2>/dev/null | grep -q "serverUrl"; then
   echo "A beállítás megérkezett."
 else
   echo "FIGYELEM: a beállítás nem érkezett meg — az eszköz regisztrálatlan marad." >&2
@@ -193,15 +200,10 @@ if [[ -n "$WIFI_SSID" ]]; then
   # Kioszk módban a Beállítások nem nyitható meg, ezért a hálózatot itt kell megadni.
   # Ha egy helyszínen később jelszót cserélnek, az eszközt előbb fel kell oldani
   # (kilepes.sh), vagy adb-vel újra be kell állítani a hálózatot.
+  # A hálózatot maga az alkalmazás állítja be, nem a shell: a `cmd wifi connect-network`
+  # nem érhető el minden gyártói buildben (vivo: "Uid 2000 does not have access"), a
+  # device owner viszont jogosult rá.
   "${ADB[@]}" shell svc wifi enable >/dev/null 2>&1 || true
-  if [[ -n "$WIFI_JELSZO" ]]; then
-    WIFI_KIMENET=$("${ADB[@]}" shell cmd wifi connect-network \
-        "\"$WIFI_SSID\"" wpa2 "\"$WIFI_JELSZO\"" 2>&1 || true)
-  else
-    WIFI_KIMENET=$("${ADB[@]}" shell cmd wifi connect-network \
-        "\"$WIFI_SSID\"" open 2>&1 || true)
-  fi
-  echo "$WIFI_KIMENET" | head -2
 
   # Nem feltételezzük, hogy sikerült — megvárjuk, amíg tényleg van hálózat.
   HALOZAT=0

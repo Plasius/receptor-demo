@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.platform.DeviceStorage
 
 /**
@@ -27,6 +28,16 @@ class ProvisioningReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_PROVISION) return
+
+        // Wi-Fi is applied first and independently of the rest: a unit that cannot reach
+        // the network cannot register, and once kiosked it cannot be told how to.
+        intent.getStringExtra(EXTRA_WIFI_SSID)?.takeIf { it.isNotBlank() }?.let { ssid ->
+            // A real logger, not NoOp: a Wi-Fi failure here is the difference between a
+            // screen that registers and one that silently never does.
+            val ok = WifiProvisioner(context, LogcatOnly)
+                .connect(ssid, intent.getStringExtra(EXTRA_WIFI_PASSWORD))
+            Log.i(TAG, "Wi-Fi provisioning for '$ssid': ${if (ok) "accepted" else "REFUSED"}")
+        }
 
         val serverUrl = intent.getStringExtra(EXTRA_SERVER_URL)
         val token = intent.getStringExtra(EXTRA_TOKEN)
@@ -54,10 +65,20 @@ class ProvisioningReceiver : BroadcastReceiver() {
         )
     }
 
+    /** Minimal logger; the rotating file logger is not available this early. */
+    private object LogcatOnly : PlayerLog {
+        override fun d(tag: String, message: String) { Log.d(tag, message) }
+        override fun i(tag: String, message: String) { Log.i(tag, message) }
+        override fun w(tag: String, message: String, error: Throwable?) { Log.w(tag, message, error) }
+        override fun e(tag: String, message: String, error: Throwable?) { Log.e(tag, message, error) }
+    }
+
     companion object {
         private const val TAG = "Provisioning"
         const val ACTION_PROVISION = "hu.receptor.player.action.PROVISION"
         const val EXTRA_SERVER_URL = "serverUrl"
         const val EXTRA_TOKEN = "token"
+        const val EXTRA_WIFI_SSID = "wifiSsid"
+        const val EXTRA_WIFI_PASSWORD = "wifiPassword"
     }
 }
