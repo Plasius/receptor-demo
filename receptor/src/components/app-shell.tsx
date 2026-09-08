@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -51,6 +51,7 @@ const NAV_SECTIONS = [
       { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
       { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
       { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
+      { href: "/kampany-szamlazas", label: hu.nav.kampanySzamlazas, icon: CircleDollarSign, permission: null },
       { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
     ],
   },
