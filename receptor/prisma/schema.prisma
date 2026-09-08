@@ -144,6 +144,11 @@ model Location {
   name          String
   address       String?
   city          String?
+  /// For the optional map view on /torzsadatok's device list. Nullable: most
+  /// locations are entered from an address, not a map click, and geocoding
+  /// happens as a separate step, not at creation time.
+  latitude      Float?
+  longitude     Float?
   note          String?
   status        String    @default("planned")
   openedAt      DateTime?
