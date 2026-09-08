@@ -129,8 +129,11 @@ export async function getAdvertisingTaxRegister(years: number[]): Promise<AdTaxY
 
   return Promise.all(
     years.map(async (year) => {
-      const result = await prisma.financeEntry.aggregate({
-        where: { type: "income", date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+      const result = await prisma.cashFlowEntry.aggregate({
+        where: {
+          month: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+          lineItem: { type: "income", active: true },
+        },
         _sum: { amountMinor: true },
       });
       const isCurrentYearDeadline = deadline?.dueAt.getUTCFullYear() === year + 1;

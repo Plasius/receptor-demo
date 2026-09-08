@@ -43,6 +43,7 @@ model User {
   mediaAssets                MediaAsset[]
   playLogCorrectionsMade     PlayLogCorrection[]     @relation("PlayLogCorrectionRequestedBy")
   playLogCorrectionsApproved PlayLogCorrection[]     @relation("PlayLogCorrectionApprovedBy")
+  cashFlowEntriesUpdated     CashFlowEntry[]
 
   @@index([email])
 }
@@ -132,6 +133,7 @@ model Network {
   recurringCostTemplates RecurringCostTemplate[]
   landlordPaymentLines   LandlordPaymentLine[]
   playLogs               PlayLog[]
+  cashFlowLineItems      CashFlowLineItem[]
 }
 
 /// status: "planned" | "active" | "suspended" | "closed"
@@ -839,6 +841,46 @@ model FinanceEntry {
   @@unique([recurringSourceKey, date])
   @@index([type, date])
   @@index([networkId, date])
+}
+
+/// A pénzügyi modul cserélte le FinanceEntry-t: egy sor (kiadás/bevétel
+/// kategória, opcionálisan hálózathoz kötve) × hónap rács, kézzel vagy Gemini
+/// prompttal szerkesztve. A FinanceEntry tábla és a rá épülő Tételek/
+/// Kategóriák/Ismétlődő költségek UI szándékosan megmaradt a kódban
+/// (elérhetetlenül) — a régi adat nem vész el, csak innentől nem ide íródik.
+model CashFlowLineItem {
+  id        String   @id @default(cuid())
+  name      String
+  /// "income" | "expense" — ez adja az előjelet a KPI-összegzéseknél.
+  type      String
+  /// "operating" | "investing" | "financing" — a cashflow-modell 3 szekciója.
+  section   String
+  networkId String?
+  network   Network? @relation(fields: [networkId], references: [id], onDelete: SetNull)
+  order     Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  entries CashFlowEntry[]
+
+  @@index([section, order])
+}
+
+model CashFlowEntry {
+  id         String           @id @default(cuid())
+  lineItemId String
+  lineItem   CashFlowLineItem @relation(fields: [lineItemId], references: [id], onDelete: Cascade)
+  /// Mindig a hónap 1. napja (UTC).
+  month       DateTime
+  amountMinor Int      @default(0)
+
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([lineItemId, month])
 }
 
 // ─────────────────────────────────────────────────────────────────────────

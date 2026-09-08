@@ -2,49 +2,33 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
 import { computeMonthlyAmortizationMinor } from "@/server/finance/capex";
+import { upsertCashFlowLineItem, setCashFlowCell } from "@/server/cashflow/queries";
 
 /**
- * Havi écsökkenés (D&A) FinanceEntry minden DeviceCapex tételre, amíg annak
- * élettartama tart. NEM cash-tétel — a tényleges kiadás a vásárláskor
- * történt; ez csak utólag terheli az EBIT-et (REQ-M2-02), ezért a
- * cashflow-előrejelzés (src/server/finance/cashflow.ts) explicit kizárja.
- * Idempotens ugyanazzal a mintával mint a többi havi job: FinanceEntry
- * [recurringSourceKey, date] unique kényszer.
+ * Havi écsökkenés (D&A) minden DeviceCapex tételre, amíg annak élettartama
+ * tart. NEM cash-tétel — a tényleges kiadás a vásárláskor történt; ez csak
+ * utólag terheli az EBIT-et (REQ-M2-02). Hálózatonként EGY "Écsökkenés" sor
+ * gyűjti össze az adott hálózat összes eszközének écsökkenését — minden
+ * futás a teljes összeget újraszámolja és felülírja, idempotens.
  */
 export async function runDeviceAmortization(): Promise<void> {
   const now = new Date();
   const { start: monthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
-  const category = await prisma.costCategory.upsert({
-    where: { name: "Écsökkenés (amortizáció)" },
-    update: {},
-    create: { name: "Écsökkenés (amortizáció)" },
-  });
-
   const capexList = await prisma.deviceCapex.findMany({
     include: { device: { include: { location: true } } },
   });
 
+  const totalsByNetwork = new Map<string, number>();
   for (const capex of capexList) {
     const amountMinor = computeMonthlyAmortizationMinor(capex, monthStart);
     if (amountMinor === null) continue;
+    const networkId = capex.device.location.networkId;
+    totalsByNetwork.set(networkId, (totalsByNetwork.get(networkId) ?? 0) + amountMinor);
+  }
 
-    const recurringSourceKey = `device-capex:${capex.id}`;
-    await prisma.financeEntry.upsert({
-      where: { recurringSourceKey_date: { recurringSourceKey, date: monthStart } },
-      update: {},
-      create: {
-        type: "expense",
-        amountMinor,
-        vatRate: 0,
-        date: monthStart,
-        description: `Écsökkenés — ${capex.device.assetId}`,
-        categoryId: category.id,
-        networkId: capex.device.location.networkId,
-        locationId: capex.device.locationId,
-        isRecurring: true,
-        recurringSourceKey,
-      },
-    });
+  for (const [networkId, amountMinor] of totalsByNetwork) {
+    const lineItem = await upsertCashFlowLineItem("Écsökkenés (amortizáció)", "expense", "operating", networkId);
+    await setCashFlowCell(lineItem.id, monthStart, amountMinor);
   }
 }

@@ -11,13 +11,19 @@ afterAll(async () => {
 const now = new Date();
 const { start: monthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
+async function getAmortizationCell(networkId: string) {
+  const lineItem = await prisma.cashFlowLineItem.findFirst({ where: { name: "Écsökkenés (amortizáció)", networkId } });
+  if (!lineItem) return null;
+  return prisma.cashFlowEntry.findUnique({ where: { lineItemId_month: { lineItemId: lineItem.id, month: monthStart } } });
+}
+
 describe("runDeviceAmortization (REQ-M2-02)", () => {
-  it("creates a monthly amortization FinanceEntry for a device with an active CAPEX record", async () => {
+  it("creates a monthly amortization entry for a device with an active CAPEX record", async () => {
     const network = await createTestNetwork();
     const location = await createTestLocation(network.id, "active");
     const deviceType = await createTestDeviceType();
     const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
-    const capex = await prisma.deviceCapex.create({
+    await prisma.deviceCapex.create({
       data: {
         deviceId: device.id,
         purchaseMinor: 1_200_000_00,
@@ -32,13 +38,9 @@ describe("runDeviceAmortization (REQ-M2-02)", () => {
 
     await runDeviceAmortization();
 
-    const entries = await prisma.financeEntry.findMany({
-      where: { recurringSourceKey: `device-capex:${capex.id}`, date: monthStart },
-    });
-    expect(entries).toHaveLength(1);
-    expect(entries[0].amountMinor).toBe(Math.round(1_200_000_00 / 12));
-    expect(entries[0].networkId).toBe(network.id);
-    expect(entries[0].locationId).toBe(location.id);
+    const cell = await getAmortizationCell(network.id);
+    expect(cell).not.toBeNull();
+    expect(cell!.amountMinor).toBe(Math.round(1_200_000_00 / 12));
   });
 
   it("is idempotent: re-running does not duplicate the entry", async () => {
@@ -46,7 +48,7 @@ describe("runDeviceAmortization (REQ-M2-02)", () => {
     const location = await createTestLocation(network.id, "active");
     const deviceType = await createTestDeviceType();
     const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
-    const capex = await prisma.deviceCapex.create({
+    await prisma.deviceCapex.create({
       data: {
         deviceId: device.id,
         purchaseMinor: 600_000_00,
@@ -61,10 +63,9 @@ describe("runDeviceAmortization (REQ-M2-02)", () => {
     await runDeviceAmortization();
     await runDeviceAmortization();
 
-    const entries = await prisma.financeEntry.findMany({
-      where: { recurringSourceKey: `device-capex:${capex.id}` },
-    });
-    expect(entries).toHaveLength(1);
+    const cell = await getAmortizationCell(network.id);
+    expect(cell).not.toBeNull();
+    expect(cell!.amountMinor).toBe(Math.round(600_000_00 / 24));
   });
 
   it("does not create an entry once the useful life has fully elapsed", async () => {
@@ -72,7 +73,7 @@ describe("runDeviceAmortization (REQ-M2-02)", () => {
     const location = await createTestLocation(network.id, "active");
     const deviceType = await createTestDeviceType();
     const device = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
-    const capex = await prisma.deviceCapex.create({
+    await prisma.deviceCapex.create({
       data: {
         deviceId: device.id,
         purchaseMinor: 300_000_00,
@@ -86,9 +87,7 @@ describe("runDeviceAmortization (REQ-M2-02)", () => {
 
     await runDeviceAmortization();
 
-    const entries = await prisma.financeEntry.findMany({
-      where: { recurringSourceKey: `device-capex:${capex.id}` },
-    });
-    expect(entries).toHaveLength(0);
+    const cell = await getAmortizationCell(network.id);
+    expect(cell).toBeNull();
   });
 });
