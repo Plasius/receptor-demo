@@ -112,10 +112,58 @@ class KioskController(private val context: Context) {
             }
         }
 
+        // Suppress competing launchers.
+        //
+        // `addPersistentPreferredActivity` sets the HOME preference, and on stock Android
+        // that is enough. On this fleet's likely vendors it is not: a vivo test device
+        // reported our package as the resolved HOME while still showing its own launcher,
+        // and refused the background activity start the service attempted. Hiding the
+        // competition is the only thing that reliably leaves one candidate.
+        //
+        // Settings is never touched — it registers a HOME fallback, and hiding it would
+        // remove the operator's own way back into the device.
+        attempt("suppress competing launchers") { hideCompetingLaunchers() }
+
         attempt("keep uninstalled packages") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
             }
+        }
+    }
+
+    /** Launcher packages we have hidden, so release can put them back exactly. */
+    private fun competingLaunchers(): List<String> {
+        val home = android.content.Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+        return context.packageManager
+            .queryIntentActivities(home, android.content.pm.PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filterNot { it == context.packageName }
+            .filterNot { it in NEVER_HIDE }
+    }
+
+    private fun hideCompetingLaunchers() {
+        competingLaunchers().forEach { pkg ->
+            attempt("hide launcher $pkg") { dpm.setApplicationHidden(admin, pkg, true) }
+        }
+    }
+
+    private fun restoreCompetingLaunchers() {
+        // Query while still device owner, and unhide before ownership is relinquished —
+        // afterwards we have no privilege to put anything back, and the operator would be
+        // left with a device that has no launcher at all.
+        val hidden = context.packageManager
+            .queryIntentActivities(
+                android.content.Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                android.content.pm.PackageManager.MATCH_ALL or
+                    android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
+            )
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filterNot { it == context.packageName }
+        hidden.forEach { pkg ->
+            attempt("unhide launcher $pkg") { dpm.setApplicationHidden(admin, pkg, false) }
         }
     }
 
@@ -137,6 +185,9 @@ class KioskController(private val context: Context) {
             return false
         }
 
+        // First, and before ownership goes: a device with every launcher hidden and no
+        // device owner to unhide them is a brick that needs a recovery-mode reset.
+        attempt("restore launchers") { restoreCompetingLaunchers() }
         attempt("clear lock task packages") { dpm.setLockTaskPackages(admin, emptyArray()) }
         attempt("re-enable status bar") { dpm.setStatusBarDisabled(admin, false) }
         attempt("allow uninstall") {
@@ -198,6 +249,12 @@ class KioskController(private val context: Context) {
         )
 
         const val DEFAULT_TIMEOUT_MS = "120000"
+
+        /**
+         * Never hidden. Settings registers a HOME fallback, and hiding it would take away
+         * the operator's own route back into the device.
+         */
+        val NEVER_HIDE = setOf("com.android.settings")
         const val MAX_TIMEOUT_MS = "2147483647"
 
         /** BATTERY_PLUGGED_AC or USB or WIRELESS. */

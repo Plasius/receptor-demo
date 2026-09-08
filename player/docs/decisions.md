@@ -563,3 +563,50 @@ not work at all without first releasing lock task.
 `provisioning/kilepes.sh` is the manual route — release, install, re-provision — but that is
 a three-step dance per unit. A device-owner silent installer, which needs no dialog and no
 lock-task release, is the only sane way to update a locked fleet.
+
+## D31 — Winning HOME requires removing the competition, not just declaring a preference
+
+`addPersistentPreferredActivity` sets the HOME preference and on stock Android that is
+enough. On this fleet's likely class of vendor it is not. A vivo test device reported
+`resolve-activity` → `hu.receptor.player` while continuing to show its own launcher, and
+pressing HOME went straight back to it.
+
+The service's fallback — starting the Activity itself — did run (`Brought playout to the
+foreground`) and was refused: vendor background-activity-start restrictions.
+
+So the device owner now **hides competing launcher packages**. With one candidate left there
+is no race to lose. Verified: `com.bbk.launcher2` `hidden=true`, HOME resolves to the player,
+pressing HOME lands on it, `mLockTaskModeState=LOCKED`, and a reboot comes up playing video
+with nothing touched.
+
+Two safeguards, both load-bearing:
+
+- **`com.android.settings` is never hidden.** It registers a HOME fallback, and hiding it
+  would remove the operator's own route back into the device.
+- **`releaseDeviceOwnership` unhides launchers first, before relinquishing ownership.** The
+  order is not stylistic: a device with every launcher hidden and no device owner left to
+  unhide them needs a recovery-mode reset to recover.
+
+## D32 — Cross-storage migration cannot use renameTo
+
+Credential-encrypted and device-protected storage are separate filesystems, so
+`File.renameTo` between them always fails — and fails by returning `false` rather than
+throwing. The first migration counted only successes, so every cached creative silently
+stayed behind while the app reported a clean move.
+
+The unit came up with an empty cache: ~140 MB of creatives it already held, queued to be
+downloaded again against a 10 GB monthly budget — the precise failure the caching design
+exists to prevent, reintroduced by the code meant to preserve it.
+
+Now: attempt the rename, fall back to copy, verify the copied length matches, and only then
+delete the original. Verified moving 8 files across the boundary with no re-download.
+
+## D33 — Field logs are UTC; the device clock is not
+
+`RotatingLog` timestamps in UTC. On a CEST device that is two hours behind local time, and
+while debugging I read an 11:00 entry as two hours stale and concluded the service had not
+started after a reboot. It had.
+
+UTC is the right choice — it matches `hourStart` semantics in the play log, and a fleet
+should not have its diagnostics shift twice a year — but anyone correlating the log with an
+operator's account of when a screen misbehaved needs to know.

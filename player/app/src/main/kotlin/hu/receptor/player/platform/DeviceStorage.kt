@@ -79,6 +79,16 @@ object DeviceStorage {
         }
     }
 
+    /**
+     * Moves a directory tree across the storage boundary.
+     *
+     * **Copy-then-delete, not `renameTo`.** Credential-encrypted and device-protected
+     * storage are separate filesystems, so a rename between them always fails — and it
+     * fails by returning `false`, not by throwing. The first version of this counted only
+     * successes, so every media file silently stayed behind and the unit came up with an
+     * empty cache: ~140 MB of creatives it already had, ready to be downloaded again
+     * against a 10 GB monthly budget.
+     */
     private fun moveTree(from: File, to: File, log: PlayerLog): Int {
         if (!from.isDirectory) return 0
         var count = 0
@@ -88,8 +98,25 @@ object DeviceStorage {
                 val target = File(to, child.name)
                 if (child.isDirectory) {
                     count += moveTree(child, target, log)
-                } else if (!target.exists() && child.renameTo(target)) {
-                    count++
+                } else if (!target.exists()) {
+                    // Rename first — free when it works — then fall back to a copy.
+                    if (child.renameTo(target)) {
+                        count++
+                    } else {
+                        runCatching {
+                            child.inputStream().use { input ->
+                                target.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            // Only drop the original once the copy is safely in place.
+                            if (target.length() == child.length()) {
+                                child.delete()
+                                count++
+                            } else {
+                                target.delete()
+                                log.w(TAG, "Short copy migrating ${child.name}; left in place")
+                            }
+                        }.onFailure { log.w(TAG, "Could not copy ${child.name}", it) }
+                    }
                 }
             }
             from.delete()
