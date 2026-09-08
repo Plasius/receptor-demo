@@ -7,15 +7,20 @@ import hu.receptor.player.core.common.RotatingLog
 /**
  * Writes to logcat for live debugging and to a rotating file for everything after that.
  *
- * Debug lines go to logcat only. They are the highest-volume category — six slot renders a
- * minute — and keeping them out of the file is what makes three 5 MB files cover roughly a
- * week rather than a day. Anything at info or above is worth having when someone asks about
- * last Tuesday.
+ * **Debug lines go to the file too**, which was not the original design. Vendor Android
+ * builds routinely strip `Log.d` — a vivo test device dropped it entirely — so the slot
+ * renders added specifically for field diagnosis were invisible in logcat *and* absent from
+ * the file, which defeated the point of having them at all.
+ *
+ * The cost is affordable: six slot lines a minute is about 690 KB a day, so three 5 MB files
+ * still hold roughly three weeks of history. That is longer than the window in which anyone
+ * asks "why did the Alfa screen misbehave?", which is the question the file exists for.
  */
 class CompositePlayerLog(private val file: RotatingLog) : PlayerLog {
 
     override fun d(tag: String, message: String) {
         Log.d(tag, message)
+        file.append('D', tag, message)
     }
 
     override fun i(tag: String, message: String) {

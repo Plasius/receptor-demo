@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.platform.DeviceStorage
 
 /**
  * Receives the server URL and the single-use registration token from the provisioning
@@ -34,7 +35,8 @@ class ProvisioningReceiver : BroadcastReceiver() {
             return
         }
 
-        val store = PlayerConfigStore(context)
+        // Device-protected, so it is the same store the service reads before unlock.
+        val store = PlayerConfigStore(DeviceStorage.context(context))
         if (!store.acceptProvisioning(serverUrl, token)) {
             Log.w(TAG, "Provisioning broadcast ignored: unit already provisioned")
             return

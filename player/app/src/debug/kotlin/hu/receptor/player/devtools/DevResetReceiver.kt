@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import hu.receptor.player.config.PlayerConfigStore
 import hu.receptor.player.core.common.PlayerLog
+import hu.receptor.player.platform.DeviceStorage
 import hu.receptor.player.platform.EncryptedDeviceSecretStore
 
 /**
@@ -27,14 +28,15 @@ class DevResetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_DEV_RESET) return
 
-        PlayerConfigStore(context).resetProvisioning()
+        val storage = DeviceStorage.context(context)
+        PlayerConfigStore(storage).resetProvisioning()
 
         // The device secret lives in a separate encrypted store, and clearing only the
         // config left a stale secret behind: the app then presented it, collected a 401,
         // cleared it, and re-registered. That recovered — which is the right production
         // behaviour for a revoked credential — but it made every bench re-provision start
         // with a burst of authentication errors that looked like a real fault.
-        EncryptedDeviceSecretStore(context, PlayerLog.NoOp).clear()
+        EncryptedDeviceSecretStore(storage, PlayerLog.NoOp).clear()
 
         // ProvisioningReceiver disabled itself after the last successful setup; bring it
         // back so the next provisioning broadcast is accepted.

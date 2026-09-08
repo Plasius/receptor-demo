@@ -36,6 +36,7 @@ import hu.receptor.player.feature.sync.MediaSource
 import hu.receptor.player.feature.sync.PlayLogRecorder
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.platform.AndroidTelemetry
+import hu.receptor.player.platform.DeviceStorage
 import hu.receptor.player.platform.ElapsedRealtimeClock
 import hu.receptor.player.platform.HandlerDeadlineScheduler
 import hu.receptor.player.platform.EncryptedDeviceSecretStore
@@ -53,12 +54,23 @@ import javax.inject.Singleton
 /** Device clock plus the server's median offset. This is what stamps play-log hours. */
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class ServerCorrectedClock
 
+/** Storage that survives a reboot and is readable before the device is unlocked. */
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class PlayerStorage
+
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
+    /**
+     * Readable before the device is unlocked, so a screen recovers from a power cut without
+     * anyone present. See DeviceStorage for the trade-off.
+     */
+    @Provides @Singleton @PlayerStorage
+    fun playerStorageContext(@ApplicationContext context: Context): Context =
+        DeviceStorage.context(context)
+
     @Provides @Singleton
-    fun rotatingLog(@ApplicationContext context: Context) =
+    fun rotatingLog(@PlayerStorage context: Context) =
         RotatingLog(java.io.File(context.filesDir, "logs"))
 
     @Provides @Singleton
@@ -68,14 +80,14 @@ object AppModule {
     fun memoryMonitor() = MemoryMonitor()
 
     @Provides @Singleton
-    fun serviceLiveness(@ApplicationContext context: Context) = ServiceLiveness(context)
+    fun serviceLiveness(@PlayerStorage context: Context) = ServiceLiveness(context)
 
     @Provides @Singleton
-    fun configStore(@ApplicationContext context: Context) = PlayerConfigStore(context)
+    fun configStore(@PlayerStorage context: Context) = PlayerConfigStore(context)
 
     @Provides @Singleton
     fun deviceSecretStore(
-        @ApplicationContext context: Context,
+        @PlayerStorage context: Context,
         log: PlayerLog,
     ): DeviceSecretStore = EncryptedDeviceSecretStore(context, log)
 
@@ -117,7 +129,7 @@ object AppModule {
     ): ApiSource = LazyApiSource(config, client, wall)
 
     @Provides @Singleton
-    fun database(@ApplicationContext context: Context): PlayerDatabase =
+    fun database(@PlayerStorage context: Context): PlayerDatabase =
         PlayerDatabase.create(context)
 
     @Provides @Singleton
@@ -133,14 +145,14 @@ object AppModule {
     fun playLogRecorder(store: PlayLogStore, log: PlayerLog) = PlayLogRecorder(store, log)
 
     @Provides @Singleton
-    fun mediaFileStore(@ApplicationContext context: Context): MediaFileStore =
+    fun mediaFileStore(@PlayerStorage context: Context): MediaFileStore =
         // filesDir, never getExternalFilesDir: on AOSP signage boxes the emulated external
         // mount is frequently tiny, absent, or not mounted yet at boot — and losing the
         // cache means re-downloading everything.
         MediaFileStore(context.filesDir)
 
     @Provides @Singleton
-    fun mediaTransferStats(@ApplicationContext context: Context) =
+    fun mediaTransferStats(@PlayerStorage context: Context) =
         MediaTransferStats(PrefsTransferStatsStore(context))
 
     /**

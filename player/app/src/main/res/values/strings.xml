@@ -18,4 +18,5 @@
     <string name="status_deactivated">Az eszköz le van tiltva</string>
     <string name="status_no_connection">Nincs kapcsolat a szerverrel</string>
     <string name="status_no_loop">Nincs letöltött hurok</string>
+    <string name="status_external_display">Lejátszás a csatlakoztatott kijelzőn</string>
 </resources>

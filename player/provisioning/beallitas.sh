@@ -34,6 +34,7 @@ SERIAL=""
 APK="${APK_DEFAULT}"
 NTP_SERVER="pool.ntp.org"
 FORCE=0
+NINCS_KIOSZK=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -43,6 +44,10 @@ while [[ $# -gt 0 ]]; do
     --apk)    APK="$2";        shift 2 ;;
     --ntp)    NTP_SERVER="$2"; shift 2 ;;
     --force)  FORCE=1;         shift 1 ;;
+    # Telepítés kioszk mód nélkül: olyan eszközhöz, amelyen fiók van, ezért device
+    # owner nem állítható be (pl. teszttelefon). Minden más működik — regisztráció,
+    # letöltés, lejátszás, naplózás —, csak a lezárás marad el.
+    --no-kiosk) NINCS_KIOSZK=1; shift 1 ;;
     *) echo "Ismeretlen kapcsoló: $1" >&2; exit 1 ;;
   esac
 done
@@ -51,8 +56,33 @@ done
 [[ -n "$SERVER_URL" ]] || { echo "HIBA: --url kötelező" >&2; exit 1; }
 [[ -f "$APK" ]]        || { echo "HIBA: APK nem található: $APK" >&2; exit 1; }
 
-ADB=(adb)
-[[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
+# Az adb megkeresése. Nem feltételezzük, hogy a PATH-ban van: friss macOS gépen az
+# Android SDK telepítése után jellemzően nincs, és a szkriptet üzembe helyezéskor
+# gyakran olyan gépről futtatják, ahol soha nem állították be.
+find_adb () {
+  if command -v adb >/dev/null 2>&1; then command -v adb; return; fi
+  for p in \
+    "${ANDROID_HOME:-}/platform-tools/adb" \
+    "${ANDROID_SDK_ROOT:-}/platform-tools/adb" \
+    "$HOME/Library/Android/sdk/platform-tools/adb" \
+    "$HOME/Android/Sdk/platform-tools/adb" \
+    "/usr/local/bin/adb" \
+    "/opt/homebrew/bin/adb" ; do
+    [[ -x "$p" ]] && { echo "$p"; return; }
+  done
+  return 1
+}
+
+ADB_BIN="$(find_adb || true)"
+if [[ -z "$ADB_BIN" ]]; then
+  echo "HIBA: az 'adb' nem található." >&2
+  echo "      Telepítse az Android platform-tools csomagot, vagy állítsa be az" >&2
+  echo "      ANDROID_HOME környezeti változót." >&2
+  exit 1
+fi
+
+ADB=("$ADB_BIN")
+[[ -n "$SERIAL" ]] && ADB=("$ADB_BIN" -s "$SERIAL")
 
 szakasz () { echo; echo "=== $1 ==="; }
 
@@ -65,10 +95,15 @@ echo "Modell: ${MODELL} / Android ${ANDROID}"
 # A set-device-owner meghiúsul, ha bármilyen fiók van a készüléken. Előre szólunk,
 # mert a hibaüzenet önmagában félrevezető.
 FIOKOK=$("${ADB[@]}" shell dumpsys account | grep -c "Account {" || true)
-if [[ "$FIOKOK" -gt 0 ]]; then
+if [[ "$FIOKOK" -gt 0 && "$NINCS_KIOSZK" -eq 0 ]]; then
   echo "HIBA: ${FIOKOK} fiók található a készüléken." >&2
-  echo "      A device owner beállítása előtt gyári visszaállítás szükséges." >&2
+  echo "      A device owner beállítása előtt gyári visszaállítás szükséges," >&2
+  echo "      vagy használja a --no-kiosk kapcsolót kioszk mód nélküli telepítéshez." >&2
   exit 1
+fi
+if [[ "$NINCS_KIOSZK" -eq 1 ]]; then
+  echo "FIGYELEM: kioszk mód nélküli telepítés (--no-kiosk)."
+  echo "          A lejátszó működik, de az eszköz nem lesz lezárva."
 fi
 
 szakasz "Alkalmazás telepítése"
@@ -93,6 +128,7 @@ if [[ "$FORCE" -eq 1 ]]; then
   sleep 1
 fi
 
+if [[ "$NINCS_KIOSZK" -eq 0 ]]; then
 szakasz "Device owner beállítása"
 DO_KIMENET=$("${ADB[@]}" shell dpm set-device-owner "$ADMIN" 2>&1 || true)
 echo "$DO_KIMENET" | head -3
@@ -106,18 +142,35 @@ if ! echo "$DO_KIMENET" | grep -qi "Success"; then
     exit 1
   fi
 fi
+fi
 
 szakasz "Regisztrációs token és szerver átadása"
 # Broadcast formájában adjuk át, így a totemen semmit nem kell begépelni — 43 karaktert
 # billentyűzet nélkül bevinni reménytelen volna. A fogadó egyszer használatos: már
 # beállított eszközön nem lép működésbe, elfogadás után pedig kikapcsolja önmagát.
+# --include-stopped-packages KÖTELEZŐ: az `install -r` leállítja a folyamatot, és a
+# csomag "stopped" állapotba kerül. Ilyenkor a broadcast alapértelmezés szerint NEM
+# kerül kézbesítésre — emulátoron véletlenül működött, egy Android 14-es vivo
+# készüléken viszont csendben elmaradt, és az eszköz beállítatlan maradt.
 "${ADB[@]}" shell am broadcast \
+    --include-stopped-packages \
     -a hu.receptor.player.action.PROVISION \
     -n "${PACKAGE}/.provisioning.ProvisioningReceiver" \
     --es serverUrl "$SERVER_URL" \
     --es token "$TOKEN" > /dev/null
 
+# Ellenőrizzük, hogy tényleg megérkezett-e, ne csak feltételezzük.
+sleep 3
+if "${ADB[@]}" shell run-as "$PACKAGE" cat \
+      "/data/data/${PACKAGE}/shared_prefs/player_config.xml" 2>/dev/null | grep -q "serverUrl"; then
+  echo "A beállítás megérkezett."
+else
+  echo "FIGYELEM: a beállítás nem érkezett meg — az eszköz regisztrálatlan marad." >&2
+fi
+
 szakasz "Rendszerbeállítások rögzítése"
+# Kioszk mód nélkül ezek nagy része jogosultság hiányában elutasításra kerül — ez
+# várható, és nem hiba: a lejátszás nem függ tőlük.
 # Óra: a lejátszási napló bizonyító ereje ezen múlik (FMEA FM-30).
 "${ADB[@]}" shell settings put global auto_time 1
 "${ADB[@]}" shell settings put global auto_time_zone 1

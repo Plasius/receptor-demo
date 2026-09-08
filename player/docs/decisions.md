@@ -518,3 +518,48 @@ two seconds after the broadcast, and reported "factory reset required" while the
 actually succeeded. A verification that cries wolf about a wall-mounted screen is worse than
 none, so it now polls for up to ten seconds and inspects the `Device Owner` section
 specifically rather than any mention of the package.
+
+## D29 — The player is direct-boot aware, and its storage is device-protected
+
+A screen with a lock credential set does not come back after a power cut. Android encrypts
+app data with a key derived from that credential, so until a human unlocks the device once,
+the app cannot start **at all** — it is not the keyguard sitting on top of a running player,
+there is no running player.
+
+Observed on a vivo test device: after every reboot the screen sat on the lock screen, and
+the app only appeared once someone unlocked it. On a totem bolted to a wall that is a site
+visit after every power cut.
+
+So the application, its boot receiver and its service are `directBootAware`, and everything
+persistent — the database, the media cache, the config and secret stores, the transfer
+counters, the log — lives in **device-protected storage**, which is readable from the moment
+the system boots.
+
+The trade is that device-protected storage is not credential-encrypted, and for this app it
+costs nothing real:
+
+- there is no personal data on a signage player; the content is public advertising;
+- fleet units are provisioned with **no lock screen at all**, so their credential encryption
+  is already derived from an empty credential and protects nothing;
+- the device secret still sits in EncryptedSharedPreferences behind an AndroidKeyStore key,
+  which this does not change.
+
+Existing data is migrated on first use rather than abandoned. That matters for two things in
+particular: unuploaded proof-of-play, which cannot be regenerated, and the media cache, where
+starting again would cost ~140 MB against a 10 GB monthly budget — the exact failure the whole
+caching design exists to prevent.
+
+## D30 — Lock task blocks APK installation
+
+Both `adb install` and `pm install` hang on a unit in lock task: the package installer's
+confirmation cannot be displayed, so the request waits forever. Verified on the vivo device
+with `mLockTaskModeState=LOCKED`.
+
+This upgrades the self-updater (D6) from a convenience to a requirement. The earlier
+reasoning was that the fleet sits on separate networks, so `adb install` means a site visit
+per location. It is worse than that: once a unit is genuinely kiosked, adb installation does
+not work at all without first releasing lock task.
+
+`provisioning/kilepes.sh` is the manual route — release, install, re-provision — but that is
+a three-step dance per unit. A device-owner silent installer, which needs no dialog and no
+lock-task release, is the only sane way to update a locked fleet.

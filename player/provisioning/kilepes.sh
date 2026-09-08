@@ -28,8 +28,33 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-ADB=(adb)
-[[ -n "$SERIAL" ]] && ADB=(adb -s "$SERIAL")
+# Az adb megkeresése. Nem feltételezzük, hogy a PATH-ban van: friss macOS gépen az
+# Android SDK telepítése után jellemzően nincs, és a szkriptet üzembe helyezéskor
+# gyakran olyan gépről futtatják, ahol soha nem állították be.
+find_adb () {
+  if command -v adb >/dev/null 2>&1; then command -v adb; return; fi
+  for p in \
+    "${ANDROID_HOME:-}/platform-tools/adb" \
+    "${ANDROID_SDK_ROOT:-}/platform-tools/adb" \
+    "$HOME/Library/Android/sdk/platform-tools/adb" \
+    "$HOME/Android/Sdk/platform-tools/adb" \
+    "/usr/local/bin/adb" \
+    "/opt/homebrew/bin/adb" ; do
+    [[ -x "$p" ]] && { echo "$p"; return; }
+  done
+  return 1
+}
+
+ADB_BIN="$(find_adb || true)"
+if [[ -z "$ADB_BIN" ]]; then
+  echo "HIBA: az 'adb' nem található." >&2
+  echo "      Telepítse az Android platform-tools csomagot, vagy állítsa be az" >&2
+  echo "      ANDROID_HOME környezeti változót." >&2
+  exit 1
+fi
+
+ADB=("$ADB_BIN")
+[[ -n "$SERIAL" ]] && ADB=("$ADB_BIN" -s "$SERIAL")
 
 szakasz () { echo; echo "=== $1 ==="; }
 

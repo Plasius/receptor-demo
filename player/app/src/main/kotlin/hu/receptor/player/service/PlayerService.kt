@@ -39,6 +39,7 @@ import hu.receptor.player.feature.sync.PlayLogUploader
 import hu.receptor.player.feature.sync.PlaylistSync
 import hu.receptor.player.feature.sync.RegistrationManager
 import hu.receptor.player.feature.sync.SyncCoordinator
+import hu.receptor.player.kiosk.KioskActivity
 import hu.receptor.player.kiosk.KioskController
 import hu.receptor.player.playout.PlayoutController
 import hu.receptor.player.status.PlayerStatus
@@ -118,6 +119,7 @@ class PlayerService : Service() {
         )
 
         startWatchdogs()
+        ensurePlayoutVisible("service started")
         restoreLastLoop()
         reconcileCacheWhenAvailable()
 
@@ -153,6 +155,37 @@ class PlayerService : Service() {
     }
 
     /**
+     * Brings the playout Activity to the front if it is not already there.
+     *
+     * The design originally leaned on the persistent HOME registration to do this: the
+     * system launches the app at boot and relaunches it when the process dies, with no code
+     * of ours involved. On a vivo test device that turned out to be **false** — the stock
+     * launcher won the HOME race despite `addPersistentPreferredActivity`, so after a reboot
+     * the service was running, the loop was downloaded, and the screen showed the vendor's
+     * home screen.
+     *
+     * That is a vendor behaviour, which means it is exactly the kind of thing that varies
+     * across a fleet running firmware nobody here controls. So the app no longer depends on
+     * winning that race: if it is device owner and playout should be visible, it puts itself
+     * in front.
+     *
+     * Gated on device-owner status deliberately. On a development install this would fight
+     * whoever is using the device, and a player that hijacks the foreground of an ordinary
+     * phone is a bug rather than a feature.
+     */
+    private fun ensurePlayoutVisible(reason: String) {
+        if (!KioskController(this).isDeviceOwner) return
+        runCatching {
+            startActivity(
+                Intent(this, KioskActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            )
+            log.i(TAG, "Brought playout to the foreground ($reason)")
+        }.onFailure { log.w(TAG, "Could not foreground playout ($reason)", it) }
+    }
+
+    /**
      * Starts the layers that keep an unattended box alive.
      *
      * Four of them, deliberately independent, because each covers a failure the others
@@ -180,6 +213,9 @@ class PlayerService : Service() {
         scope.launch {
             while (isActive) {
                 liveness.markAlive(System.currentTimeMillis())
+                // Cheap, and it is what recovers a screen that a vendor launcher, a system
+                // dialog or a crash has pushed our Activity behind.
+                ensurePlayoutVisible("liveness tick")
                 // Populated once so a technician tapping the corner on a fresh boot still
                 // sees which device they are standing in front of.
                 if (PlayerStatus.assetId == null) {

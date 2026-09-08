@@ -95,6 +95,23 @@ class KioskController(private val context: Context) {
             }
         }
 
+        // A screen that reboots at 03:00 must come back to advertising, not to a lock
+        // screen waiting for a human who is not there. Returns false — harmlessly — if a
+        // secure credential (PIN, pattern, password) is set, because the platform will not
+        // let a device owner bypass one. Fleet units are provisioned without a screen lock,
+        // so this takes effect there; on a personal phone it will not, which is why a
+        // rebooted test phone still shows the keyguard.
+        attempt("disable keyguard") {
+            val disabled = dpm.setKeyguardDisabled(admin, true)
+            if (!disabled) {
+                Log.w(
+                    TAG,
+                    "Keyguard could not be disabled — a secure lock credential is set. " +
+                        "Remove the screen lock on fleet devices.",
+                )
+            }
+        }
+
         attempt("keep uninstalled packages") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
@@ -132,6 +149,7 @@ class KioskController(private val context: Context) {
         attempt("restore screen timeout") {
             dpm.setSystemSetting(admin, Settings.System.SCREEN_OFF_TIMEOUT, DEFAULT_TIMEOUT_MS)
         }
+        attempt("re-enable keyguard") { dpm.setKeyguardDisabled(admin, false) }
         attempt("restore stay-on") {
             dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0")
         }

@@ -27,7 +27,9 @@ import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.playout.DecoderProbe
 import hu.receptor.player.feature.playout.ExoPlayoutSurface
 import hu.receptor.player.feature.playout.PlayoutEngine
+import hu.receptor.player.playout.DisplayRouter
 import hu.receptor.player.playout.PlayoutController
+import hu.receptor.player.playout.PlayoutPresentation
 import hu.receptor.player.status.PlayerStatus
 import javax.inject.Inject
 import hu.receptor.player.feature.sync.RegistrationState
@@ -68,6 +70,9 @@ class KioskActivity : AppCompatActivity() {
 
     private lateinit var kiosk: KioskController
     private var engine: PlayoutEngine? = null
+    private var presentation: PlayoutPresentation? = null
+    private var router: DisplayRouter? = null
+    private var decoderCapabilities: hu.receptor.player.feature.playout.DecoderCapabilities? = null
 
     private lateinit var videoPlane: SurfaceView
     private lateinit var blackPlane: View
@@ -116,6 +121,7 @@ class KioskActivity : AppCompatActivity() {
         // advertises HEVC, or only one 4K decoder instance, turns "the video stutters on
         // that screen" from a mystery into a lookup.
         val capabilities = DecoderProbe.probe(log)
+        decoderCapabilities = capabilities
         PlayerStatus.decoderSummary = capabilities.summary()
         if (!capabilities.canPlay4k) {
             // Not a reason to fall back to software: a software 4K decode on this SoC runs
@@ -123,11 +129,43 @@ class KioskActivity : AppCompatActivity() {
             log.e(TAG, "No hardware 4K decoder; video slots will show black")
         }
 
+        // An attached signage monitor wins over the device's own screen. On the real fleet
+        // there is no choice to make, so this is inert there.
+        router = DisplayRouter(this, log) { display -> routePlayoutTo(display) }.also { it.start() }
+    }
+
+    /**
+     * (Re)builds the playout engine against whichever screen should be showing content.
+     *
+     * The engine is rebuilt rather than re-pointed because the render planes belong to a
+     * window, and a Presentation is a different window. Loop *phase* survives regardless —
+     * PlayoutController holds the anchor — so unplugging and reseating a cable resumes at
+     * the slot that is due rather than restarting the cycle.
+     */
+    private fun routePlayoutTo(display: android.view.Display?) {
+        engine?.stop()
+        engine = null
+        presentation?.dismiss()
+        presentation = null
+
+        val planes: Triple<SurfaceView, View, ImageView> = if (display != null) {
+            val shown = PlayoutPresentation(this, display).also {
+                it.show()
+                presentation = it
+            }
+            statusText.text = getString(R.string.status_external_display)
+            statusText.visibility = View.VISIBLE
+            Triple(shown.videoPlane, shown.blackPlane, shown.imagePlane)
+        } else {
+            statusText.visibility = View.GONE
+            Triple(videoPlane, blackPlane, imagePlane)
+        }
+
         val surface = ExoPlayoutSurface(
             context = this,
-            videoPlane = videoPlane,
-            blackPlane = blackPlane,
-            imagePlane = imagePlane,
+            videoPlane = planes.first,
+            blackPlane = planes.second,
+            imagePlane = planes.third,
             log = log,
             onDecoderError = { engine?.onDecoderError(it) },
         )
@@ -155,11 +193,15 @@ class KioskActivity : AppCompatActivity() {
         )
         engine = playout
 
+        // Resume immediately if a loop is already available, rather than waiting for the
+        // flow to emit again — on a display change there may be no new emission at all.
+        PlayoutController.readyLoop.value?.let { playout.setLoop(it) }
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 PlayoutController.readyLoop.collect { loop ->
                     if (loop != null) {
-                        statusText.visibility = View.GONE
+                        if (presentation == null) statusText.visibility = View.GONE
                         playout.setLoop(loop)
                     }
                 }
@@ -234,6 +276,8 @@ class KioskActivity : AppCompatActivity() {
     }
 
     private fun render(display: PlayerStatus.Display) {
+        // While playing to an external monitor, this screen stays a status readout.
+        if (presentation != null) return
         // Once content is playing the screen shows only content.
         if (PlayoutController.readyLoop.value != null) {
             statusText.visibility = View.GONE
@@ -278,8 +322,12 @@ class KioskActivity : AppCompatActivity() {
         // The player is released with the Activity. It is created once per Activity, never
         // per slot: a player per slot is the classic signage leak, and the box eventually
         // runs out of MediaCodec instances.
+        router?.stop()
+        router = null
         engine?.stop()
         engine = null
+        presentation?.dismiss()
+        presentation = null
         super.onDestroy()
     }
 
