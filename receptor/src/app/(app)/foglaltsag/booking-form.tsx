@@ -251,7 +251,7 @@ export function BookingForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="priceMajor">Ár (Ft)</Label>
+        <Label htmlFor="priceMajor">Havi díj (Ft)</Label>
         <Input
           id="priceMajor"
           name="priceMajor"
