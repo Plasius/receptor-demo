@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Router, Building2, Handshake, Users, Landmark, Clapperboard, MonitorPlay, Cpu, MonitorSmartphone, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Network, Building2, Landmark, Clapperboard, MonitorPlay, Cpu, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -39,10 +39,10 @@ const NAV_SECTIONS = [
     label: "Üzletmenet",
     items: [
       { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
+      // Kampányok also carries the Ügyfelek tab; Helyszínek also carries
+      // Bérbeadók — both are folded in as tabs, not separate nav entries.
       { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
       { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "manageMasterData" },
-      { href: "/berbeadok", label: hu.nav.berbeadok, icon: Handshake, permission: "manageMasterData" },
-      { href: "/ugyfelek", label: hu.nav.ugyfelek, icon: Users, permission: "manageMasterData" },
     ],
   },
   {
@@ -57,10 +57,11 @@ const NAV_SECTIONS = [
   {
     label: "CMS",
     items: [
-      { href: "/halozatok", label: hu.nav.halozatok, icon: Router, permission: "manageMasterData" },
+      { href: "/halozatok", label: hu.nav.halozatok, icon: Network, permission: "manageMasterData" },
       { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
+      // Eszközök lives as a tab on Lejátszók, not its own entry — runtime
+      // state and inventory/CAPEX are the same screens, just two views.
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
-      { href: "/eszkozok", label: hu.nav.eszkozok, icon: MonitorSmartphone, permission: "manageMasterData" },
       { href: "/eszkoztipusok", label: hu.nav.eszkoztipusok, icon: Cpu, permission: "manageMasterData" },
     ],
   },

@@ -3,17 +3,23 @@ import { requirePermission } from "@/server/auth/guard";
 import { getNetworkSummaries } from "@/server/masterdata/queries";
 import { getActiveAgreement } from "@/server/contracts/queries";
 import { PageHeader } from "@/components/page-header";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toDateOnlyString } from "@/lib/dates";
 import { hu } from "@/lib/hu";
 import { LocationsSection } from "./locations-section";
+import { LandlordsSection } from "./landlords-section";
 
 export default async function HelyszinekPage() {
   await requirePermission("manageMasterData");
 
-  const [networkSummaries, locations, frameworkContracts] = await Promise.all([
+  const [networkSummaries, locations, frameworkContracts, landlordRows] = await Promise.all([
     getNetworkSummaries(),
     prisma.location.findMany({ include: { network: true }, orderBy: { name: "asc" } }),
     prisma.frameworkContract.findMany({ include: { landlord: true }, orderBy: { startDate: "desc" } }),
+    prisma.landlord.findMany({
+      orderBy: { name: "asc" },
+      include: { frameworkContracts: { include: { locationAgreements: true }, orderBy: { startDate: "desc" } } },
+    }),
   ]);
 
   const locationsWithAgreement = await Promise.all(
@@ -52,14 +58,52 @@ export default async function HelyszinekPage() {
   return (
     <div>
       <PageHeader title={hu.nav.helyszinek} description="Fizikai helyszínek, státusz és aktív helyszíni megállapodás." />
-      <LocationsSection
-        locations={locationsWithAgreement}
-        networks={networkSummaries.map((n) => ({ id: n.id, name: n.name }))}
-        frameworkContracts={frameworkContracts.map((c) => ({
-          id: c.id,
-          label: `${c.landlord.name} (${toDateOnlyString(c.startDate)}${c.endDate ? ` – ${toDateOnlyString(c.endDate)}` : ""})`,
-        }))}
-      />
+      <Tabs defaultValue="helyszinek" className="mt-4">
+        <TabsList>
+          <TabsTrigger value="helyszinek">{hu.nav.helyszinek}</TabsTrigger>
+          <TabsTrigger value="berbeadok">{hu.nav.berbeadok}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="helyszinek" className="pt-4">
+          <LocationsSection
+            locations={locationsWithAgreement}
+            networks={networkSummaries.map((n) => ({ id: n.id, name: n.name }))}
+            frameworkContracts={frameworkContracts.map((c) => ({
+              id: c.id,
+              label: `${c.landlord.name} (${toDateOnlyString(c.startDate)}${c.endDate ? ` – ${toDateOnlyString(c.endDate)}` : ""})`,
+            }))}
+          />
+        </TabsContent>
+
+        <TabsContent value="berbeadok" className="pt-4">
+          <LandlordsSection
+            landlords={landlordRows.map((l) => ({
+              id: l.id,
+              name: l.name,
+              taxId: l.taxId,
+              address: l.address,
+              contactName: l.contactName,
+              contactEmail: l.contactEmail,
+              contactPhone: l.contactPhone,
+              notes: l.notes,
+              locationCount: new Set(
+                l.frameworkContracts.flatMap((c) => c.locationAgreements.map((a) => a.locationId)),
+              ).size,
+              contracts: l.frameworkContracts.map((c) => ({
+                id: c.id,
+                startDate: toDateOnlyString(c.startDate),
+                endDate: c.endDate ? toDateOnlyString(c.endDate) : null,
+                extensionNoticeLeadDays: c.extensionNoticeLeadDays,
+                extensionCutoffDate: c.extensionCutoffDate ? toDateOnlyString(c.extensionCutoffDate) : null,
+                defaultRentMinor: c.defaultRentMinor,
+                defaultPaymentTermDays: c.defaultPaymentTermDays,
+                signedPdfPath: c.signedPdfPath,
+                notes: c.notes,
+              })),
+            }))}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

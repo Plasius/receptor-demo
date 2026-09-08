@@ -414,14 +414,9 @@ export function DevicesSection({
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
           <CardTitle>Eszközök</CardTitle>
-          {/* Master data and CAPEX live here; runtime state lives on /lejatszok.
-              Cross-linked so neither view has to duplicate the other's fields. */}
           <p className="mt-1 text-xs text-muted-foreground">
-            Törzsadat és beruházás. A futásidejű állapot (online/offline, futó lista, regisztráció) a{" "}
-            <a className="underline" href="/lejatszok">
-              Lejátszók
-            </a>{" "}
-            oldalon van.
+            Törzsadat és beruházás. A futásidejű állapot (online/offline, futó lista, regisztráció) a Lejátszók
+            fülön van.
           </p>
         </div>
         <div className="flex items-center gap-2">
