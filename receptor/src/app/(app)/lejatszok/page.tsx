@@ -9,6 +9,7 @@ import { hu } from "@/lib/hu";
 import { listPlayers } from "@/server/signage/queries";
 import { PlayersSection } from "./players-section";
 import { DevicesSection } from "./devices-section";
+import { DeviceTypesSection } from "./device-types-section";
 
 export default async function LejatszokPage() {
   const user = await requireUser();
@@ -17,7 +18,7 @@ export default async function LejatszokPage() {
   const now = new Date();
   const { start: currentMonthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
-  const [players, locations, deviceTypes, devices, costInvoiceDocuments] = await Promise.all([
+  const [players, locations, deviceTypesRaw, devices, costInvoiceDocuments] = await Promise.all([
     listPlayers(),
     prisma.location.findMany({ include: { network: true }, orderBy: { name: "asc" } }),
     prisma.deviceType.findMany({ orderBy: { name: "asc" } }),
@@ -42,6 +43,7 @@ export default async function LejatszokPage() {
         <TabsList>
           <TabsTrigger value="lejatszok">{hu.nav.lejatszok}</TabsTrigger>
           <TabsTrigger value="eszkozok">{hu.nav.eszkozok}</TabsTrigger>
+          <TabsTrigger value="eszkoztipusok">{hu.nav.eszkoztipusok}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="lejatszok" className="pt-4">
@@ -95,9 +97,13 @@ export default async function LejatszokPage() {
               })),
             }))}
             locations={locations.map((l) => ({ id: l.id, name: l.name, networkName: l.network.name }))}
-            deviceTypes={deviceTypes.map((d) => ({ id: d.id, name: d.name }))}
+            deviceTypes={deviceTypesRaw.map((d) => ({ id: d.id, name: d.name }))}
             documents={costInvoiceDocuments.map((doc) => ({ id: doc.id, name: doc.filename }))}
           />
+        </TabsContent>
+
+        <TabsContent value="eszkoztipusok" className="pt-4">
+          <DeviceTypesSection deviceTypes={deviceTypesRaw} />
         </TabsContent>
       </Tabs>
     </div>

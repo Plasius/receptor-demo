@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Network, Building2, Landmark, Clapperboard, MonitorPlay, Cpu, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -57,12 +57,13 @@ const NAV_SECTIONS = [
   {
     label: "CMS",
     items: [
-      { href: "/halozatok", label: hu.nav.halozatok, icon: Network, permission: "manageMasterData" },
       { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
-      // Eszközök lives as a tab on Lejátszók, not its own entry — runtime
-      // state and inventory/CAPEX are the same screens, just two views.
+      // Eszközök and Eszköztípusok live as tabs on Lejátszók (runtime state,
+      // inventory/CAPEX, and device-type formats are the same screens, just
+      // different views); Hálózatok lives as a tab on Helyszínek (a network
+      // is the site's playout configuration, and every location the network
+      // menu ever needed to reference lives right there already).
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
-      { href: "/eszkoztipusok", label: hu.nav.eszkoztipusok, icon: Cpu, permission: "manageMasterData" },
     ],
   },
   {

@@ -8,6 +8,7 @@ import { toDateOnlyString } from "@/lib/dates";
 import { hu } from "@/lib/hu";
 import { LocationsSection } from "./locations-section";
 import { LandlordsSection } from "./landlords-section";
+import { NetworksSection } from "./networks-section";
 
 export default async function HelyszinekPage() {
   await requirePermission("manageMasterData");
@@ -62,6 +63,7 @@ export default async function HelyszinekPage() {
         <TabsList>
           <TabsTrigger value="helyszinek">{hu.nav.helyszinek}</TabsTrigger>
           <TabsTrigger value="berbeadok">{hu.nav.berbeadok}</TabsTrigger>
+          <TabsTrigger value="halozatok">{hu.nav.halozatok}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="helyszinek" className="pt-4">
@@ -102,6 +104,10 @@ export default async function HelyszinekPage() {
               })),
             }))}
           />
+        </TabsContent>
+
+        <TabsContent value="halozatok" className="pt-4">
+          <NetworksSection networks={networkSummaries} />
         </TabsContent>
       </Tabs>
     </div>
