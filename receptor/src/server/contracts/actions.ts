@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
+import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { saveFile } from "@/server/storage/adapter";
 import { landlordSchema, frameworkContractSchema, locationAgreementSchema } from "@/server/contracts/schemas";
@@ -36,7 +37,7 @@ export async function createLandlordAction(formData: FormData): Promise<ActionRe
     },
   });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Landlord", entityId: landlord.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -65,7 +66,7 @@ export async function updateLandlordAction(id: string, formData: FormData): Prom
     entityId: id,
     changes: diffFields(before, data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -86,7 +87,7 @@ export async function createFrameworkContractAction(formData: FormData): Promise
 
   const contract = await prisma.frameworkContract.create({ data: { ...parsed.data, signedPdfPath } });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "FrameworkContract", entityId: contract.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -115,7 +116,7 @@ export async function updateFrameworkContractAction(id: string, formData: FormDa
     entityId: id,
     changes: diffFields(before, data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -136,7 +137,7 @@ export async function createLocationAgreementAction(formData: FormData): Promise
 
   const agreement = await prisma.locationAgreement.create({ data: { ...parsed.data, signedPdfPath } });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "LocationAgreement", entityId: agreement.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -165,7 +166,7 @@ export async function updateLocationAgreementAction(id: string, formData: FormDa
     entityId: id,
     changes: diffFields(before, data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -195,7 +196,7 @@ async function transitionLocationStatus(
     entityId: locationId,
     changes: { status: { old: location.status, new: toStatus } },
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -251,7 +252,7 @@ export async function openAlternativeSiteClaimAction(locationId: string, notes: 
     entityId: locationId,
     changes: { alternativeSiteClaimStatus: { old: location.alternativeSiteClaimStatus, new: "opened" } },
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -271,7 +272,7 @@ export async function waiveAlternativeSiteClaimAction(locationId: string, notes:
     entityId: locationId,
     changes: { alternativeSiteClaimStatus: { old: location.alternativeSiteClaimStatus, new: "waived" } },
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -288,7 +289,7 @@ export async function linkReplacementLocationAction(locationId: string, replacem
     entityId: locationId,
     changes: { replacementLocationId: { old: location.replacementLocationId, new: replacementLocationId } },
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -327,7 +328,7 @@ export async function deleteLandlordAction(id: string): Promise<ActionResult> {
 
   await prisma.landlord.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Landlord", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -344,7 +345,7 @@ export async function deleteFrameworkContractAction(id: string): Promise<ActionR
 
   await prisma.frameworkContract.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "FrameworkContract", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -373,6 +374,6 @@ export async function deleteLocationAgreementAction(id: string): Promise<ActionR
 
   await prisma.locationAgreement.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "LocationAgreement", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
+import { List, Map as MapIcon } from "lucide-react";
 import {
   createDeviceAction,
   updateDeviceAction,
@@ -74,8 +76,21 @@ type Device = {
   playerIdentifier: string | null;
   routerIdentifier: string | null;
   simIdentifier: string | null;
+  latitude: number | null;
+  longitude: number | null;
   capex: DeviceCapex[];
 };
+
+// Leaflet touches `window` at import time, so it cannot run during SSR —
+// the map is only ever needed after an operator opts into it client-side.
+const DeviceMap = dynamic(() => import("./device-map").then((m) => m.DeviceMap), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[600px] items-center justify-center rounded-md border text-sm text-muted-foreground">
+      Térkép betöltése…
+    </div>
+  ),
+});
 
 type Option = { id: string; name: string };
 
@@ -356,6 +371,11 @@ export function DevicesSection({
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Device | null>(null);
   const [pending, startTransition] = useTransition();
+  const [view, setView] = useState<"list" | "map">("list");
+
+  const mappable = devices.filter(
+    (d): d is Device & { latitude: number; longitude: number } => d.latitude !== null && d.longitude !== null,
+  );
 
   function handleCreate(formData: FormData) {
     startTransition(async () => {
@@ -404,17 +424,56 @@ export function DevicesSection({
             oldalon van.
           </p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger render={<Button size="sm">Új eszköz</Button>} />
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Új eszköz</DialogTitle>
-            </DialogHeader>
-            <DeviceForm locations={locations} deviceTypes={deviceTypes} onSubmit={handleCreate} pending={pending} />
-          </DialogContent>
-        </Dialog>
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-md border p-0.5">
+            <Button
+              variant={view === "list" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setView("list")}
+              aria-pressed={view === "list"}
+            >
+              <List className="size-4" />
+              Lista
+            </Button>
+            <Button
+              variant={view === "map" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setView("map")}
+              aria-pressed={view === "map"}
+            >
+              <MapIcon className="size-4" />
+              Térkép
+            </Button>
+          </div>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger render={<Button size="sm">Új eszköz</Button>} />
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Új eszköz</DialogTitle>
+              </DialogHeader>
+              <DeviceForm locations={locations} deviceTypes={deviceTypes} onSubmit={handleCreate} pending={pending} />
+            </DialogContent>
+          </Dialog>
+        </div>
       </CardHeader>
       <CardContent>
+        {view === "map" ? (
+          <DeviceMap
+            devices={mappable.map((d) => ({
+              id: d.id,
+              assetId: d.assetId,
+              locationName: d.locationName,
+              networkName: d.networkName,
+              active: d.active,
+              latitude: d.latitude,
+              longitude: d.longitude,
+            }))}
+            onSelect={(id) => {
+              const device = devices.find((d) => d.id === id);
+              if (device) setEditTarget(device);
+            }}
+          />
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -462,6 +521,7 @@ export function DevicesSection({
             ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
 
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
+import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
@@ -150,7 +151,7 @@ export async function setNetworkFallbackMediaAction(networkId: string, mediaAsse
   await prisma.network.update({ where: { id: networkId }, data: { fallbackMediaAssetId: value } });
   await writeAuditLog({ userId: actor.id, action: "update", entityType: "Network", entityId: networkId });
   revalidatePath("/mediatar");
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 

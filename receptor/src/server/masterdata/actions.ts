@@ -1,9 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
+import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import {
   networkSchema,
   locationSchema,
@@ -46,7 +46,7 @@ export async function createNetworkAction(formData: FormData): Promise<ActionRes
 
   const network = await prisma.network.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Network", entityId: network.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -76,7 +76,7 @@ export async function updateNetworkAction(id: string, formData: FormData): Promi
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -115,7 +115,7 @@ export async function deleteNetworkAction(id: string): Promise<ActionResult> {
 
   await prisma.network.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Network", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -128,7 +128,7 @@ export async function createLocationAction(formData: FormData): Promise<ActionRe
 
   const location = await prisma.location.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Location", entityId: location.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -148,7 +148,7 @@ export async function updateLocationAction(id: string, formData: FormData): Prom
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -182,7 +182,7 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
 
   await prisma.location.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Location", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -201,7 +201,7 @@ export async function createDeviceTypeAction(formData: FormData): Promise<Action
     data: { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null },
   });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceType", entityId: deviceType.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -217,7 +217,7 @@ export async function deleteDeviceTypeAction(id: string): Promise<ActionResult> 
 
   await prisma.deviceType.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "DeviceType", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -233,7 +233,7 @@ export async function createDeviceAction(formData: FormData): Promise<ActionResu
 
   const device = await prisma.device.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Device", entityId: device.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -253,7 +253,7 @@ export async function updateDeviceAction(id: string, formData: FormData): Promis
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -274,7 +274,7 @@ export async function deleteDeviceAction(id: string): Promise<ActionResult> {
 
   await prisma.device.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Device", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -287,7 +287,7 @@ export async function createDeviceCapexAction(formData: FormData): Promise<Actio
 
   const capex = await prisma.deviceCapex.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceCapex", entityId: capex.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -298,7 +298,7 @@ export async function deleteDeviceCapexAction(id: string): Promise<ActionResult>
 
   await prisma.deviceCapex.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "DeviceCapex", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -311,7 +311,7 @@ export async function createClientAction(formData: FormData): Promise<ActionResu
 
   const client = await prisma.client.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Client", entityId: client.id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -331,7 +331,7 @@ export async function updateClientAction(id: string, formData: FormData): Promis
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }
 
@@ -357,6 +357,6 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
 
   await prisma.client.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Client", entityId: id });
-  revalidatePath("/torzsadatok");
+  revalidateMasterData();
   return { ok: true };
 }

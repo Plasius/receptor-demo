@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Database, CalendarClock, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, FileText, Receipt, Router, Building2, Handshake, Users, CalendarClock, Landmark, Clapperboard, MonitorPlay, Cpu, MonitorSmartphone, ShieldCheck, Settings, LogOut } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -14,9 +14,15 @@ import { cn } from "@/lib/utils";
 /**
  * The nav is grouped by what the page is for, not by data model — Kampányok
  * stays in the business group even though its delivery column reads from the
- * signage side, because the page itself is a sales/billing record. A section
- * with a single item (Áttekintés) renders without a heading; a two-way split
- * would misrepresent it as a category.
+ * signage side, because the page itself is a sales/billing record. Hálózat is
+ * grouped with it for the same reason: it's the sales inventory unit a
+ * booking is sold against, even though the CMS resolves playout against the
+ * same row. Eszközök/Eszköztípusok sit in CMS instead — they are the physical
+ * screens the signage layer drives, cross-linked from Lejátszók (runtime
+ * state) to here (inventory/CAPEX), not the other way round.
+ *
+ * A section with a single item (Áttekintés) renders without a heading; a
+ * two-way split would misrepresent it as a category.
  */
 const NAV_SECTIONS = [
   {
@@ -32,14 +38,19 @@ const NAV_SECTIONS = [
       { href: "/dokumentumok", label: hu.nav.dokumentumok, icon: FileText, permission: null },
       { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
       { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
-      { href: "/torzsadatok", label: hu.nav.torzsadatok, icon: Database, permission: "manageMasterData" },
+      { href: "/halozatok", label: hu.nav.halozatok, icon: Router, permission: "manageMasterData" },
+      { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "manageMasterData" },
+      { href: "/berbeadok", label: hu.nav.berbeadok, icon: Handshake, permission: "manageMasterData" },
+      { href: "/ugyfelek", label: hu.nav.ugyfelek, icon: Users, permission: "manageMasterData" },
     ],
   },
   {
-    label: "Kijelzőhálózat",
+    label: "CMS",
     items: [
       { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
+      { href: "/eszkozok", label: hu.nav.eszkozok, icon: MonitorSmartphone, permission: "manageMasterData" },
+      { href: "/eszkoztipusok", label: hu.nav.eszkoztipusok, icon: Cpu, permission: "manageMasterData" },
     ],
   },
   {
