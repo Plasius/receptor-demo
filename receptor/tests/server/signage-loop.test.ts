@@ -324,7 +324,10 @@ describe("buildPlaylistSlots with a rotation list", () => {
     expect(slots[0].media?.contentHash).toBe("sha256:legacy");
   });
 
-  it("changes the playlist hash across a rotation boundary, so players notice the switch", () => {
+  it("keeps the playlist hash stable across a rotation boundary — rotation is a player-local concern now", () => {
+    // The cursor advancing on its own must NOT look like a playlist change:
+    // that would make playlistUpToDate flap every cycle for any rotating
+    // slot, even though the booking/rotation membership never changed.
     const rotating: PlaylistBooking = {
       id: "bkR",
       slotIndex: 0,
@@ -336,6 +339,51 @@ describe("buildPlaylistSlots with a rotation list", () => {
     };
     const before = hashPlaylist(loop, buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:30.000Z")));
     const after = hashPlaylist(loop, buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:01:30.000Z")));
+    expect(before).toBe(after);
+  });
+
+  it("still changes the playlist hash when the rotation membership itself changes", () => {
+    const original: PlaylistBooking = {
+      id: "bkR",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: null,
+      mediaSequence: [media("m1", "sha256:aaa"), media("m2", "sha256:bbb")],
+      mediaRotationLoops: 1,
+    };
+    const changed: PlaylistBooking = { ...original, mediaSequence: [media("m1", "sha256:aaa"), media("m3", "sha256:ccc")] };
+    const before = hashPlaylist(loop, buildPlaylistSlots(loop, [original], d("2026-09-01T00:00:30.000Z")));
+    const after = hashPlaylist(loop, buildPlaylistSlots(loop, [changed], d("2026-09-01T00:00:30.000Z")));
     expect(before).not.toBe(after);
+  });
+
+  it("exposes the full rotation list and hold-length on the slot, for the player to rotate locally", () => {
+    const rotating: PlaylistBooking = {
+      id: "bkR",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: null,
+      mediaSequence: [media("m1", "sha256:aaa"), media("m2", "sha256:bbb")],
+      mediaRotationLoops: 3,
+    };
+    const slots = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:30.000Z"));
+    expect(slots[0].mediaRotation.map((m) => m.contentHash)).toEqual(["sha256:aaa", "sha256:bbb"]);
+    expect(slots[0].mediaRotationLoops).toBe(3);
+  });
+
+  it("leaves mediaRotation empty for a non-rotating (single-creative) booking", () => {
+    const legacyOnly: PlaylistBooking = {
+      id: "bkL",
+      slotIndex: 0,
+      startDate: rotationStart,
+      campaignId: null,
+      mediaAsset: media("legacy", "sha256:legacy"),
+      mediaSequence: [],
+      mediaRotationLoops: 1,
+    };
+    const slots = buildPlaylistSlots(loop, [legacyOnly], d("2026-09-05T12:00:00.000Z"));
+    expect(slots[0].mediaRotation).toEqual([]);
   });
 });

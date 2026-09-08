@@ -94,6 +94,16 @@ export type PlaylistSlot = {
   bookingId: string | null;
   campaignId: string | null;
   media: PlaylistMedia | null;
+  /**
+   * The full ordered rotation, for a player that wants to switch locally on
+   * its own loop clock instead of waiting for the next poll. Empty when
+   * there is no rotation (single fixed creative, or no booking) — `media`
+   * above is always the poll-time-resolved current item either way, so an
+   * older player that ignores this field keeps working unchanged.
+   */
+  mediaRotation: PlaylistMedia[];
+  /** How many full network-loop cycles each mediaRotation item holds before advancing. Meaningless when mediaRotation is empty. */
+  mediaRotationLoops: number;
 };
 
 export type NetworkLoop = {
@@ -218,6 +228,8 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
         bookingId: booking.id,
         campaignId: booking.campaignId,
         media: current ? toPlaylistMedia(current) : null,
+        mediaRotation: booking.mediaSequence.map(toPlaylistMedia),
+        mediaRotationLoops: booking.mediaRotationLoops,
       };
     }
 
@@ -227,6 +239,8 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
       bookingId: null,
       campaignId: null,
       media: null,
+      mediaRotation: [],
+      mediaRotationLoops: 0,
     };
   });
 }
@@ -247,7 +261,19 @@ export function hashPlaylist(loop: NetworkLoop, slots: PlaylistSlot[]): string {
     programmaticSlotIndex: loop.programmaticSlotIndex,
     slots: [...slots]
       .sort((a, b) => a.slotIndex - b.slotIndex)
-      .map((s) => [s.slotIndex, s.kind, s.bookingId ?? "", s.media?.contentHash ?? "", s.durationSec]),
+      .map((s) => [
+        s.slotIndex,
+        s.kind,
+        s.bookingId ?? "",
+        // A rotation's membership, not which item happens to be current right
+        // now — the cursor advances every cycle on its own, and that must
+        // never itself change the version (it would make `playlistUpToDate`
+        // flap for every rotating slot regardless of whether anything about
+        // the booking actually changed).
+        s.mediaRotation.length > 0 ? s.mediaRotation.map((m) => m.contentHash) : (s.media?.contentHash ?? ""),
+        s.mediaRotationLoops,
+        s.durationSec,
+      ]),
   };
   return `sha256:${createHash("sha256").update(JSON.stringify(canonical)).digest("hex")}`;
 }
