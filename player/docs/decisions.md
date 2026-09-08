@@ -610,3 +610,23 @@ started after a reboot. It had.
 UTC is the right choice — it matches `hourStart` semantics in the play log, and a fleet
 should not have its diagnostics shift twice a year — but anyone correlating the log with an
 operator's account of when a screen misbehaved needs to know.
+
+## D34 — Wi-Fi is provisioning, not setup
+
+A kiosked unit cannot join a network from its own screen: lock task blocks Settings, so a
+device that cannot reach the network also cannot be told how to. Configuring Wi-Fi by hand
+before locking the device works exactly once and leaves nothing for the field.
+
+`beallitas.sh` therefore takes `--wifi` / `--wifi-jelszo`, or `--wifi-fajl` pointing at a
+one-line `SSID<tab>password` file. The file form exists because a password on the command
+line lands in shell history and is visible in the process list, and a technician provisioning
+25 units will otherwise paste 25 passwords into a terminal.
+
+It waits for the network to come up rather than assuming, because "the script ran" and "the
+screen is online" are different claims and only the second matters.
+
+**The limitation to plan around:** if a site changes its Wi-Fi password, the unit is
+stranded. It must be released with `kilepes.sh` or re-pointed over adb — both requiring
+physical access. Whitelisting Settings in lock task would avoid that, at the cost of letting
+anyone at the screen into system settings. That trade is worth deciding deliberately before
+rollout rather than discovering at a site.

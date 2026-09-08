@@ -39,8 +39,21 @@ Requires JDK 17+ and the Android SDK (platform 34, build-tools 34.0.0).
 On a **factory-reset device with no accounts** — `dpm set-device-owner` fails otherwise:
 
 ```bash
-./provisioning/beallitas.sh --token <registration-token> --url https://receptor.example.hu
+./provisioning/beallitas.sh --token <registration-token> --url https://receptor.example.hu \
+    --wifi "SiteSSID" --wifi-jelszo "site-password"
 ```
+
+Wi-Fi belongs in provisioning rather than being set up by hand first: once a unit is kiosked
+lock task blocks Settings, so a screen that cannot reach the network also cannot be told how
+to. To keep the password out of shell history and the process list, put it in a file instead
+— one line, `SSID<tab>password`:
+
+```bash
+./provisioning/beallitas.sh --token <token> --url https://receptor.example.hu --wifi-fajl site-42.txt
+```
+
+If a site later changes its Wi-Fi password, the unit must be released with `kilepes.sh` or
+re-pointed over adb — it cannot be fixed from the screen.
 
 That installs the APK, takes device ownership, hands over the token and server URL, pins
 the clock/rotation/screen-timeout settings, removes the stock signage app and starts the

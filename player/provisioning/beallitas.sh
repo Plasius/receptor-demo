@@ -35,6 +35,9 @@ APK="${APK_DEFAULT}"
 NTP_SERVER="pool.ntp.org"
 FORCE=0
 NINCS_KIOSZK=0
+WIFI_SSID=""
+WIFI_JELSZO=""
+WIFI_FAJL=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,6 +51,13 @@ while [[ $# -gt 0 ]]; do
     # owner nem állítható be (pl. teszttelefon). Minden más működik — regisztráció,
     # letöltés, lejátszás, naplózás —, csak a lezárás marad el.
     --no-kiosk) NINCS_KIOSZK=1; shift 1 ;;
+    # Wi-Fi beállítása üzembe helyezéskor. Kioszk módban a Beállítások nem érhető el,
+    # ezért a hálózatot itt kell megadni — különben a lezárt eszköz nem tud felcsatlakozni.
+    --wifi)      WIFI_SSID="$2";  shift 2 ;;
+    --wifi-jelszo) WIFI_JELSZO="$2"; shift 2 ;;
+    # Ajánlott: a jelszó ne a parancssorban szerepeljen (előzmények, process-lista),
+    # hanem egy fájlban, egyetlen sorban: SSID<tab>jelszó
+    --wifi-fajl) WIFI_FAJL="$2";  shift 2 ;;
     *) echo "Ismeretlen kapcsoló: $1" >&2; exit 1 ;;
   esac
 done
@@ -166,6 +176,44 @@ if "${ADB[@]}" shell run-as "$PACKAGE" cat \
   echo "A beállítás megérkezett."
 else
   echo "FIGYELEM: a beállítás nem érkezett meg — az eszköz regisztrálatlan marad." >&2
+fi
+
+if [[ -n "$WIFI_FAJL" ]]; then
+  if [[ ! -f "$WIFI_FAJL" ]]; then
+    echo "HIBA: a megadott wifi-fájl nem található: $WIFI_FAJL" >&2
+    exit 1
+  fi
+  # Egyetlen sor: SSID<tab>jelszó
+  WIFI_SSID=$(head -1 "$WIFI_FAJL" | cut -f1)
+  WIFI_JELSZO=$(head -1 "$WIFI_FAJL" | cut -f2)
+fi
+
+if [[ -n "$WIFI_SSID" ]]; then
+  szakasz "Wi-Fi beállítása"
+  # Kioszk módban a Beállítások nem nyitható meg, ezért a hálózatot itt kell megadni.
+  # Ha egy helyszínen később jelszót cserélnek, az eszközt előbb fel kell oldani
+  # (kilepes.sh), vagy adb-vel újra be kell állítani a hálózatot.
+  "${ADB[@]}" shell svc wifi enable >/dev/null 2>&1 || true
+  if [[ -n "$WIFI_JELSZO" ]]; then
+    WIFI_KIMENET=$("${ADB[@]}" shell cmd wifi connect-network \
+        "\"$WIFI_SSID\"" wpa2 "\"$WIFI_JELSZO\"" 2>&1 || true)
+  else
+    WIFI_KIMENET=$("${ADB[@]}" shell cmd wifi connect-network \
+        "\"$WIFI_SSID\"" open 2>&1 || true)
+  fi
+  echo "$WIFI_KIMENET" | head -2
+
+  # Nem feltételezzük, hogy sikerült — megvárjuk, amíg tényleg van hálózat.
+  HALOZAT=0
+  for _ in $(seq 1 20); do
+    if "${ADB[@]}" shell ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; then HALOZAT=1; break; fi
+    sleep 2
+  done
+  if [[ "$HALOZAT" -eq 1 ]]; then
+    echo "Hálózat elérhető."
+  else
+    echo "FIGYELEM: a Wi-Fi kapcsolat nem jött létre — az eszköz nem fog regisztrálni." >&2
+  fi
 fi
 
 szakasz "Rendszerbeállítások rögzítése"
