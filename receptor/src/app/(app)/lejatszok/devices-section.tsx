@@ -11,6 +11,12 @@ import {
   createDeviceCapexAction,
   deleteDeviceCapexAction,
 } from "@/server/masterdata/actions";
+import {
+  issueRegistrationTokenAction,
+  revokePlayerAction,
+  getRegistrationTokenAction,
+  simulatePlayerReportAction,
+} from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +46,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { hu } from "@/lib/hu";
 
@@ -58,6 +64,15 @@ type DeviceCapex = {
   notes: string | null;
 };
 
+/**
+ * One row, both faces of the same physical screen: inventory/CAPEX (what an
+ * operator enters once when a screen is bought and installed) and runtime
+ * telemetry (what the screen itself reports every heartbeat). These used to
+ * be two separate pages — Lejátszók and Eszközök — but they describe the
+ * exact same set of rows, just at different moments in a device's life, so
+ * keeping them apart only meant cross-linking two tables that always needed
+ * to agree with each other.
+ */
 type Device = {
   id: string;
   assetId: string;
@@ -79,7 +94,44 @@ type Device = {
   latitude: number | null;
   longitude: number | null;
   capex: DeviceCapex[];
+  // Runtime (self-reported, never edited by an operator)
+  status: "unregistered" | "online" | "offline";
+  lastSeenAt: string | null;
+  lastSeenIp: string | null;
+  playerAppVersion: string | null;
+  clockOffsetSec: number | null;
+  clockDriftWarning: boolean;
+  playlistUpToDate: boolean | null;
+  freeStorageBytes: number | null;
+  uptimeSec: number | null;
+  networkType: string | null;
+  lastPlaybackError: string | null;
+  hasPendingRegistrationToken: boolean;
+  registrationTokenExpiresAt: string | null;
 };
+
+const STATUS_LABEL: Record<string, string> = {
+  online: "Online",
+  offline: "Offline",
+  unregistered: "Nincs regisztrálva",
+};
+const STATUS_VARIANT: Record<string, "default" | "destructive" | "outline"> = {
+  online: "default",
+  offline: "destructive",
+  unregistered: "outline",
+};
+
+function gb(bytes: number | null): string {
+  if (bytes === null) return "—";
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+function uptime(sec: number | null): string {
+  if (sec === null) return "—";
+  const days = Math.floor(sec / 86400);
+  const hours = Math.floor((sec % 86400) / 3600);
+  return days > 0 ? `${days} nap ${hours} óra` : `${hours} óra`;
+}
 
 // Leaflet touches `window` at import time, so it cannot run during SSR —
 // the map is only ever needed after an operator opts into it client-side.
@@ -362,20 +414,28 @@ export function DevicesSection({
   locations,
   deviceTypes,
   documents,
+  canEdit,
+  canSimulate,
 }: {
   devices: Device[];
   locations: (Option & { networkName: string })[];
   deviceTypes: Option[];
   documents: Option[];
+  canEdit: boolean;
+  canSimulate: boolean;
 }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Device | null>(null);
+  const [tokenDialog, setTokenDialog] = useState<{ assetId: string; token: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [view, setView] = useState<"list" | "map">("list");
 
   const mappable = devices.filter(
     (d): d is Device & { latitude: number; longitude: number } => d.latitude !== null && d.longitude !== null,
   );
+  const offline = devices.filter((d) => d.status === "offline");
+  const drifting = devices.filter((d) => d.clockDriftWarning);
+  const stale = devices.filter((d) => d.playlistUpToDate === false);
 
   function handleCreate(formData: FormData) {
     startTransition(async () => {
@@ -409,118 +469,240 @@ export function DevicesSection({
     });
   }
 
+  function handleIssue(device: Device) {
+    startTransition(async () => {
+      const issued = await issueRegistrationTokenAction(device.id);
+      if (!issued.ok) {
+        toast.error(issued.error);
+        return;
+      }
+      const revealed = await getRegistrationTokenAction(device.id);
+      if (revealed.ok) setTokenDialog({ assetId: device.assetId, token: revealed.token });
+      else toast.error(revealed.error);
+    });
+  }
+
+  function handleShow(device: Device) {
+    startTransition(async () => {
+      const revealed = await getRegistrationTokenAction(device.id);
+      if (revealed.ok) setTokenDialog({ assetId: device.assetId, token: revealed.token });
+      else toast.error(revealed.error);
+    });
+  }
+
+  function handleSimulate(device: Device) {
+    startTransition(async () => {
+      const result = await simulatePlayerReportAction(device.id);
+      if (result.ok) toast.success(`${device.assetId}: szimulált jelentés rögzítve.`);
+      else toast.error(result.error);
+    });
+  }
+
+  function handleRevoke(device: Device) {
+    startTransition(async () => {
+      const result = await revokePlayerAction(device.id);
+      if (result.ok) toast.success("Hozzáférés visszavonva.");
+      else toast.error(result.error);
+    });
+  }
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
-          <CardTitle>Eszközök</CardTitle>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Törzsadat és beruházás. A futásidejű állapot (online/offline, futó lista, regisztráció) a Lejátszók
-            fülön van.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-md border p-0.5">
-            <Button
-              variant={view === "list" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setView("list")}
-              aria-pressed={view === "list"}
-            >
-              <List className="size-4" />
-              Lista
-            </Button>
-            <Button
-              variant={view === "map" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setView("map")}
-              aria-pressed={view === "map"}
-            >
-              <MapIcon className="size-4" />
-              Térkép
-            </Button>
-          </div>
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger render={<Button size="sm">Új eszköz</Button>} />
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Új eszköz</DialogTitle>
-              </DialogHeader>
-              <DeviceForm locations={locations} deviceTypes={deviceTypes} onSubmit={handleCreate} pending={pending} />
-            </DialogContent>
-          </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {view === "map" ? (
-          <DeviceMap
-            devices={mappable.map((d) => ({
-              id: d.id,
-              assetId: d.assetId,
-              locationName: d.locationName,
-              networkName: d.networkName,
-              active: d.active,
-              latitude: d.latitude,
-              longitude: d.longitude,
-            }))}
-            onSelect={(id) => {
-              const device = devices.find((d) => d.id === id);
-              if (device) setEditTarget(device);
-            }}
-          />
-        ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Azonosító</TableHead>
-              <TableHead>{hu.location.singular}</TableHead>
-              <TableHead>{hu.network.singular}</TableHead>
-              <TableHead>{hu.deviceType.singular}</TableHead>
-              <TableHead>Felbontás</TableHead>
-              <TableHead>{hu.common.status}</TableHead>
-              <TableHead className="text-right">{hu.common.actions}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {devices.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
-                  {hu.common.noData}
-                </TableCell>
-              </TableRow>
+    <div className="space-y-4">
+      {(offline.length > 0 || drifting.length > 0 || stale.length > 0) && (
+        <Card className="border-destructive">
+          <CardContent className="space-y-1 pt-6 text-sm">
+            {offline.length > 0 && (
+              <p className="font-medium text-destructive">
+                {offline.length} képernyő offline: {offline.map((d) => d.assetId).join(", ")}
+              </p>
             )}
-            {devices.map((d) => (
-              <TableRow key={d.id}>
-                <TableCell className="font-mono text-xs font-medium">{d.assetId}</TableCell>
-                <TableCell>{d.locationName}</TableCell>
-                <TableCell>{d.networkName}</TableCell>
-                <TableCell>{d.deviceTypeName}</TableCell>
-                <TableCell>
-                  {d.resolutionWidth}×{d.resolutionHeight}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={d.active ? "default" : "outline"}>
-                    {d.active ? hu.common.active : hu.common.inactive}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right space-x-2">
-                  <CapexDialog device={d} documents={documents} />
-                  <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
-                    {hu.common.edit}
-                  </Button>
-                  <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(d.id)}>
-                    {hu.common.delete}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        )}
-      </CardContent>
+            {stale.length > 0 && (
+              <p>
+                {stale.length} képernyőn nem a jelenlegi lista fut (a lefoglalt tartalom még nincs élőben):{" "}
+                {stale.map((d) => d.assetId).join(", ")}
+              </p>
+            )}
+            {drifting.length > 0 && (
+              <p>
+                {drifting.length} képernyő órája elcsúszott — a lejátszási bizonyíték időbélyege megbízhatatlan:{" "}
+                {drifting.map((d) => d.assetId).join(", ")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {canSimulate && (
+        <Card>
+          <CardContent className="pt-6 text-sm">
+            <p className="font-medium">Fejlesztői szimuláció</p>
+            <p className="text-muted-foreground">
+              A „Szimulált jelentés” gomb úgy viselkedik, mintha az adott képernyőn futna az Android lejátszó:
+              heartbeat-et küld, és a hónap eddig eltelt óráira lejátszási adatot ír a hálózat aktív, kreatívval
+              ellátott foglalásaira. Így a háttérfeladatok és a teljesítés-nézet az Android app elkészülte előtt is
+              végigpróbálhatók. A szimulált sorok tartósan meg vannak jelölve (<code>externalRef = SIMULATED</code>),
+              és éles környezetben a funkció nem fut le.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle>{hu.nav.lejatszok}</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Törzsadat, beruházás és futásidejű állapot — ugyanaz a képernyő, egy sorban.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-md border p-0.5">
+              <Button
+                variant={view === "list" ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setView("list")}
+                aria-pressed={view === "list"}
+              >
+                <List className="size-4" />
+                Lista
+              </Button>
+              <Button
+                variant={view === "map" ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setView("map")}
+                aria-pressed={view === "map"}
+              >
+                <MapIcon className="size-4" />
+                Térkép
+              </Button>
+            </div>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger render={<Button size="sm">Új eszköz</Button>} />
+              <DialogContent className="max-h-[85vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Új eszköz</DialogTitle>
+                </DialogHeader>
+                <DeviceForm locations={locations} deviceTypes={deviceTypes} onSubmit={handleCreate} pending={pending} />
+              </DialogContent>
+            </Dialog>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {view === "map" ? (
+            <DeviceMap
+              devices={mappable.map((d) => ({
+                id: d.id,
+                assetId: d.assetId,
+                locationName: d.locationName,
+                networkName: d.networkName,
+                active: d.active,
+                latitude: d.latitude,
+                longitude: d.longitude,
+              }))}
+              onSelect={(id) => {
+                const device = devices.find((d) => d.id === id);
+                if (device) setEditTarget(device);
+              }}
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Azonosító</TableHead>
+                  <TableHead>{hu.location.singular}</TableHead>
+                  <TableHead>{hu.deviceType.singular}</TableHead>
+                  <TableHead>{hu.common.status}</TableHead>
+                  <TableHead>Utoljára látva</TableHead>
+                  <TableHead>Futó lista</TableHead>
+                  <TableHead>Egészség</TableHead>
+                  <TableHead className="text-right">{hu.common.actions}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {devices.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center text-muted-foreground">
+                      {hu.common.noData}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {devices.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="font-mono text-xs font-medium">
+                      {d.assetId}
+                      {d.playerAppVersion && <p className="text-muted-foreground">v{d.playerAppVersion}</p>}
+                    </TableCell>
+                    <TableCell>
+                      {d.locationName}
+                      <p className="text-xs text-muted-foreground">{d.networkName}</p>
+                    </TableCell>
+                    <TableCell>
+                      {d.deviceTypeName}
+                      <p className="text-xs text-muted-foreground">
+                        {d.resolutionWidth}×{d.resolutionHeight}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>
+                      {!d.active && <p className="text-xs text-muted-foreground">inaktív törzsadat</p>}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {d.lastSeenAt ? formatDateTime(d.lastSeenAt) : "—"}
+                      {d.lastSeenIp && <p className="text-muted-foreground">{d.lastSeenIp}</p>}
+                      {d.clockDriftWarning && <p className="text-destructive">óra-eltérés: {d.clockOffsetSec} mp</p>}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {d.playlistUpToDate === null && <span className="text-muted-foreground">—</span>}
+                      {d.playlistUpToDate === true && <Badge variant="default">naprakész</Badge>}
+                      {d.playlistUpToDate === false && <Badge variant="destructive">elavult</Badge>}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <p>tárhely: {gb(d.freeStorageBytes)}</p>
+                      <p>üzemidő: {uptime(d.uptimeSec)}</p>
+                      {d.networkType && <p>{d.networkType}</p>}
+                      {d.lastPlaybackError && <p className="text-destructive">{d.lastPlaybackError}</p>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {canEdit && d.hasPendingRegistrationToken && (
+                          <Button variant="outline" size="sm" disabled={pending} onClick={() => handleShow(d)}>
+                            Token megjelenítése
+                          </Button>
+                        )}
+                        {canEdit && (
+                          <Button variant="outline" size="sm" disabled={pending} onClick={() => handleIssue(d)}>
+                            {d.status === "unregistered" ? "Token generálása" : "Újraregisztrálás"}
+                          </Button>
+                        )}
+                        {canEdit && d.status !== "unregistered" && (
+                          <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleRevoke(d)}>
+                            Visszavonás
+                          </Button>
+                        )}
+                        {canSimulate && canEdit && (
+                          <Button variant="secondary" size="sm" disabled={pending} onClick={() => handleSimulate(d)}>
+                            Szimulált jelentés
+                          </Button>
+                        )}
+                        <CapexDialog device={d} documents={documents} />
+                        <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
+                          {hu.common.edit}
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(d.id)}>
+                          {hu.common.delete}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Eszköz szerkesztése — {editTarget?.assetId}</DialogTitle>
           </DialogHeader>
@@ -535,6 +717,18 @@ export function DevicesSection({
           )}
         </DialogContent>
       </Dialog>
-    </Card>
+
+      <Dialog open={tokenDialog !== null} onOpenChange={(open) => !open && setTokenDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Regisztrációs token — {tokenDialog?.assetId}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Vigye át ezt a lejátszó alkalmazásba. Egyszer használható, és 7 nap múlva lejár.
+          </p>
+          <code className="block break-all rounded-md bg-muted p-3 font-mono text-sm">{tokenDialog?.token}</code>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
