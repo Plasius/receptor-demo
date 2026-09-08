@@ -151,6 +151,46 @@ it.
 once the object graph included the keystore and the database, Hilt's field injection alone
 exceeded Android's foreground-service start deadline.
 
+## Verified on real hardware
+
+A vivo V2353DA (Android 14) stood in for the fleet. Confirmed end to end against the live
+Receptor instance:
+
+- **boots straight to playout unattended**, lock task `LOCKED`, nothing touched
+- **4K H.264 decoding on a Qualcomm hardware decoder** — the probe reported
+  `avc=c2.qti.avc.decoder(16x, hw=true) hevc=c2.qti.hevc.decoder(16x, hw=true)`
+- six creatives downloaded in 12 seconds, then never re-fetched
+- proof-of-play recorded and uploaded with matching hour, booking, media id and measured
+  airtime
+- offline: kept playing the stored loop through a DNS outage rather than going black
+
+Four vendor behaviours had to be worked around, all of which may repeat on the 55DM66D:
+
+| vivo behaviour | workaround |
+|---|---|
+| Ignores `addPersistentPreferredActivity` for HOME | device owner hides competing launchers |
+| Refuses background activity starts | service foregrounds playout on every liveness tick |
+| Strips `Log.d` | debug lines also written to the on-device log file |
+| `cmd wifi connect-network` denied to the shell UID | the app configures Wi-Fi as device owner |
+
+## Waiting on the 55DM66D
+
+Cannot be signed off without the real units:
+
+- **Transition quality at 4K** — 240 fps capture across 20 slot changes, counting black
+  frames. Neither an emulator nor a phone panel can answer this.
+- **The decoder probe's real output**, then frozen as assertions so a firmware update fails
+  a test rather than silently degrading a screen.
+- **Panel orientation** — 2160×3840 reported natively, or rotated by the GPU.
+- **Whether the vendor honours** `stay_on_while_plugged_in`; vivo slept despite it.
+- **Wi-Fi provisioning through the app** — built after the shell command proved unavailable,
+  but not yet exercised on hardware.
+- **Thermal behaviour** under 24/7 load in a sealed totem.
+
+Independent of hardware, before rollout: a **release signing key** (the release APK is
+currently unsigned and cannot be installed), and the **self-updater** — updating a kiosked
+unit over adb needs a person at the screen twice (see `docs/decisions.md`, D36).
+
 ## Testing
 
 ```bash
