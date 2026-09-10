@@ -95,12 +95,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </TabsList>
 
         <TabsContent value="attekintes" className="space-y-6 pt-4">
+          <SignageKpiCards kpis={signageKpis} monthLabel={monthLabel} />
           <p className="text-sm text-muted-foreground">
-            A lenti számok a folyó naptári hónapra ({monthLabel}) vonatkoznak, a Pénzügy modulban rögzített
+            A lenti számok a folyó naptári hónapra ({monthLabel}) vonatkoznak, a Cash flow modulban rögzített
             bevételi/kiadási tételek alapján.
           </p>
           <KpiCards kpis={kpis} allTimeKpis={allTimeKpis} monthLabel={monthLabel} />
-          <SignageKpiCards kpis={signageKpis} monthLabel={monthLabel} />
           <TrendChart seriesByNetwork={seriesByNetwork} networks={networks} allNetworksKey={ALL_NETWORKS_KEY} />
           <NetworkBreakdownTable rows={breakdown} />
         </TabsContent>
