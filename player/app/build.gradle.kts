@@ -14,9 +14,15 @@ val gitCommitCount: Int = providers.exec {
 }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
 val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toInt() ?: gitCommitCount
 
-// Where this build looks for updates. Empty turns the self-updater off. Baked in at build time
-// rather than provisioned, so there is no way to repoint a unit's update source from outside.
-val updateManifestUrl: String = (project.findProperty("receptor.updateManifestUrl") as String?) ?: ""
+// Where builds look for updates (D40): Receptor's own host, which every unit already trusts and
+// reaches. Baked in at build time rather than provisioned, so nothing can repoint a unit's update
+// source from outside.
+//
+// Release builds always have it: a fleet build without an update source could never be updated
+// again without a site visit. Debug builds have none unless one is passed — they are debug-signed,
+// so they could never install a release build anyway, only fail at it three times.
+val releaseUpdateManifestUrl = "https://receptor.example.com/player-updates/manifest.json"
+val updateManifestUrlOverride: String? = project.findProperty("receptor.updateManifestUrl") as String?
 
 android {
     namespace = "hu.receptor.player"
@@ -32,7 +38,6 @@ android {
         targetSdk = 30
         versionCode = appVersionCode
         versionName = "0.2.$appVersionCode"
-        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     }
 
     signingConfigs {
@@ -57,6 +62,13 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             signingConfig = signingConfigs.findByName("release")
+            buildConfigField(
+                "String", "UPDATE_MANIFEST_URL",
+                "\"${updateManifestUrlOverride ?: releaseUpdateManifestUrl}\"",
+            )
+        }
+        debug {
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrlOverride ?: ""}\"")
         }
     }
 

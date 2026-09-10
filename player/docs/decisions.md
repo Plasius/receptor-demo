@@ -814,3 +814,13 @@ re-applied the kiosk policies and came back `LOCKED` with playout resumed 30 ms 
 service start and slot boundaries still on the wall-clock grid. The next check logged
 `Up to date` and emptied the update cache. This closes D36: device-owner silent install
 bypasses both the lock-task block and vivo's confirmation.
+
+**Host (decided 2026-09-10).** Releases live on Receptor's own host:
+`https://receptor.example.com/player-updates/`, served by Caddy's `file_server` from
+`/srv/player-updates`, in a `handle_path` block ahead of the Next.js proxy — so the Receptor
+app is not changed and cannot break it. Every unit already trusts and reaches this host.
+Release builds always compile the URL in; debug builds get none unless passed, since they are
+debug-signed and could only fail to install release builds. `kiadas.sh --feltoltes` uploads the
+APK before the manifest and then fetches both back through the public URL to confirm the
+hashes. `--meglevo` widens a release with the exact bytes the canaries ran, because a rebuild
+is not guaranteed to be byte-identical.
