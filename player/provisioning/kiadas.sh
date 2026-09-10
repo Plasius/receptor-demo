@@ -8,7 +8,7 @@
 #
 # Használat:
 #   Új kiadás a kanári eszközökre:
-#     ./kiadas.sh --kanari TESZT-01 --feltoltes felhasznalo@receptor.example.com:/srv/player-updates
+#     ./kiadas.sh --kanari TESZT-01 --feltoltes debian@receptor.example.com:/srv/player-updates
 #   Ugyanennek a kiadásnak a kiterjesztése (NEM fordít újra — pontosan ugyanaz az APK megy ki,
 #   amit a kanári eszközök már kipróbáltak):
 #     ./kiadas.sh --meglevo 123 --szazalek 20 --feltoltes ...
@@ -21,7 +21,9 @@
 #   --szazalek  a flotta ennyi százaléka kapja meg (kanári lista nélkül); alapértelmezés 100
 #   --azonnal   nem várja meg az éjszakai telepítési ablakot (03:00–05:00) — csak javításhoz
 #   --meglevo   egy korábbi kiadás (dist/<versionCode>) APK-ját használja újrafordítás helyett
-#   --feltoltes rsync/ssh cél, ahová a fájlok kerülnek; utána a script ellenőrzi a szervert
+#   --feltoltes ssh cél (felhasználó@gép:/könyvtár), ahová a fájlok kerülnek; utána a script
+#               a nyilvános címen ellenőrzi, hogy a szerver pontosan ezt szolgálja ki.
+#               SSH kulcs: $KIADAS_SSH_KULCS, alapértelmezés ~/.ssh/server_ed25519
 #   --verzio    versionCode kézi megadása (alapértelmezés: a git commitok száma)
 #   --debug     debug build műhelyi teszthez — ilyenkor az --alap-url kötelező
 #   --alap-url  csak --debug mellett
@@ -129,10 +131,20 @@ if [[ -z "$FELTOLTES" ]]; then
 fi
 
 echo "=== Feltöltés: $FELTOLTES"
-# Előbb az APK, utoljára a manifest: a manifest soha nem mutathat még hiányzó APK-ra. Az rsync
-# ideiglenes néven ír és a végén nevez át, így a lejátszó félkész manifestet sem láthat.
-rsync -z --chmod=F644 "$CEL/player-$VC.apk" "$FELTOLTES/"
-rsync --chmod=F644 "$CEL/manifest.json" "$FELTOLTES/"
+SSH_KULCS="${KIADAS_SSH_KULCS:-$HOME/.ssh/server_ed25519}"
+# accept-new: az első kapcsolódáskor megjegyzi a szerver kulcsát; egy MEGVÁLTOZOTT kulcsot
+# továbbra is elutasít.
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new)
+[[ -f "$SSH_KULCS" ]] && SSH_OPTS+=(-i "$SSH_KULCS" -o IdentitiesOnly=yes)
+TAVOLI_GEP="${FELTOLTES%%:*}"
+TAVOLI_DIR="${FELTOLTES#*:}"
+# Előbb az APK, utoljára a manifest: a manifest soha nem mutathat még hiányzó APK-ra. A manifest
+# ideiglenes néven érkezik, és egyetlen átnevezéssel kerül a helyére — így a lejátszó félkész
+# manifestet sem láthat. (A szerveren nincs rsync; scp + mv ugyanezt adja.)
+scp -q "${SSH_OPTS[@]}" "$CEL/player-$VC.apk" "$FELTOLTES/player-$VC.apk"
+scp -q "${SSH_OPTS[@]}" "$CEL/manifest.json" "$FELTOLTES/.manifest.json.uj"
+ssh "${SSH_OPTS[@]}" "$TAVOLI_GEP" \
+  "chmod 644 '$TAVOLI_DIR/player-$VC.apk' '$TAVOLI_DIR/.manifest.json.uj' && mv '$TAVOLI_DIR/.manifest.json.uj' '$TAVOLI_DIR/manifest.json'"
 
 echo "=== Ellenőrzés a lejátszók szemszögéből: $ALAP_URL"
 TAVOLI=$(curl -fsS -H "Cache-Control: no-cache" "$ALAP_URL/manifest.json" \

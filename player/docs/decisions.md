@@ -824,3 +824,10 @@ debug-signed and could only fail to install release builds. `kiadas.sh --feltolt
 APK before the manifest and then fetches both back through the public URL to confirm the
 hashes. `--meglevo` widens a release with the exact bytes the canaries ran, because a rebuild
 is not guaranteed to be byte-identical.
+
+**Server applied (2026-09-10).** `/srv/player-updates` (debian:caddy, setgid) and the
+`handle_path` block are live on receptor.example.com; the previous Caddyfile is kept as a
+`.bak` beside it. Receptor itself was unaffected (`/` → login, `/api/health` → 200). The server
+has no rsync, so `kiadas.sh` uploads with `scp` and renames the manifest into place. A test
+release was published through the script, verified via the public URL — manifest `no-cache`,
+APK `Range` → 206, no directory listing — and removed.
