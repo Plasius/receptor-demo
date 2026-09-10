@@ -45,6 +45,7 @@ model User {
   playLogCorrectionsApproved PlayLogCorrection[]     @relation("PlayLogCorrectionApprovedBy")
   cashFlowEntriesUpdated     CashFlowEntry[]
   assumptionsUpdated         Assumption[]
+  cashFlowComments           CashFlowComment[]
 
   @@index([email])
 }
@@ -882,6 +883,18 @@ model CashFlowEntry {
   updatedAt   DateTime @updatedAt
 
   @@unique([lineItemId, month])
+}
+
+/// Szabad szöveges megjegyzés a Cash flow oldal alján — egy megosztott
+/// jegyzetfüzet a csapatnak (pl. "miért nőtt meg a bérleti díj márciusban"),
+/// nem egy adott sorhoz/cellához kötve.
+model CashFlowComment {
+  id     String @id @default(cuid())
+  body   String
+  userId String?
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
 }
 
 /// A cashflow-modell alapját adó feltételezések (DEFI_OOH_Network_Budget xlsx
