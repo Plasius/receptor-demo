@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, ShieldCheck, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, SlidersHorizontal, History, ClipboardList, CircleAlert, Percent } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -41,6 +41,13 @@ import { cn } from "@/lib/utils";
  * that's the actual integration it manages. Kampány kiszámlázás is a read-only
  * lens onto the same booking data, per client+month, to make clear what a
  * campaign's "Havi díj" adds up to before/after it's actually invoiced.
+ * Feltételezések (the xlsx model's editable inputs) and Változási napló
+ * (a CashFlowEntry-scoped audit view — manual edits show exact old→new,
+ * Gemini edits show the reason) sit alongside it for the same reason.
+ *
+ * Megfelelés used to be one page with three tabs (Audit napló/Adatminőség/
+ * Reklámadó); each is now its own nav entry under Rendszer, matching every
+ * other tabs→nav-entries fold in this file.
  */
 const NAV_SECTIONS = [
   {
@@ -61,6 +68,8 @@ const NAV_SECTIONS = [
     label: "Pénzügy",
     items: [
       { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
+      { href: "/feltetelezesek", label: hu.nav.feltetelezesek, icon: SlidersHorizontal, permission: null },
+      { href: "/penzugy-naplo", label: hu.nav.cashflowNaplo, icon: History, permission: null },
       { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
       { href: "/kampany-szamlazas", label: hu.nav.kampanySzamlazas, icon: CircleDollarSign, permission: null },
       { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
@@ -81,7 +90,9 @@ const NAV_SECTIONS = [
   {
     label: "Rendszer",
     items: [
-      { href: "/megfeleles", label: hu.nav.megfeleles, icon: ShieldCheck, permission: "manageSettings" },
+      { href: "/audit-naplo", label: hu.nav.auditNaplo, icon: ClipboardList, permission: "manageSettings" },
+      { href: "/adatminoseg", label: hu.nav.adatminoseg, icon: CircleAlert, permission: "manageSettings" },
+      { href: "/reklamado", label: hu.nav.reklamado, icon: Percent, permission: "manageSettings" },
       { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
     ],
   },
