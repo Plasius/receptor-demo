@@ -22,7 +22,7 @@ export const hu = {
     eszkozok: "Eszközök",
     ugyfelek: "Ügyfelek",
     hataridok: "Határidők",
-    kifizetesek: "Számlázás bérbeadónak",
+    kifizetesek: "Bérbeadói számla ellenőrzés",
     kampanySzamlazas: "Kampány kiszámlázás",
     feltetelezesek: "Feltételezések",
     cashflowNaplo: "Változási napló",
