@@ -805,3 +805,12 @@ the real protection: a build that breaks the canary never reaches the rest.
 `~/.gradle/gradle.properties`; the key is never in the repository. Losing it is severe: a
 device-owner app cannot be uninstalled, so a unit that can no longer be updated needs a
 factory reset.
+
+**Verified on hardware (vivo, Android 11, 2026-09-10).** With the unit kiosked
+(`mLockTaskModeState=LOCKED`) and nobody touching it, version 100 found 101 in a canary
+manifest naming `TESZT-01`, downloaded and verified it, and committed a session:
+`INSTALL_SUCCEEDED` **three seconds** after the check, no dialog. The new build started,
+re-applied the kiosk policies and came back `LOCKED` with playout resumed 30 ms after
+service start and slot boundaries still on the wall-clock grid. The next check logged
+`Up to date` and emptied the update cache. This closes D36: device-owner silent install
+bypasses both the lock-task block and vivo's confirmation.
