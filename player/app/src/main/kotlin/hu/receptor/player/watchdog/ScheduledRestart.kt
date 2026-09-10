@@ -3,8 +3,8 @@ package hu.receptor.player.watchdog
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import hu.receptor.player.admin.PlayerDeviceAdminReceiver
+import hu.receptor.player.core.common.FleetStagger
 import hu.receptor.player.core.common.PlayerLog
-import hu.receptor.player.feature.sync.FleetStagger
 import java.util.concurrent.TimeUnit
 
 /**

@@ -752,3 +752,56 @@ device-protected side it is authoritative; a copy on the credential side is logg
 **left in place, not deleted**, because it could be the only other copy of a device secret.
 
 `DeviceStorageTest` pins all of it under Robolectric, which does separate the two storages.
+
+## D40 — The self-updater
+
+Updating a kiosked unit by adb needs a person at the screen twice (D36), and the screens are
+at 25 sites on 25 networks. Before fleet rollout the app has to update itself. D6 deferred
+this with a warning that still stands: a self-updater is the one component that can put a
+bad build on every screen at once. So most of it is about *not* installing.
+
+**Source.** Receptor has no update endpoint, and the player does not wait for one: the build
+names a manifest URL (`-Preceptor.updateManifestUrl`), and a release is two static files —
+`manifest.json` and the APK — on any HTTPS host. The URL is baked in, not provisioned, so
+there is no broadcast or setting that can repoint a unit's update source.
+
+**Trust.** The signing key is the root of trust, not the host. Android will not replace an
+app with one signed by a different key, so a compromised host can only offer builds we
+signed. The manifest's SHA-256 guards transit and makes the download content-addressed. The
+update client is built **without** the shared client's interceptors: that client adds the
+device secret to every request, and the update host need not be Receptor.
+
+**Refusals, cheapest first.**
+
+- Already on that version or newer → nothing is fetched, and any cached APK is removed.
+- Outside the rollout → nothing is fetched. Rollout names units first (a canary list of
+  asset ids), then a percentage. The percentage bucket is the unit's `FleetStagger` value,
+  so widening 10% → 50% never drops a unit that already had it.
+- Refused by the platform three times → left alone until a newer build appears.
+- Outside the install window (03:00–05:00 local, the scheduled-restart hour) → the APK is
+  downloaded and verified now and **installed later**. Installing kills the process; at
+  03:00 that is invisible, at 15:00 it is a gap in paid airtime. `installNow` overrides it
+  for a hotfix. Units are staggered by up to an hour inside the window.
+
+**Bandwidth.** The same discipline as the creative cache: files named by hash, a `.apk` only
+ever produced by renaming a part file whose length and hash both matched, resumable
+open-ended `Range`, and a body longer than the manifest promised is cut off. A unit checking
+every six hours for a month fetches each build once.
+
+**Install.** As device owner, a `PackageInstaller` session commits without any dialog —
+bypassing both of D36's prompts. The APK's package, version and signer are checked first,
+so a mismatch is a precise log line instead of a burned attempt. If the platform ever
+answers `PENDING_USER_ACTION`, the confirmation is not shown: on a kiosk it would sit over
+the loop with nobody to answer it. `MY_PACKAGE_REPLACED` restarts the service in the new
+build, which re-applies the kiosk policies as device owner.
+
+**No rollback.** Android refuses a lower `versionCode` from a non-system installer. A bad
+release is fixed by publishing the previous code under a *higher* version — which is why
+`versionCode` now comes from the commit count and can never repeat. The rollout stages are
+the real protection: a build that breaks the canary never reaches the rest.
+
+**Versioning and signing.** `versionCode` = `git rev-list --count HEAD` (override with
+`-PversionCode`). Release signing reads `receptor.signing.*` from
+`~/.gradle/gradle.properties`; the key is never in the repository. Losing it is severe: a
+device-owner app cannot be uninstalled, so a unit that can no longer be updated needs a
+factory reset.

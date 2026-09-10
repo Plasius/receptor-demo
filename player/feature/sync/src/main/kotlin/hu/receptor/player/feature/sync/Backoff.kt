@@ -29,22 +29,3 @@ class Backoff(
         return half + random.nextLong(half + 1)
     }
 }
-
-/**
- * A stable per-device phase offset, derived from the device id.
- *
- * Used to spread the fleet's polls, play-log uploads and post-change downloads across their
- * respective windows. Stable across reboots on purpose: a random offset chosen at startup
- * would re-synchronise the fleet after any event that restarted them all at once, which is
- * precisely the case that matters.
- */
-object FleetStagger {
-    fun offsetMs(deviceId: String?, windowMs: Long): Long {
-        if (deviceId.isNullOrEmpty() || windowMs <= 0) return 0
-        var hash = 0x811C9DC5L
-        for (c in deviceId) {
-            hash = (hash xor c.code.toLong()) * 0x01000193L and 0xFFFFFFFFL
-        }
-        return hash % windowMs
-    }
-}

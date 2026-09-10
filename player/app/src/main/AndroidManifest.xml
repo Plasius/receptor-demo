@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The self-updater's PackageInstaller sessions (D40). As device owner they need no prompt. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".PlayerApplication"
@@ -100,6 +102,24 @@
                 <action android:name="hu.receptor.player.action.RELEASE_KIOSK" />
             </intent-filter>
         </receiver>
+
+        <!--
+          Brings playout straight back after a self-update replaces the app (D40). The
+          broadcast is protected: only the system can send it.
+        -->
+        <receiver
+            android:name=".update.PackageReplacedReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- PackageInstaller's verdict on a self-update; only ever addressed explicitly. -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".admin.PlayerDeviceAdminReceiver"

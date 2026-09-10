@@ -50,6 +50,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
+import hu.receptor.player.BuildConfig
+import hu.receptor.player.feature.update.UpdateCoordinator
+import hu.receptor.player.feature.update.UpdateDownloader
+import hu.receptor.player.feature.update.UpdateHttp
+import hu.receptor.player.platform.DeviceStorage
+import hu.receptor.player.platform.EncryptedDeviceSecretStore
+import hu.receptor.player.update.PrefsUpdateAttempts
+import hu.receptor.player.update.SilentApkInstaller
+import hu.receptor.player.update.UpdateTrigger
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -80,6 +92,7 @@ class PlayerService : Service() {
     @Inject lateinit var memory: MemoryMonitor
     @Inject lateinit var transferStatsRef: MediaTransferStats
     @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
+    @Inject lateinit var okHttpLazy: Lazy<OkHttpClient>
 
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -87,6 +100,7 @@ class PlayerService : Service() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        log.i(TAG, "Player ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) starting")
 
         // Applied here rather than in the Activity: the service starts on boot, from
         // Application.onCreate and from the device-admin receiver, so it is the earliest
@@ -95,6 +109,42 @@ class PlayerService : Service() {
         KioskController(this).applyPolicies()
 
         startSync()
+        startUpdater()
+    }
+
+    /**
+     * The self-updater (D40). Off unless this build names a manifest URL.
+     *
+     * Never allowed to take playout down with it: whatever goes wrong here is logged and the
+     * loop keeps playing on the build it has.
+     */
+    private fun startUpdater() {
+        val manifestUrl = BuildConfig.UPDATE_MANIFEST_URL.toHttpUrlOrNull()
+        if (manifestUrl == null) {
+            log.i(TAG, "Self-update off: this build has no manifest URL")
+            return
+        }
+        try {
+            val storage = DeviceStorage.context(this)
+            val client = UpdateHttp.client(okHttpLazy.get())
+            val updater = UpdateCoordinator(
+                manifestUrl = manifestUrl,
+                client = client,
+                downloader = UpdateDownloader(client, File(storage.filesDir, "updates"), log),
+                installer = SilentApkInstaller(this, log),
+                attempts = PrefsUpdateAttempts(storage),
+                deviceId = { secretsLazy.get().deviceId() },
+                assetId = { (secretsLazy.get() as? EncryptedDeviceSecretStore)?.assetId() },
+                wallClock = wallClock,
+                allowCleartext = BuildConfig.DEBUG,
+                log = log,
+            )
+            UpdateTrigger.coordinator = updater
+            updater.start(scope)
+            log.i(TAG, "Self-update on: $manifestUrl")
+        } catch (e: Exception) {
+            log.e(TAG, "Self-update failed to start; playing on", e)
+        }
     }
 
     private fun startSync() {

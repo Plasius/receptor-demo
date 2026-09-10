@@ -12,5 +12,17 @@
                 <action android:name="hu.receptor.player.action.DEV_RESET" />
             </intent-filter>
         </receiver>
+
+        <!--
+          Debug-only. Cuts the self-updater's wait short, so a bench unit can be updated from
+          a laptop without waiting hours for the next scheduled check.
+        -->
+        <receiver
+            android:name="hu.receptor.player.devtools.DevUpdateCheckReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.DEV_CHECK_UPDATE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

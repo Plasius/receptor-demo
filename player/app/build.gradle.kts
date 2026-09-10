@@ -5,6 +5,19 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// Android only replaces an app with a higher versionCode, and the self-updater (D40) depends on
+// every build being installable over the last one. The commit count only rises on main;
+// -PversionCode overrides it for a CI build number or a hand-built test release.
+val gitCommitCount: Int = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim().toIntOrNull() ?: 1
+val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toInt() ?: gitCommitCount
+
+// Where this build looks for updates. Empty turns the self-updater off. Baked in at build time
+// rather than provisioned, so there is no way to repoint a unit's update source from outside.
+val updateManifestUrl: String = (project.findProperty("receptor.updateManifestUrl") as String?) ?: ""
+
 android {
     namespace = "hu.receptor.player"
     compileSdk = 34
@@ -17,14 +30,33 @@ android {
         // are pure cost for a device-owner kiosk.
         minSdk = 30
         targetSdk = 30
-        versionCode = 1
-        versionName = "0.1.0-dev"
+        versionCode = appVersionCode
+        versionName = "0.2.$appVersionCode"
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
+    }
+
+    signingConfigs {
+        // The release key never lives in the repository: set these in
+        // ~/.gradle/gradle.properties on the machine that builds releases. Every future build
+        // must be signed with the same key — Android refuses to replace an app signed by
+        // another, and a device-owner app cannot be uninstalled, so losing this key means a
+        // factory reset per screen.
+        val storeFilePath = project.findProperty("receptor.signing.storeFile") as String?
+        if (storeFilePath != null) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = project.findProperty("receptor.signing.storePassword") as String?
+                keyAlias = project.findProperty("receptor.signing.keyAlias") as String?
+                keyPassword = project.findProperty("receptor.signing.keyPassword") as String?
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -58,6 +90,7 @@ dependencies {
     implementation(project(":data:db"))
     implementation(project(":data:media"))
     implementation(project(":feature:playout"))
+    implementation(project(":feature:update"))
 
     implementation(libs.kotlin.stdlib)
     implementation(libs.coroutines.android)
