@@ -12,8 +12,9 @@ import android.content.SharedPreferences
  */
 class ServiceLiveness(context: Context) {
 
+    // The context as given — never applicationContext, which leaves device-protected storage (D39).
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun markAlive(atMs: Long) {
         prefs.edit().putLong(KEY_LAST_ALIVE, atMs).apply()

@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import hu.receptor.player.platform.DeviceStorage
 import hu.receptor.player.service.PlayerService
 
 /**
@@ -53,7 +54,7 @@ class AlarmWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // onReceive must return in microseconds — anything slower risks an ANR — so this
         // does nothing but check a timestamp and hand off.
-        if (ServiceLiveness(context).isStale(System.currentTimeMillis())) {
+        if (ServiceLiveness(DeviceStorage.context(context)).isStale(System.currentTimeMillis())) {
             runCatching {
                 context.startForegroundService(Intent(context, PlayerService::class.java))
             }

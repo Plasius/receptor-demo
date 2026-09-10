@@ -13,8 +13,9 @@ import android.content.SharedPreferences
  */
 class PlayerConfigStore(context: Context) {
 
+    // The context as given — never applicationContext, which leaves device-protected storage (D39).
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     var serverUrl: String?
         get() = prefs.getString(KEY_SERVER_URL, null)

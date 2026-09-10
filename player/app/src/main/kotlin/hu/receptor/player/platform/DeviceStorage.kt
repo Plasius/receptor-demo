@@ -1,6 +1,7 @@
 package hu.receptor.player.platform
 
 import android.content.Context
+import android.content.ContextWrapper
 import hu.receptor.player.core.common.PlayerLog
 import java.io.File
 
@@ -35,36 +36,76 @@ object DeviceStorage {
         "player_config", "device_secret", "transfer_stats", "service_liveness",
     )
 
-    @Volatile private var migrated = false
+    @Volatile private var storage: Context? = null
 
     /**
      * The context every persistent component should use.
      *
-     * Safe to call repeatedly: the migration helpers are no-ops once there is nothing left
-     * to move.
+     * Safe to call repeatedly and from any component: migration runs once per process, and
+     * every caller gets the same context — so the service, the receivers and the watchdogs
+     * can never end up looking at different storage.
      */
     @Synchronized
     fun context(appContext: Context, log: PlayerLog = PlayerLog.NoOp): Context {
-        val protected = appContext.createDeviceProtectedStorageContext()
-        if (!migrated) {
-            migrate(protected, appContext, log)
-            migrated = true
-        }
+        storage?.let { return it }
+        val protected = DeviceProtectedContext(appContext.createDeviceProtectedStorageContext())
+        migrate(protected, appContext.applicationContext, log)
+        storage = protected
         return protected
+    }
+
+    /** Tests only: forgets the cached context so the next call migrates again. */
+    internal fun resetForTest() {
+        storage = null
+    }
+
+    /**
+     * A device-protected context that *stays* device-protected.
+     *
+     * `getApplicationContext()` on a device-protected context returns the Application, whose
+     * storage is credential-encrypted. So any code that normalises to the application context
+     * — a common, usually harmless idiom — silently reads and writes the other filesystem.
+     * Three of our own stores did exactly that, and so do Tink and EncryptedSharedPreferences
+     * internally, which we cannot change. The unit then ran on credential storage while every
+     * process start migrated that storage away from under it: it came up with no server URL,
+     * and the next restart would have replaced the real device secret with an empty keyset.
+     * See docs/decisions.md, D39.
+     *
+     * Returning this context from getApplicationContext() closes the hole for every consumer
+     * at once, including the ones we do not own.
+     */
+    private class DeviceProtectedContext(base: Context) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
     }
 
     private fun migrate(protected: Context, credential: Context, log: PlayerLog) {
         var moved = 0
 
+        // Only ever into an empty slot. Both framework move calls *overwrite* the target, and
+        // this runs on every process start — so a stray credential-storage copy, however it
+        // got there, would replace the live device-protected one. Once a file exists on the
+        // device-protected side it is authoritative. A leftover on the credential side is left
+        // where it is rather than deleted: it may be the only other copy of a device secret,
+        // and a re-registration costs a site visit.
         DATABASES.forEach { name ->
             runCatching {
-                if (protected.moveDatabaseFrom(credential, name)) moved++
+                when {
+                    !credential.getDatabasePath(name).exists() -> Unit
+                    protected.getDatabasePath(name).exists() ->
+                        log.w(TAG, "Database $name exists in both storages; keeping device-protected")
+                    protected.moveDatabaseFrom(credential, name) -> moved++
+                }
             }.onFailure { log.w(TAG, "Could not migrate database $name", it) }
         }
 
         PREFERENCES.forEach { name ->
             runCatching {
-                if (protected.moveSharedPreferencesFrom(credential, name)) moved++
+                when {
+                    !prefsFile(credential, name).exists() -> Unit
+                    prefsFile(protected, name).exists() ->
+                        log.w(TAG, "Preferences $name exist in both storages; keeping device-protected")
+                    protected.moveSharedPreferencesFrom(credential, name) -> moved++
+                }
             }.onFailure { log.w(TAG, "Could not migrate preferences $name", it) }
         }
 
@@ -78,6 +119,10 @@ object DeviceStorage {
             log.i(TAG, "Migrated $moved item(s) to device-protected storage")
         }
     }
+
+    /** Where the framework keeps a preferences file; the lookup itself is hidden API. */
+    private fun prefsFile(context: Context, name: String) =
+        File(File(context.dataDir, "shared_prefs"), "$name.xml")
 
     /**
      * Moves a directory tree across the storage boundary.

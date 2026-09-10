@@ -709,3 +709,39 @@ so a recreated Activity would resume the loop's phase rather than restart at slo
 phase derived from the clock, any engine at any moment lands on the slot the loop is due to
 be showing. The fix for fleet synchronisation removed a whole mechanism rather than adding
 one.
+
+## D39 — The device-protected context must survive `applicationContext`
+
+D32 moved the player onto device-protected storage so a screen recovers from a power cut
+without anyone unlocking it. It only half did. The database, logs and media cache used the
+device-protected context as given; three preference stores — config, transfer stats and
+service liveness — called `context.applicationContext` first. On a device-protected context
+that returns the Application, whose storage is **credential-encrypted**. The same idiom sits
+inside Tink and `EncryptedSharedPreferences`, so the device secret's keyset went the same way.
+
+Meanwhile the migration ran on every process start and moved credential storage onto
+device-protected storage, **overwriting** what was there. Together:
+
+- each start moved the live files across, then the app went on reading the now-empty
+  credential side. After the rotation update the test unit came up with **no server URL**:
+  playing its stored loop, but no heartbeat, no polls, no play-log uploads;
+- on starting, the secret store found no keyset on the credential side and generated a fresh
+  one there. The **next** restart would have moved that empty keyset over the real device
+  secret — a lost registration, which on a totem is a site visit and a new token.
+
+Found by reading the unit's own log after an install, not by any test: nothing in the suite
+distinguished the two storages. Recovered on the unit by backing up both copies and deleting
+the stray empty keyset before anything restarted.
+
+The fix is in one place. `DeviceStorage` hands out a `ContextWrapper` whose
+`getApplicationContext()` returns itself, so every consumer — including the libraries we
+cannot change — stays on device-protected storage whatever idiom it uses. The stores stop
+normalising anyway, and both watchdogs now go through `DeviceStorage` too; left on the plain
+context they would read a liveness timestamp the service no longer writes, and restart it
+every fifteen minutes.
+
+The migration now only moves into an **empty** slot. Once a file exists on the
+device-protected side it is authoritative; a copy on the credential side is logged and
+**left in place, not deleted**, because it could be the only other copy of a device secret.
+
+`DeviceStorageTest` pins all of it under Robolectric, which does separate the two storages.

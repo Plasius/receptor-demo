@@ -13,8 +13,8 @@ import hu.receptor.player.data.media.MediaTransferStats
  */
 class PrefsTransferStatsStore(context: Context) : MediaTransferStats.Store {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences("transfer_stats", Context.MODE_PRIVATE)
+    // The context as given — never applicationContext, which leaves device-protected storage (D39).
+    private val prefs = context.getSharedPreferences("transfer_stats", Context.MODE_PRIVATE)
 
     override fun load(): MediaTransferStats.Snapshot? {
         val month = prefs.getString(KEY_MONTH, null) ?: return null

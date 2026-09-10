@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import hu.receptor.player.platform.DeviceStorage
 import hu.receptor.player.service.PlayerService
 
 /**
@@ -22,7 +23,8 @@ class WatchdogWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val liveness = ServiceLiveness(applicationContext)
+        // Must read the same storage the service writes, or it sees a stale timestamp forever.
+        val liveness = ServiceLiveness(DeviceStorage.context(applicationContext))
         if (liveness.isStale(System.currentTimeMillis())) {
             // Starting an already-running service is a no-op, so a false positive is
             // harmless — which is why the staleness tolerance can afford to be generous.
