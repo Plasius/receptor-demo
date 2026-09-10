@@ -11,7 +11,7 @@ export const hu = {
     dashboard: "Áttekintés",
     foglaltsag: "Foglaltság",
     kampanyok: "Kampányok",
-    penzugy: "Cashflow",
+    penzugy: "Cash flow",
     dokumentumok: "Dokumentumok",
     szamlazas: "Számlázz.hu",
     torzsadatok: "Törzsadatok",
