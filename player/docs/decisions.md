@@ -674,6 +674,13 @@ That is the strongest argument yet for the deferred self-updater (D6): a device-
 install needs neither prompt, because it bypasses both the installer UI and the lock-task
 restriction.
 
+**Addendum — finish with a reboot.** The manual sequence is release → install → tap →
+`dpm set-device-owner`. Re-owning does not re-apply the kiosk policies: the service applies
+them once, in `onCreate`, and after an install it has already started while the app was *not*
+device owner. The unit came back `PINNED` (user-exitable screen pinning) with the vendor
+launcher unhidden. A reboot restarts the service as device owner and it came up `LOCKED`,
+launcher hidden, syncing.
+
 ## D37 — Two of my own verification steps were wrong
 
 Worth recording because both produced confident, false conclusions:
