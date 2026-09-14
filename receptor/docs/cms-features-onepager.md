@@ -13,13 +13,13 @@ items stays in `docs/cms-features-checklist.md`.
 | 06 | Heartbeat: is the device online, and what's currently playing | Életjel: online-e az eszköz, és mi megy éppen rajta | ☐ |
 | 07 | Programmatic capability (SSP-filled slot) | Programmatic képesség (SSP által kitöltött slot) | ☐ |
 
-- **Open question — screen grouping:** worth a feature to group screens so they play the same
+- **Screen grouping:** worth a feature to group screens so they play the same
   creative in sync (a coordinated multi-screen takeover)? Flagging rather than adding outright —
   it doesn't sit naturally under *programmatic* (that's SSP real-time bidding; this is closer to
   a direct-sold, multi-screen booking). The CMS side would be small (resolve the same slot
   content to every screen in a named group); *which* screens belong to a group is more of a
   booking/campaign concept, i.e. business-management scope. Say the word and I'll size it
   properly instead of guessing at where it belongs.
-- **Open question — internet usage:** how much data does a single screen actually use per
+- **Internet usage:** how much data does a single screen actually use per
   month in normal operation? We're budgeting against a 10 GB/device/month cap and want a
   real-world figure, not a spec-sheet estimate.
