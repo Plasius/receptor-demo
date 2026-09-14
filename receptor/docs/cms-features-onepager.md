@@ -20,6 +20,6 @@ items stays in `docs/cms-features-checklist.md`.
   content to every screen in a named group); *which* screens belong to a group is more of a
   booking/campaign concept, i.e. business-management scope. Say the word and I'll size it
   properly instead of guessing at where it belongs.
-- **Not a checklist item — pricing:** "source code / signing key ownership, no vendor lock-in,
-  no per-screen licence" was on the longer list as a feature; it's really a commercial/pricing
-  question, not something to check off here.
+- **Open question — internet usage:** how much data does a single screen actually use per
+  month in normal operation? We're budgeting against a 10 GB/device/month cap and want a
+  real-world figure, not a spec-sheet estimate.
