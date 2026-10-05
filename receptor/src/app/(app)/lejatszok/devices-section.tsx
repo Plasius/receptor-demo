@@ -17,6 +17,9 @@ import {
   revokePlayerAction,
   getRegistrationTokenAction,
   simulatePlayerReportAction,
+  requestScreenshotAction,
+  getScreenshotStatusAction,
+  type ScreenshotStatus,
 } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -490,6 +493,80 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
   );
 }
 
+/**
+ * Latest on-demand screenshot. Nothing polls: opening the dialog reads the
+ * status once, "Új képernyőkép kérése" queues a command the device answers on
+ * its next heartbeat, and "Frissítés" re-reads on demand.
+ */
+function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<ScreenshotStatus | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function load() {
+    startTransition(async () => setStatus(await getScreenshotStatusAction(device.id)));
+  }
+
+  function request() {
+    startTransition(async () => {
+      const result = await requestScreenshotAction(device.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Kérés elküldve — az eszköz a következő életjelnél (legfeljebb ~1 perc) válaszol.");
+      setStatus(await getScreenshotStatusAction(device.id));
+    });
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) load();
+      }}
+    >
+      <DialogTrigger render={<Button variant="outline" size="sm">Képernyőkép</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Képernyőkép — {device.assetId}</DialogTitle>
+        </DialogHeader>
+        <div className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-md border bg-muted text-sm text-muted-foreground">
+          {status?.capturedAt ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/devices/${device.id}/screenshot?v=${encodeURIComponent(status.capturedAt)}`}
+              alt={`${device.assetId} képernyőképe`}
+              className="size-full object-contain"
+            />
+          ) : (
+            "Még nincs képernyőkép."
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {status?.capturedAt ? `Készült: ${formatDateTime(status.capturedAt)}` : "—"}
+          {status?.pendingSince &&
+            ` · Kérés függőben (${formatDateTime(status.pendingSince)}) — az eszköz a következő életjelnél válaszol, utána Frissítés.`}
+        </p>
+        {device.status === "offline" && (
+          <p className="text-xs text-destructive">Az eszköz jelenleg offline — a kérés nem fog teljesülni, amíg vissza nem tér.</p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={pending} onClick={load}>
+            Frissítés
+          </Button>
+          {canEdit && (
+            <Button disabled={pending} onClick={request}>
+              Új képernyőkép kérése
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function DevicesSection({
   devices,
   locations,
@@ -770,6 +847,7 @@ export function DevicesSection({
                             Szimulált jelentés
                           </Button>
                         )}
+                        {d.status !== "unregistered" && <ScreenshotDialog device={d} canEdit={canEdit} />}
                         <CapexDialog device={d} documents={documents} />
                         <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
                           {hu.common.edit}

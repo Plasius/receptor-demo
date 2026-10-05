@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
 import { authenticateDevice, clientIpFrom } from "@/server/signage/player-auth";
 import { heartbeatRequestSchema } from "@/server/signage/schemas";
-import { getActiveBookingsForDate, buildPlaylistSlots, hashPlaylist } from "@/server/signage/queries";
+import {
+  getActiveBookingsForDate,
+  buildPlaylistSlots,
+  hashPlaylist,
+  pendingScreenshotRequestId,
+  SCREENSHOT_WIDTH_PX,
+  SCREENSHOT_HEIGHT_PX,
+} from "@/server/signage/queries";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -41,7 +48,7 @@ export async function POST(req: Request) {
   const now = new Date();
   const clockOffsetSec = h.sentAt ? Math.round((now.getTime() - new Date(h.sentAt).getTime()) / 1000) : null;
 
-  await prisma.device.update({
+  const updated = await prisma.device.update({
     where: { id: device.id },
     data: {
       lastSeenAt: now,
@@ -68,12 +75,27 @@ export async function POST(req: Request) {
   const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(device.networkId, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
 
+  // Commands ride the heartbeat the device already sends, so an operator
+  // request needs no push channel and no extra polling. The same command is
+  // repeated on every heartbeat until the upload clears it (or it expires), so
+  // the player must treat requestId as the dedupe key.
+  const commands: { type: "screenshot"; requestId: string; width: number; height: number }[] = [];
+  const screenshotRequestId = pendingScreenshotRequestId(updated, now);
+  if (screenshotRequestId) {
+    commands.push({
+      type: "screenshot",
+      requestId: screenshotRequestId,
+      width: SCREENSHOT_WIDTH_PX,
+      height: SCREENSHOT_HEIGHT_PX,
+    });
+  }
+
   return NextResponse.json({
     serverTime: now.toISOString(),
     clockOffsetSec,
     clockDriftWarning: clockOffsetSec !== null && Math.abs(clockOffsetSec) > CLOCK_DRIFT_WARNING_SEC,
     nextHeartbeatSeconds: NEXT_HEARTBEAT_SECONDS,
     playlistVersion,
-    commands: [],
+    commands,
   });
 }

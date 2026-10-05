@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
-import { requirePermission } from "@/server/auth/guard";
+import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
+import { randomUUID } from "node:crypto";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
 import { monthRange } from "@/lib/dates";
 import {
@@ -15,6 +16,7 @@ import {
   hashPlaylist,
   computePlaysPerHourPerSlot,
   SIMULATED_PLAY_MARKER,
+  pendingScreenshotRequestId,
 } from "@/server/signage/queries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -312,4 +314,39 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
   return written === 0
     ? { ok: false, error: "Nincs mit jelenteni: ezen a hálózaton nincs aktív, kreatívval ellátott foglalás." }
     : { ok: true };
+}
+
+/**
+ * Queues a screenshot command. Nothing is pushed: the device picks it up from
+ * its next heartbeat (≤ ~60 s) and answers via POST /api/player/screenshot.
+ * Raising a new request replaces any pending one.
+ */
+export async function requestScreenshotAction(deviceId: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const device = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+  if (!device.playerSecretHash) return { ok: false, error: "Az eszköz nincs regisztrálva." };
+
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: { screenshotRequestId: randomUUID(), screenshotRequestedAt: new Date() },
+  });
+  await writeAuditLog({ userId: actor.id, action: "update", entityType: "Device", entityId: deviceId });
+  return { ok: true };
+}
+
+export type ScreenshotStatus = { capturedAt: string | null; pendingSince: string | null };
+
+/** One-shot read for the dashboard dialog (on open / manual refresh) — never polled. */
+export async function getScreenshotStatusAction(deviceId: string): Promise<ScreenshotStatus> {
+  await requireUser();
+  const device = await prisma.device.findUnique({
+    where: { id: deviceId },
+    select: { screenshotRequestId: true, screenshotRequestedAt: true, screenshot: { select: { capturedAt: true } } },
+  });
+  return {
+    capturedAt: device?.screenshot?.capturedAt.toISOString() ?? null,
+    pendingSince:
+      device && pendingScreenshotRequestId(device) ? (device.screenshotRequestedAt as Date).toISOString() : null,
+  };
 }

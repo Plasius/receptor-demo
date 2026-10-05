@@ -59,8 +59,9 @@ registration token.
 | `401` | Missing, invalid or revoked bearer token |
 | `403` | Device exists but is inactive (`Device.active = false`) |
 | `404` | Unknown resource (e.g. media id) |
-| `409` | Registration token already consumed |
+| `409` | Registration token already consumed; or a screenshot upload with no matching pending request |
 | `410` | Registration token expired |
+| `413` | Screenshot body larger than 128 KB |
 | `416` | Unsatisfiable `Range` on a media request |
 | `422` | Schema violation in the request body |
 | `503` | Media row exists but the file is missing from storage |
@@ -256,9 +257,50 @@ the player in this request body.
   "clockDriftWarning": false,    // true when |offset| > 60s
   "nextHeartbeatSeconds": 60,
   "playlistVersion": "sha256:1f3a…",  // if different from yours, fetch the playlist now
-  "commands": []                 // reserved; currently always empty
+  "commands": []                 // see "Commands" below; empty unless an operator requested something
 }
 ```
+
+### Commands
+
+`commands` is how an operator action reaches a device without a push channel: the device
+already heartbeats every 60 s, so a queued command is delivered within one interval. A command
+is repeated on every heartbeat until it is fulfilled or expires, so **`requestId` is the dedupe
+key** — never act on the same `requestId` twice.
+
+```jsonc
+"commands": [
+  { "type": "screenshot", "requestId": "b1c9…", "width": 320, "height": 180 }
+]
+```
+
+Unknown `type` values must be ignored (forward compatibility).
+
+#### `screenshot` → `POST /api/player/screenshot`
+
+Capture what is currently on screen, scale to `width × height`, encode as JPEG and upload:
+
+```
+POST /api/player/screenshot
+Authorization: Bearer <deviceSecret>
+X-Request-Id: <requestId from the command>
+Content-Type: image/jpeg
+
+<raw JPEG bytes>
+```
+
+`200 { "capturedAt": "…" }` on success (server time — the device clock is not trusted).
+Only the latest screenshot per device is kept; a new upload overwrites it.
+
+| Status | Meaning | Player action |
+|---|---|---|
+| `409` | No matching pending request (already fulfilled, expired, or superseded) | Drop it, do not retry |
+| `413` | Body over 128 KB | Re-encode at lower quality; retry once |
+| `422` | Missing `X-Request-Id`, or body is not a JPEG | Drop it |
+
+A request the device does not pick up within **5 minutes** expires server-side (screen is
+presumably offline) and stops appearing in `commands`. The capture is a one-off: if the upload
+fails with a network error, retry while the command is still being delivered; otherwise let it go.
 
 **Clock synchronisation.** FMEA FM-30 names unsynchronised device clocks as a cause of
 evidence loss. The server computes the offset on every heartbeat, stores it

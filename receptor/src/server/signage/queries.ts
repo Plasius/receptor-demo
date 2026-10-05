@@ -976,3 +976,29 @@ export async function getDeviceBandwidthUsage(now: Date = new Date()): Promise<M
   }
   return usage;
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// On-demand screenshot
+// ─────────────────────────────────────────────────────────────────────────
+
+/** A capture request the device has not picked up within this long is dropped — the screen is most likely offline. */
+export const SCREENSHOT_REQUEST_TTL_MS = 5 * 60 * 1000;
+/** A 320×180 JPEG is ~10–20 KB; anything near this cap is not what the player was asked to send. */
+export const SCREENSHOT_MAX_BYTES = 128 * 1024;
+export const SCREENSHOT_WIDTH_PX = 320;
+export const SCREENSHOT_HEIGHT_PX = 180;
+
+/** The request id to hand to the device, or null when nothing is pending or the request has aged out. */
+export function pendingScreenshotRequestId(
+  device: { screenshotRequestId: string | null; screenshotRequestedAt: Date | null },
+  now: Date = new Date(),
+): string | null {
+  if (!device.screenshotRequestId || !device.screenshotRequestedAt) return null;
+  if (now.getTime() - device.screenshotRequestedAt.getTime() > SCREENSHOT_REQUEST_TTL_MS) return null;
+  return device.screenshotRequestId;
+}
+
+/** JPEG magic bytes (SOI + start of the next marker). Cheap guard so the table never holds arbitrary uploads. */
+export function looksLikeJpeg(bytes: Uint8Array): boolean {
+  return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}

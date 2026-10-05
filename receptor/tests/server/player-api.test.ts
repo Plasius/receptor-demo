@@ -8,6 +8,8 @@ import { POST as register } from "@/app/api/player/register/route";
 import { GET as playlist } from "@/app/api/player/playlist/route";
 import { POST as heartbeat } from "@/app/api/player/heartbeat/route";
 import { POST as playlog } from "@/app/api/player/playlog/route";
+import { POST as screenshot } from "@/app/api/player/screenshot/route";
+import { SCREENSHOT_REQUEST_TTL_MS, SCREENSHOT_MAX_BYTES } from "@/server/signage/queries";
 import { GET as media } from "@/app/api/player/media/[id]/route";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
 import {
@@ -439,5 +441,92 @@ describe("GET /api/player/media/[id]", () => {
     const { asset } = await storedAsset();
     const res = await media(get(`${BASE}/media/${asset.id}`), { params: Promise.resolve({ id: asset.id }) });
     expect(res.status).toBe(401);
+  });
+});
+
+describe("on-demand screenshot", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 1)]);
+
+  function upload(secret: string, requestId: string | null, body: Buffer = JPEG) {
+    return new Request(`${BASE}/screenshot`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/jpeg",
+        Authorization: `Bearer ${secret}`,
+        ...(requestId ? { "X-Request-Id": requestId } : {}),
+      },
+      body: new Uint8Array(body),
+    });
+  }
+
+  async function raise(deviceId: string, requestedAt = new Date()) {
+    await prisma.device.update({
+      where: { id: deviceId },
+      data: { screenshotRequestId: "req-1", screenshotRequestedAt: requestedAt },
+    });
+  }
+
+  it("sends no command until an operator requests one", async () => {
+    const { secret } = await registeredDevice();
+    const body = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(body.commands).toEqual([]);
+  });
+
+  it("hands the pending request to the device on its heartbeat, then stores the upload and clears the command", async () => {
+    const { secret, device } = await registeredDevice();
+    await raise(device.id);
+
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.commands).toEqual([{ type: "screenshot", requestId: "req-1", width: 320, height: 180 }]);
+
+    const res = await screenshot(upload(secret, "req-1"));
+    expect(res.status).toBe(200);
+
+    const stored = await prisma.deviceScreenshot.findUnique({ where: { deviceId: device.id } });
+    expect(stored?.requestId).toBe("req-1");
+    expect(Buffer.from(stored!.bytes).equals(JPEG)).toBe(true);
+
+    const after = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(after.commands).toEqual([]);
+  });
+
+  it("overwrites the previous screenshot rather than accumulating rows", async () => {
+    const { secret, device } = await registeredDevice();
+    await raise(device.id);
+    await screenshot(upload(secret, "req-1"));
+    await raise(device.id);
+    await screenshot(upload(secret, "req-1", Buffer.concat([JPEG, Buffer.from([9])])));
+    expect(await prisma.deviceScreenshot.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it("refuses an unsolicited upload and one echoing the wrong request id", async () => {
+    const { secret, device } = await registeredDevice();
+    expect((await screenshot(upload(secret, "req-1"))).status).toBe(409);
+    await raise(device.id);
+    expect((await screenshot(upload(secret, "other"))).status).toBe(409);
+    expect(await prisma.deviceScreenshot.count({ where: { deviceId: device.id } })).toBe(0);
+  });
+
+  it("does not hand out or accept a request older than the TTL", async () => {
+    const { secret, device } = await registeredDevice();
+    await raise(device.id, new Date(Date.now() - SCREENSHOT_REQUEST_TTL_MS - 1000));
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.commands).toEqual([]);
+    expect((await screenshot(upload(secret, "req-1"))).status).toBe(409);
+  });
+
+  it("rejects a missing request id, a non-JPEG body and an oversized body", async () => {
+    const { secret, device } = await registeredDevice();
+    await raise(device.id);
+    expect((await screenshot(upload(secret, null))).status).toBe(422);
+    expect((await screenshot(upload(secret, "req-1", Buffer.from("not a jpeg at all")))).status).toBe(422);
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(SCREENSHOT_MAX_BYTES)]);
+    expect((await screenshot(upload(secret, "req-1", big))).status).toBe(413);
+    // Rejected uploads leave the request pending so the device can retry.
+    expect((await prisma.device.findUnique({ where: { id: device.id } }))?.screenshotRequestId).toBe("req-1");
+  });
+
+  it("requires a valid device credential", async () => {
+    expect((await screenshot(upload("bogus", "req-1"))).status).toBe(401);
   });
 });

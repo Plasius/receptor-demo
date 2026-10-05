@@ -367,6 +367,18 @@ model DeviceType {
 /// Egyedi eszköz-nyilvántartás (nem csak darabszám): minden fizikai eszköznek
 /// saját azonosítója és felbontása van, amit a kreatív-ellenőrzés a célhoz
 /// tartozó hálózat eszközeinek felbontásaival vet össze.
+/// Latest screenshot per device (one row, overwritten on each capture). A
+/// separate table so the JPEG blob is never loaded by the many queries that
+/// read whole Device rows.
+model DeviceScreenshot {
+  deviceId   String   @id
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  requestId  String
+  /// Server time at upload — the device clock is not trusted (FM-30).
+  capturedAt DateTime
+  bytes      Bytes
+}
+
 model Device {
   id               String     @id @default(cuid())
   assetId          String     @unique
@@ -421,9 +433,17 @@ model Device {
   lastNetworkType      String?
   lastPlaybackError    String?
 
+  // ── Signage player: on-demand screenshot ──────────────────────────────
+  /// Pending capture command. Set by an operator, handed to the device in the
+  /// heartbeat `commands` array until it uploads a screenshot echoing this id
+  /// (cleared then) or the request ages out (SCREENSHOT_REQUEST_TTL_MS).
+  screenshotRequestId   String?
+  screenshotRequestedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  screenshot     DeviceScreenshot?
   capex          DeviceCapex[]
   playLogs       PlayLog[]
   bandwidthLogs  DeviceBandwidthLog[]
