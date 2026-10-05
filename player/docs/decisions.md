@@ -681,6 +681,18 @@ device owner. The unit came back `PINNED` (user-exitable screen pinning) with th
 launcher unhidden. A reboot restarts the service as device owner and it came up `LOCKED`,
 launcher hidden, syncing.
 
+**Addendum — adb can be lost entirely (2026-10-05).** The test unit came back `unauthorized`
+over USB with this machine's adb key unchanged, i.e. the device had dropped its stored
+authorization. Re-authorising needs the "Allow USB debugging" dialog, which lock task
+suppresses — and releasing lock task needs adb. A kiosked unit in that state cannot be
+reached over USB at all; the only remaining routes are the self-updater (D40) and a factory
+reset via hardware recovery.
+
+Two consequences for the fleet. The self-updater is not a convenience, it is the **only**
+guaranteed way into a locked unit, which is why release builds always carry an update URL
+(D40). And a unit must never be provisioned with a build whose update source is unreachable
+from its site — a bench build pointing at a laptop is exactly that.
+
 ## D37 — Two of my own verification steps were wrong
 
 Worth recording because both produced confident, false conclusions:
