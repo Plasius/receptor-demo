@@ -103,6 +103,7 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var escapeDigits: TextView
     private lateinit var escapeHint: TextView
     private lateinit var escapeKeypad: ViewGroup
+    private lateinit var maintenanceBanner: TextView
 
     private val entered = StringBuilder()
     private var failedEscapeAttempts = 0
@@ -131,6 +132,7 @@ class KioskActivity : AppCompatActivity() {
         escapeDigits = findViewById(R.id.escapeDigits)
         escapeHint = findViewById(R.id.escapeHint)
         escapeKeypad = findViewById(R.id.escapeKeypad)
+        maintenanceBanner = findViewById(R.id.maintenanceBanner)
         wireEscapeHatch()
 
         hideSystemBars()
@@ -340,7 +342,7 @@ class KioskActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        hideSystemBars()
+        if (!isUnderMaintenance) hideSystemBars()
         // Not while the hatch is open: re-locking here would slam the door on the technician
         // the moment they came back from Settings, which is exactly when they need it open.
         if (SystemClock.elapsedRealtime() >= kioskSuspendedUntilMs) kiosk.startLockTask(this)
@@ -360,8 +362,7 @@ class KioskActivity : AppCompatActivity() {
      * corner the diagnostics panel uses, held down rather than tapped.
      */
     private fun wireEscapeHatch() {
-        for (i in 0 until escapeKeypad.childCount) {
-            val key = escapeKeypad.getChildAt(i) as? Button ?: continue
+        keypadButtons(escapeKeypad).forEach { key ->
             key.setOnClickListener { onEscapeKey(key.text.toString()) }
         }
         diagnosticsTapTarget.setOnLongClickListener {
@@ -373,6 +374,16 @@ class KioskActivity : AppCompatActivity() {
                 ?.registerInputDeviceListener(inputDeviceListener, escapeHandler)
         }
     }
+
+    /** The keys sit in rows so they can share the width; the wiring walks the whole tree. */
+    private fun keypadButtons(group: ViewGroup): List<Button> =
+        (0 until group.childCount).flatMap { i ->
+            when (val child = group.getChildAt(i)) {
+                is Button -> listOf(child)
+                is ViewGroup -> keypadButtons(child)
+                else -> emptyList()
+            }
+        }
 
     private val inputDeviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) {
@@ -502,19 +513,32 @@ class KioskActivity : AppCompatActivity() {
         hideEscapePrompt()
         kioskSuspendedUntilMs = SystemClock.elapsedRealtime() + KIOSK_SUSPEND_MS
         kiosk.suspendLockTask(this)
+        // Lock task alone leaves the technician stuck here: this app is the launcher and the
+        // vendor's is hidden, so Home comes straight back. Give them somewhere to go.
+        kiosk.openForMaintenance()
+        showSystemBars()
         log.w(TAG, "Kiosk suspended for ${KIOSK_SUSPEND_MS / 60_000} min by PIN")
-        statusText.text = getString(R.string.escape_unlocked, (KIOSK_SUSPEND_MS / 60_000).toInt())
-        statusText.visibility = View.VISIBLE
+        // A corner label, not a banner across the creative: the screen is still showing paid
+        // advertising, and an unlocked unit should not announce itself to the whole street.
+        maintenanceBanner.text = getString(R.string.maintenance_banner, (KIOSK_SUSPEND_MS / 60_000).toInt())
+        maintenanceBanner.visibility = View.VISIBLE
         escapeHandler.removeCallbacks(relockRunnable)
         escapeHandler.postDelayed(relockRunnable, KIOSK_SUSPEND_MS)
     }
 
     private val relockRunnable = Runnable {
         kioskSuspendedUntilMs = 0
-        statusText.visibility = View.GONE
+        maintenanceBanner.visibility = View.GONE
+        // Hides the vendor launcher and restores the HOME preference along with everything
+        // else, so the unit returns to exactly the state it was provisioned into.
+        kiosk.applyPolicies()
+        hideSystemBars()
         kiosk.startLockTask(this)
         log.i(TAG, "Kiosk re-locked after the maintenance window")
     }
+
+    private val isUnderMaintenance: Boolean
+        get() = SystemClock.elapsedRealtime() < kioskSuspendedUntilMs
 
     /**
      * Under lock task this should never fire, but if a system dialog ever steals focus,
@@ -522,7 +546,7 @@ class KioskActivity : AppCompatActivity() {
      */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus && !isUnderMaintenance) hideSystemBars()
     }
 
     /** There is no way out of the kiosk. */
@@ -544,6 +568,13 @@ class KioskActivity : AppCompatActivity() {
         presentation?.dismiss()
         presentation = null
         super.onDestroy()
+    }
+
+    /** The counterpart for the maintenance window: a technician needs the navigation bar. */
+    private fun showSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowInsetsControllerCompat(window, window.decorView)
+            .show(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun hideSystemBars() {

@@ -24,6 +24,7 @@
     <string name="escape_wrong">Hibás PIN-kód</string>
     <string name="escape_locked">Túl sok próbálkozás — várjon %1$d másodpercet</string>
     <string name="escape_unlocked">Kioszk feloldva %1$d percre</string>
+    <string name="maintenance_banner">Karbantartás · %1$d perc</string>
     <string name="escape_relocking">A kioszk %1$d mp múlva visszazárul</string>
     <string name="escape_disabled">Ezen az eszközön nincs PIN beállítva</string>
     <string name="key_0">0</string>

@@ -102,27 +102,66 @@
             android:textColor="#FFFFFFFF"
             android:textSize="40sp" />
 
-        <GridLayout
+        <LinearLayout
             android:id="@+id/escapeKeypad"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:columnCount="3">
+            android:orientation="vertical">
 
-            <Button style="@style/EscapeKey" android:text="@string/key_1" />
-            <Button style="@style/EscapeKey" android:text="@string/key_2" />
-            <Button style="@style/EscapeKey" android:text="@string/key_3" />
-            <Button style="@style/EscapeKey" android:text="@string/key_4" />
-            <Button style="@style/EscapeKey" android:text="@string/key_5" />
-            <Button style="@style/EscapeKey" android:text="@string/key_6" />
-            <Button style="@style/EscapeKey" android:text="@string/key_7" />
-            <Button style="@style/EscapeKey" android:text="@string/key_8" />
-            <Button style="@style/EscapeKey" android:text="@string/key_9" />
-            <Button style="@style/EscapeKey" android:text="@string/key_clear" />
-            <Button style="@style/EscapeKey" android:text="@string/key_0" />
-            <Button style="@style/EscapeKey" android:text="@string/key_ok" />
-        </GridLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button style="@style/EscapeKey" android:text="@string/key_1" />
+                <Button style="@style/EscapeKey" android:text="@string/key_2" />
+                <Button style="@style/EscapeKey" android:text="@string/key_3" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button style="@style/EscapeKey" android:text="@string/key_4" />
+                <Button style="@style/EscapeKey" android:text="@string/key_5" />
+                <Button style="@style/EscapeKey" android:text="@string/key_6" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button style="@style/EscapeKey" android:text="@string/key_7" />
+                <Button style="@style/EscapeKey" android:text="@string/key_8" />
+                <Button style="@style/EscapeKey" android:text="@string/key_9" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button style="@style/EscapeKey" android:text="@string/key_clear" />
+                <Button style="@style/EscapeKey" android:text="@string/key_0" />
+                <Button style="@style/EscapeKey" android:text="@string/key_ok" />
+            </LinearLayout>
+
+        </LinearLayout>
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/maintenanceBanner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:background="#CC000000"
+        android:paddingLeft="10dp"
+        android:paddingTop="6dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="6dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/statusText"

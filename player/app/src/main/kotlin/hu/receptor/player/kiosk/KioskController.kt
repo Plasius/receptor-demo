@@ -229,6 +229,22 @@ class KioskController(private val context: Context) {
     }
 
     /**
+     * Opens the device up for the maintenance window.
+     *
+     * Stopping lock task is not enough to be useful: this app *is* the launcher, and the
+     * vendor's one is hidden by policy, so Home leads straight back here and a technician has
+     * nowhere to go. For the window, the vendor launcher comes back and our HOME preference
+     * is dropped. Ownership is kept throughout — [applyPolicies] puts both back.
+     */
+    fun openForMaintenance() {
+        if (!isDeviceOwner) return
+        attempt("restore launchers for maintenance") { restoreCompetingLaunchers() }
+        attempt("drop HOME preference") {
+            dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
+        }
+    }
+
+    /**
      * Steps out of lock task so a technician can reach Settings or answer the adb prompt.
      *
      * Device ownership is kept: this is a five-minute door, not a decommissioning. The
