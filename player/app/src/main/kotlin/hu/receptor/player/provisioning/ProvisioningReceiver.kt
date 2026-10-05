@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.kiosk.EscapePin
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.platform.DeviceStorage
 
@@ -37,6 +38,15 @@ class ProvisioningReceiver : BroadcastReceiver() {
             val ok = WifiProvisioner(context, LogcatOnly)
                 .connect(ssid, intent.getStringExtra(EXTRA_WIFI_PASSWORD))
             Log.i(TAG, "Wi-Fi provisioning for '$ssid': ${if (ok) "accepted" else "REFUSED"}")
+        }
+
+        // Before the already-provisioned check: a unit that was set up before the escape
+        // hatch existed can still be given a PIN by re-sending the broadcast.
+        intent.getStringExtra(EXTRA_ESCAPE_PIN)?.takeIf { it.isNotBlank() }?.let { pin ->
+            val store = PlayerConfigStore(DeviceStorage.context(context))
+            runCatching { store.escapePinHash = EscapePin.hash(pin) }
+                .onSuccess { Log.i(TAG, "Kiosk escape PIN set") }
+                .onFailure { Log.w(TAG, "Kiosk escape PIN refused: ${it.message}") }
         }
 
         val serverUrl = intent.getStringExtra(EXTRA_SERVER_URL)
@@ -78,6 +88,7 @@ class ProvisioningReceiver : BroadcastReceiver() {
         const val ACTION_PROVISION = "hu.receptor.player.action.PROVISION"
         const val EXTRA_SERVER_URL = "serverUrl"
         const val EXTRA_TOKEN = "token"
+        const val EXTRA_ESCAPE_PIN = "escapePin"
         const val EXTRA_WIFI_SSID = "wifiSsid"
         const val EXTRA_WIFI_PASSWORD = "wifiPassword"
     }

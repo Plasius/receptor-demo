@@ -29,6 +29,7 @@ ADMIN="${PACKAGE}/.admin.PlayerDeviceAdminReceiver"
 APK_DEFAULT="$(dirname "$0")/../app/build/outputs/apk/debug/app-debug.apk"
 
 TOKEN=""
+PIN=""
 SERVER_URL=""
 SERIAL=""
 APK="${APK_DEFAULT}"
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --serial) SERIAL="$2";     shift 2 ;;
     --apk)    APK="$2";        shift 2 ;;
     --ntp)    NTP_SERVER="$2"; shift 2 ;;
+    --pin)    PIN="$2";        shift 2 ;;
     --force)  FORCE=1;         shift 1 ;;
     # Telepítés kioszk mód nélkül: olyan eszközhöz, amelyen fiók van, ezért device
     # owner nem állítható be (pl. teszttelefon). Minden más működik — regisztráció,
@@ -63,6 +65,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$TOKEN" ]]      || { echo "HIBA: --token kötelező" >&2; exit 1; }
+
+# Kioszk-feloldó PIN (D42). Enélkül egy olyan egység, amely elveszíti az adb-engedélyét,
+# csak gyári visszaállítással nyitható — ezért ha nincs megadva, generálunk egyet.
+if [[ -z "$PIN" ]]; then
+  PIN=$(python3 -c 'import secrets; print(f"{secrets.randbelow(900000)+100000}")')
+  PIN_GENERALT=1
+fi
+if ! [[ "$PIN" =~ ^[0-9]{4,12}$ ]]; then
+  echo "HIBA: a --pin 4-12 számjegy legyen" >&2; exit 1
+fi
 [[ -n "$SERVER_URL" ]] || { echo "HIBA: --url kötelező" >&2; exit 1; }
 [[ -f "$APK" ]]        || { echo "HIBA: APK nem található: $APK" >&2; exit 1; }
 
@@ -167,7 +179,8 @@ BROADCAST_ARGS=(
     -a hu.receptor.player.action.PROVISION
     -n "${PACKAGE}/.provisioning.ProvisioningReceiver"
     --es serverUrl "$SERVER_URL"
-    --es token "$TOKEN"
+    --es token "$TOKEN" \
+    --es escapePin "$PIN"
 )
 [[ -n "$WIFI_SSID" ]]   && BROADCAST_ARGS+=(--es wifiSsid "$WIFI_SSID")
 [[ -n "$WIFI_JELSZO" ]] && BROADCAST_ARGS+=(--es wifiPassword "$WIFI_JELSZO")
@@ -251,3 +264,11 @@ szakasz "Ellenőrzés"
 echo
 echo "Kész. A készülék újraindítás után automatikusan a lejátszóba indul."
 echo "Ellenőrzés a Receptor felületén: /lejatszok — az eszköznek online kell lennie 60 másodpercen belül."
+
+szakasz "Kioszk-feloldó PIN"
+echo "  PIN: $PIN"
+if [[ "${PIN_GENERALT:-0}" == "1" ]]; then
+  echo "  (automatikusan generált — ÍRJA FEL a telepítési dokumentációba)"
+fi
+echo "  Ezzel oldható fel a kioszk a képernyő elől: csatlakoztasson egy USB-billentyűzetet,"
+echo "  vagy érintőképernyős egységnél tartsa nyomva a bal felső sarkot 5 másodpercig."

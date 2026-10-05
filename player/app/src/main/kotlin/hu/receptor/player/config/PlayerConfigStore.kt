@@ -42,6 +42,15 @@ class PlayerConfigStore(context: Context) {
         return true
     }
 
+    /**
+     * Salted hash of the PIN that suspends the kiosk (D42). Null means no escape hatch on
+     * this unit — a deliberate state, not a default: a unit with a guessable fleet-wide PIN
+     * standing in a public underpass would be worse than one that needs a factory reset.
+     */
+    var escapePinHash: String?
+        get() = prefs.getString(KEY_ESCAPE_PIN, null)
+        set(value) = prefs.edit().putString(KEY_ESCAPE_PIN, value).apply()
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -62,5 +71,6 @@ class PlayerConfigStore(context: Context) {
         const val FILE = "player_config"
         const val KEY_SERVER_URL = "serverUrl"
         const val KEY_TOKEN = "registrationToken"
+        const val KEY_ESCAPE_PIN = "escapePinHash"
     }
 }

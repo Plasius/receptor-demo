@@ -95,6 +95,30 @@
           Hands the device back. Present in release builds because decommissioning a unit
           is a real lifecycle event; see KioskReleaseReceiver for the trade-off.
         -->
+        <!--
+          Sets the PIN that suspends the kiosk. Exported for the same reason as provisioning:
+          it must be reachable from a technician's laptop over adb. See D42.
+        -->
+        <!--
+          Applies Wi-Fi credentials to a unit already in service: a site that changes its
+          Wi-Fi password would otherwise strand a screen that cannot reach Settings. See D34.
+        -->
+        <receiver
+            android:name=".provisioning.WifiReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_WIFI" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".provisioning.EscapePinReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_ESCAPE_PIN" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".provisioning.KioskReleaseReceiver"
             android:exported="true">

@@ -884,3 +884,50 @@ endpoint is not in it yet. The contract implemented here is: `POST /api/player/s
 `capturedAt`, 409 already fulfilled or expired, 413 too large, 422 rejected. A 409 here means
 something entirely different from a 409 on registration, which is why this endpoint maps its
 own statuses instead of sharing the client's table.
+
+## D42 — A way back in from the front of the screen
+
+A kiosked unit can strand itself. Lock task refuses to launch another package's screen, and
+the "Allow USB debugging" prompt is exactly that — so a unit that loses its adb authorization
+cannot be reached over USB, and releasing the kiosk needs adb. The test phone did it: every
+replug and every reboot produced `unauthorized`, with the dialog never shown. On a totem the
+remedy would have been a site visit and a factory reset.
+
+So there is now a door at the front, which immediately raises the opposite risk — these
+screens stand in public. The terms of that trade:
+
+- **A PIN, not a gesture.** Stored salted-hashed, because whoever would abuse it can hold the
+  device. Wrong guesses cost increasing time, capped at 15 minutes: six digits are trivial to
+  brute-force at machine speed and hopeless at one guess per minute.
+- **No PIN set means no door.** A fleet-wide default would be worse than the problem it
+  solves. `beallitas.sh` generates a random PIN per unit when none is given, and prints it for
+  the installer to record. Units provisioned before this can be given one over adb while that
+  still works — a unit with adb is a unit that is not yet stranded.
+- **Suspend, not release.** The correct PIN stops lock task for five minutes and the Activity
+  re-locks itself. Device ownership is kept, so this costs no re-provisioning, and a
+  technician who walks away cannot leave a public screen open. Decommissioning stays the
+  deliberate, scripted route (`kilepes.sh`).
+
+**The trigger has to work without a touchscreen**, because most of the fleet has none.
+Plugging in a keyboard, numeric keypad, remote or mouse raises the prompt, and so does a
+keypress on one already attached; the PIN is typed. Units that do have touch keep the hidden
+corner the diagnostics panel uses, held rather than tapped, with an on-screen keypad. While
+the prompt is open any key is accepted, including an injected one — which is what makes the
+path testable at all, and costs nothing, since injecting keys needs a shell, and a unit with
+a shell does not need this door.
+
+Verified on the test phone: long press raised the prompt, `3204` suspended the kiosk
+(`mLockTaskModeState=NONE`), and it re-locked itself afterwards.
+
+## D43 — Wi-Fi can be changed after the unit is in service
+
+D34 left a gap: a kiosked unit cannot join a network from its own screen, so when a site
+changes its Wi-Fi password, a perfectly provisioned unit becomes unreachable. The provisioning
+receiver cannot help — it disables itself after first use, and as a device-owner package its
+components cannot be re-enabled from the shell at all (`Cannot disable a protected package`).
+
+`WifiReceiver` closes it: `SET_WIFI` with an SSID and password, applied by the app, which has
+the privileges the shell lacks on this hardware (D35). Exported like the others, and the trust
+calculation is different from provisioning's: Wi-Fi credentials carry no authority over what
+the unit plays or which server it trusts. The worst a hostile broadcast achieves is a screen
+on a network that cannot reach Receptor — the state someone using this is trying to fix.

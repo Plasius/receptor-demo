@@ -68,6 +68,62 @@
         android:layout_height="140dp"
         android:layout_gravity="top|start" />
 
+    <!--
+      The way back in (D42). Raised by plugging in a keyboard, or by a long press in the
+      diagnostics corner on a unit that has a touchscreen. The keypad is here for the latter;
+      a totem with no touch is driven entirely from the keyboard.
+    -->
+    <LinearLayout
+        android:id="@+id/escapePanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F2000000"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/escapeHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/escape_prompt"
+            android:textAlignment="center"
+            android:textColor="#FFE0E0E0"
+            android:textSize="26sp" />
+
+        <TextView
+            android:id="@+id/escapeDigits"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.4"
+            android:textColor="#FFFFFFFF"
+            android:textSize="40sp" />
+
+        <GridLayout
+            android:id="@+id/escapeKeypad"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:columnCount="3">
+
+            <Button style="@style/EscapeKey" android:text="@string/key_1" />
+            <Button style="@style/EscapeKey" android:text="@string/key_2" />
+            <Button style="@style/EscapeKey" android:text="@string/key_3" />
+            <Button style="@style/EscapeKey" android:text="@string/key_4" />
+            <Button style="@style/EscapeKey" android:text="@string/key_5" />
+            <Button style="@style/EscapeKey" android:text="@string/key_6" />
+            <Button style="@style/EscapeKey" android:text="@string/key_7" />
+            <Button style="@style/EscapeKey" android:text="@string/key_8" />
+            <Button style="@style/EscapeKey" android:text="@string/key_9" />
+            <Button style="@style/EscapeKey" android:text="@string/key_clear" />
+            <Button style="@style/EscapeKey" android:text="@string/key_0" />
+            <Button style="@style/EscapeKey" android:text="@string/key_ok" />
+        </GridLayout>
+    </LinearLayout>
+
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"

@@ -228,6 +228,16 @@ class KioskController(private val context: Context) {
         attempt("start lock task") { activity.startLockTask() }
     }
 
+    /**
+     * Steps out of lock task so a technician can reach Settings or answer the adb prompt.
+     *
+     * Device ownership is kept: this is a five-minute door, not a decommissioning. The
+     * Activity re-locks on its own, so a technician who walks away cannot leave a totem open.
+     */
+    fun suspendLockTask(activity: Activity) {
+        attempt("stop lock task") { activity.stopLockTask() }
+    }
+
     private inline fun attempt(what: String, block: () -> Unit) {
         try {
             block()

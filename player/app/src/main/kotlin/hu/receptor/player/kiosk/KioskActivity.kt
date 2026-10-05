@@ -1,5 +1,15 @@
 package hu.receptor.player.kiosk
 
+import hu.receptor.player.config.PlayerConfigStore
+import android.widget.Button
+import android.view.ViewGroup
+import android.view.KeyEvent
+import android.view.KeyCharacterMap
+import android.view.InputDevice
+import android.os.SystemClock
+import android.os.Looper
+import android.os.Handler
+import android.hardware.input.InputManager
 import android.content.Intent
 import android.os.Bundle
 import android.view.SurfaceView
@@ -60,6 +70,11 @@ class KioskActivity : AppCompatActivity() {
          */
         const val DIAGNOSTICS_TAP_WINDOW_MS = 5_000L
         const val DIAGNOSTICS_AUTO_HIDE_MS = 60_000L
+
+        /** Long enough to answer an adb prompt or change a setting; short enough to forget. */
+        const val KIOSK_SUSPEND_MS = 5 * 60_000L
+        const val ESCAPE_PROMPT_TIMEOUT_MS = 60_000L
+        const val SHORT_MESSAGE_MS = 6_000L
     }
 
 
@@ -69,6 +84,7 @@ class KioskActivity : AppCompatActivity() {
     @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
     @Inject lateinit var fileStore: MediaFileStore
     @Inject lateinit var diagnostics: DiagnosticsCollector
+    @Inject lateinit var config: PlayerConfigStore
 
     private lateinit var kiosk: KioskController
     private var engine: PlayoutEngine? = null
@@ -83,6 +99,16 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var diagnosticsPanel: View
     private lateinit var diagnosticsText: TextView
     private lateinit var diagnosticsTapTarget: View
+    private lateinit var escapePanel: View
+    private lateinit var escapeDigits: TextView
+    private lateinit var escapeHint: TextView
+    private lateinit var escapeKeypad: ViewGroup
+
+    private val entered = StringBuilder()
+    private var failedEscapeAttempts = 0
+    private var escapeLockedUntilMs = 0L
+    private var kioskSuspendedUntilMs = 0L
+    private val escapeHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +127,11 @@ class KioskActivity : AppCompatActivity() {
         diagnosticsText = findViewById(R.id.diagnosticsText)
         diagnosticsTapTarget = findViewById(R.id.diagnosticsTapTarget)
         wireDiagnosticsGesture()
+        escapePanel = findViewById(R.id.escapePanel)
+        escapeDigits = findViewById(R.id.escapeDigits)
+        escapeHint = findViewById(R.id.escapeHint)
+        escapeKeypad = findViewById(R.id.escapeKeypad)
+        wireEscapeHatch()
 
         hideSystemBars()
 
@@ -310,7 +341,179 @@ class KioskActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        // Not while the hatch is open: re-locking here would slam the door on the technician
+        // the moment they came back from Settings, which is exactly when they need it open.
+        if (SystemClock.elapsedRealtime() >= kioskSuspendedUntilMs) kiosk.startLockTask(this)
+    }
+
+    // ---- escape hatch (D42) ------------------------------------------------------------
+
+    /**
+     * The way back in from the front of a screen.
+     *
+     * A kiosked unit can strand itself: lock task refuses to show the "Allow USB debugging"
+     * screen, so a unit that loses its adb authorization cannot be reached over USB, and
+     * releasing the kiosk needs adb. On a totem that means a site visit and a factory reset.
+     *
+     * Most of the fleet has no touchscreen, so the trigger is a keyboard: plug one in, or
+     * press a key on one already attached. Units that do have touch keep the same hidden
+     * corner the diagnostics panel uses, held down rather than tapped.
+     */
+    private fun wireEscapeHatch() {
+        for (i in 0 until escapeKeypad.childCount) {
+            val key = escapeKeypad.getChildAt(i) as? Button ?: continue
+            key.setOnClickListener { onEscapeKey(key.text.toString()) }
+        }
+        diagnosticsTapTarget.setOnLongClickListener {
+            showEscapePrompt("long press")
+            true
+        }
+        runCatching {
+            getSystemService(InputManager::class.java)
+                ?.registerInputDeviceListener(inputDeviceListener, escapeHandler)
+        }
+    }
+
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) {
+            val device = InputDevice.getDevice(deviceId) ?: return
+            // Keyboard, numeric keypad, remote or mouse — anything a technician can plug in
+            // and use. A mouse cannot type, but it can click the on-screen keypad.
+            val usable = device.sources and
+                (InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_DPAD) != 0
+            if (!device.isVirtual && usable) showEscapePrompt("input device attached")
+        }
+
+        override fun onInputDeviceRemoved(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+
+        // Once the prompt is open, any key is accepted — including an injected one, which is
+        // how this path is tested at all, since adb's keys come from a virtual device. That
+        // costs nothing: injecting keys needs INJECT_EVENTS, which only the shell holds, and
+        // a unit whose shell is reachable has no need of this hatch.
+        if (escapePanel.visibility == View.VISIBLE) {
+            handleEscapeKey(event)
+            return true
+        }
+        // Opening it still takes real hardware: a keyboard already attached when the
+        // Activity started raises no "device added" event, so a keypress opens the prompt.
+        val physical = event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && event.device?.isVirtual != true
+        if (physical && (event.isPrintingKey || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+            showEscapePrompt("key press")
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleEscapeKey(event: KeyEvent) {
+        when (event.keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
+                onEscapeKey((event.keyCode - KeyEvent.KEYCODE_0).toString())
+            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 ->
+                onEscapeKey((event.keyCode - KeyEvent.KEYCODE_NUMPAD_0).toString())
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> onEscapeKey(getString(R.string.key_ok))
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_CLEAR -> onEscapeKey(getString(R.string.key_clear))
+            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> hideEscapePrompt()
+        }
+    }
+
+    private fun onEscapeKey(key: String) {
+        when (key) {
+            getString(R.string.key_ok) -> submitEscapePin()
+            getString(R.string.key_clear) -> showEntry(clear = true)
+            else -> if (key.length == 1 && key[0].isDigit() && entered.length < EscapePin.MAX_LENGTH) {
+                entered.append(key)
+                showEntry()
+            }
+        }
+        // Any key restarts the clock: a prompt left open on a public screen closes itself.
+        escapeHandler.removeCallbacks(hidePromptRunnable)
+        escapeHandler.postDelayed(hidePromptRunnable, ESCAPE_PROMPT_TIMEOUT_MS)
+    }
+
+    private fun showEscapePrompt(trigger: String) {
+        if (escapePanel.visibility == View.VISIBLE) return
+        if (config.escapePinHash == null) {
+            // Nothing to type. Said plainly, because the alternative is a technician trying
+            // PINs at a screen that was never going to open.
+            log.w(TAG, "Kiosk escape requested ($trigger) but no PIN is set on this unit")
+            escapeHint.setText(R.string.escape_disabled)
+            escapePanel.visibility = View.VISIBLE
+            escapeKeypad.visibility = View.GONE
+            escapeHandler.postDelayed(hidePromptRunnable, SHORT_MESSAGE_MS)
+            return
+        }
+        log.i(TAG, "Kiosk escape prompt shown ($trigger)")
+        escapeKeypad.visibility = View.VISIBLE
+        escapeHint.setText(R.string.escape_prompt)
+        showEntry(clear = true)
+        escapePanel.visibility = View.VISIBLE
+        escapeHandler.postDelayed(hidePromptRunnable, ESCAPE_PROMPT_TIMEOUT_MS)
+    }
+
+    private fun hideEscapePrompt() {
+        escapeHandler.removeCallbacks(hidePromptRunnable)
+        escapePanel.visibility = View.GONE
+        showEntry(clear = true)
+    }
+
+    private val hidePromptRunnable = Runnable { hideEscapePrompt() }
+
+    private fun showEntry(clear: Boolean = false) {
+        if (clear) entered.setLength(0)
+        escapeDigits.text = "•".repeat(entered.length)
+    }
+
+    private fun submitEscapePin() {
+        val pin = entered.toString()
+        showEntry(clear = true)
+
+        val waitMs = escapeLockedUntilMs - SystemClock.elapsedRealtime()
+        if (waitMs > 0) {
+            escapeHint.text = getString(R.string.escape_locked, (waitMs / 1000).toInt())
+            return
+        }
+        if (EscapePin.matches(pin, config.escapePinHash)) {
+            failedEscapeAttempts = 0
+            suspendKiosk()
+            return
+        }
+        failedEscapeAttempts++
+        val lockoutMs = EscapePin.lockoutMs(failedEscapeAttempts)
+        escapeLockedUntilMs = SystemClock.elapsedRealtime() + lockoutMs
+        log.w(TAG, "Kiosk escape: wrong PIN (attempt $failedEscapeAttempts)")
+        escapeHint.text =
+            if (lockoutMs > 0) getString(R.string.escape_locked, (lockoutMs / 1000).toInt())
+            else getString(R.string.escape_wrong)
+    }
+
+    /**
+     * Opens the door for a few minutes, then closes it again by itself.
+     *
+     * Device ownership is kept: this is a maintenance window, not a decommissioning, and a
+     * technician who walks away mid-job must not leave a public screen unlocked. Releasing
+     * ownership for good is still the deliberate, scripted route (kilepes.sh).
+     */
+    private fun suspendKiosk() {
+        hideEscapePrompt()
+        kioskSuspendedUntilMs = SystemClock.elapsedRealtime() + KIOSK_SUSPEND_MS
+        kiosk.suspendLockTask(this)
+        log.w(TAG, "Kiosk suspended for ${KIOSK_SUSPEND_MS / 60_000} min by PIN")
+        statusText.text = getString(R.string.escape_unlocked, (KIOSK_SUSPEND_MS / 60_000).toInt())
+        statusText.visibility = View.VISIBLE
+        escapeHandler.removeCallbacks(relockRunnable)
+        escapeHandler.postDelayed(relockRunnable, KIOSK_SUSPEND_MS)
+    }
+
+    private val relockRunnable = Runnable {
+        kioskSuspendedUntilMs = 0
+        statusText.visibility = View.GONE
         kiosk.startLockTask(this)
+        log.i(TAG, "Kiosk re-locked after the maintenance window")
     }
 
     /**
@@ -326,6 +529,10 @@ class KioskActivity : AppCompatActivity() {
     override fun onBackPressed() = Unit
 
     override fun onDestroy() {
+        escapeHandler.removeCallbacksAndMessages(null)
+        runCatching {
+            getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputDeviceListener)
+        }
         ScreenCapture.current = null
         // The player is released with the Activity. It is created once per Activity, never
         // per slot: a player per slot is the classic signage leak, and the box eventually

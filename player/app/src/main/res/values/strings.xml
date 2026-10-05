@@ -19,4 +19,23 @@
     <string name="status_no_connection">Nincs kapcsolat a szerverrel</string>
     <string name="status_no_loop">Nincs letöltött hurok</string>
     <string name="status_external_display">Lejátszás a csatlakoztatott kijelzőn</string>
+    <!-- Kiosk escape hatch (D42) -->
+    <string name="escape_prompt">Kioszk feloldása\n\nAdja meg a PIN-kódot</string>
+    <string name="escape_wrong">Hibás PIN-kód</string>
+    <string name="escape_locked">Túl sok próbálkozás — várjon %1$d másodpercet</string>
+    <string name="escape_unlocked">Kioszk feloldva %1$d percre</string>
+    <string name="escape_relocking">A kioszk %1$d mp múlva visszazárul</string>
+    <string name="escape_disabled">Ezen az eszközön nincs PIN beállítva</string>
+    <string name="key_0">0</string>
+    <string name="key_1">1</string>
+    <string name="key_2">2</string>
+    <string name="key_3">3</string>
+    <string name="key_4">4</string>
+    <string name="key_5">5</string>
+    <string name="key_6">6</string>
+    <string name="key_7">7</string>
+    <string name="key_8">8</string>
+    <string name="key_9">9</string>
+    <string name="key_clear">C</string>
+    <string name="key_ok">OK</string>
 </resources>
