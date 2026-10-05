@@ -1,6 +1,7 @@
 package hu.receptor.player.data.network.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class HeartbeatRequest(
@@ -40,6 +41,11 @@ data class HeartbeatResponse(
      * about 60s at no extra cost.
      */
     val playlistVersion: String? = null,
-    /** Reserved; currently always empty. Not wired to anything. */
-    val commands: List<String> = emptyList(),
+    /**
+     * One-off instructions, e.g. a screenshot request. Kept as raw JSON and parsed by
+     * [PlayerCommand.parseAll] rather than decoded into a typed list: an unknown command
+     * type or a malformed entry must never fail the heartbeat, which is the only channel
+     * that reports this unit alive.
+     */
+    val commands: List<JsonElement> = emptyList(),
 )

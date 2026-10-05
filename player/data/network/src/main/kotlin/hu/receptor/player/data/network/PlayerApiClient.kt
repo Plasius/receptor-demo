@@ -11,6 +11,8 @@ import hu.receptor.player.data.network.dto.PlaylistResponse
 import hu.receptor.player.data.network.dto.RegisterRequest
 import hu.receptor.player.data.network.dto.RegisterResponse
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import java.io.IOException
 
@@ -41,6 +43,45 @@ class PlayerApiClient(
         call { api.playLog(body) }
 
     suspend fun health(): Result<Unit> = call { api.health() }
+
+    /**
+     * Uploads one JPEG against the request that asked for it.
+     *
+     * Deliberately outside [call]: this endpoint's statuses drive different behaviour from
+     * the shared mapping, and the caller needs to tell "the operator already has it" apart
+     * from "try again". Nothing is persisted on the way — a screenshot is worth less than
+     * the storage a queue of them would cost, and an image of a screen from an hour ago
+     * answers nobody's question.
+     */
+    suspend fun screenshot(requestId: String, jpeg: ByteArray): ScreenshotUpload {
+        if (!ClockSanity.isPlausible(wallClock.nowMs())) {
+            return ScreenshotUpload.Retry("device clock not plausible")
+        }
+        return try {
+            val body = jpeg.toRequestBody(JPEG, 0, jpeg.size)
+            val response = api.screenshot(requestId, body)
+            if (response.isSuccessful) {
+                ScreenshotUpload.Accepted(response.body()?.capturedAt)
+            } else {
+                val raw = runCatching { response.errorBody()?.string() }.getOrNull()
+                when (response.code()) {
+                    401 -> ScreenshotUpload.CredentialRejected
+                    409 -> ScreenshotUpload.AlreadyHandled
+                    413 -> ScreenshotUpload.TooLarge
+                    422 -> ScreenshotUpload.Rejected(raw)
+                    else -> ScreenshotUpload.Retry("HTTP ${response.code()}")
+                }
+            }
+        } catch (e: IOException) {
+            ScreenshotUpload.Retry(e.message ?: "transport failure")
+        } catch (e: Exception) {
+            ScreenshotUpload.Retry(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private companion object {
+        val JPEG = "image/jpeg".toMediaType()
+    }
 
     private suspend fun <T> call(block: suspend () -> Response<T>): Result<T> {
         if (!ClockSanity.isPlausible(wallClock.nowMs())) {

@@ -1,5 +1,6 @@
 package hu.receptor.player.feature.sync
 
+import hu.receptor.player.data.network.dto.PlayerCommand
 import hu.receptor.player.core.common.FleetStagger
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.common.Sleeper
@@ -41,6 +42,8 @@ class SyncCoordinator(
     private val wallClock: WallClock,
     private val playlistSync: PlaylistSync? = null,
     private val playLogUploader: PlayLogUploader? = null,
+    /** Null on a unit with no screen to capture — a bench build, or a test. */
+    private val screenshots: ScreenshotService? = null,
     /** Invoked when a loop is fully downloaded and verified. Phase 3 starts playing it. */
     private val onLoopReady: (Loop) -> Unit = {},
     private val sleeper: Sleeper = Sleeper.Real,
@@ -224,6 +227,11 @@ class SyncCoordinator(
                 is HeartbeatOutcome.Success -> {
                     backoff.reset()
                     intervalSec = outcome.nextHeartbeatSeconds
+                    // Launched, never awaited: a capture and upload must not delay the next
+                    // heartbeat, which is what tells the operator this unit is alive.
+                    if (outcome.commands.isNotEmpty()) {
+                        scope.launch { screenshots?.handle(outcome.commands) }
+                    }
                     sleeper.sleep(intervalSec * 1000L)
                 }
                 is HeartbeatOutcome.Deactivated -> {
@@ -241,7 +249,10 @@ class SyncCoordinator(
     }
 
     private sealed interface HeartbeatOutcome {
-        data class Success(val nextHeartbeatSeconds: Int) : HeartbeatOutcome
+        data class Success(
+            val nextHeartbeatSeconds: Int,
+            val commands: List<PlayerCommand> = emptyList(),
+        ) : HeartbeatOutcome
         data object Deactivated : HeartbeatOutcome
         data object CredentialRejected : HeartbeatOutcome
         data object Retry : HeartbeatOutcome
@@ -282,7 +293,9 @@ class SyncCoordinator(
                     log.w(TAG, "Server reports clock drift: ${response.clockOffsetSec}s")
                 }
                 HeartbeatOutcome.Success(
-                    response.nextHeartbeatSeconds.coerceIn(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC)
+                    nextHeartbeatSeconds =
+                        response.nextHeartbeatSeconds.coerceIn(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC),
+                    commands = PlayerCommand.parseAll(response.commands),
                 )
             },
             onFailure = { error ->

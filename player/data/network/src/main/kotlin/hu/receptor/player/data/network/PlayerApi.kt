@@ -7,8 +7,11 @@ import hu.receptor.player.data.network.dto.PlayLogResponse
 import hu.receptor.player.data.network.dto.PlaylistResponse
 import hu.receptor.player.data.network.dto.RegisterRequest
 import hu.receptor.player.data.network.dto.RegisterResponse
+import hu.receptor.player.data.network.dto.ScreenshotResponse
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.Header
 import retrofit2.http.GET
 import retrofit2.http.POST
 
@@ -38,6 +41,19 @@ interface PlayerApi {
 
     @POST("api/player/playlog")
     suspend fun playLog(@Body body: PlayLogRequest): Response<PlayLogResponse>
+
+    /**
+     * Raw JPEG bytes, answering one screenshot command.
+     *
+     * No multipart and no base64: the server wants the file, and base64 would add a third
+     * to every byte on a metered 2.4 GHz link. `Authorization` is added by the shared
+     * client's interceptor, like every other call here.
+     */
+    @POST("api/player/screenshot")
+    suspend fun screenshot(
+        @Header("X-Request-Id") requestId: String,
+        @Body body: RequestBody,
+    ): Response<ScreenshotResponse>
 
     /** Unauthenticated reachability probe that costs no credential. */
     @GET("api/health")

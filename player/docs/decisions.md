@@ -831,3 +831,44 @@ is not guaranteed to be byte-identical.
 has no rsync, so `kiadas.sh` uploads with `scp` and renames the manifest into place. A test
 release was published through the script, verified via the public URL — manifest `no-cache`,
 APK `Range` → 206, no directory listing — and removed.
+
+## D41 — Screenshots answer a question; they are not a feed
+
+An operator looking at `/lejatszok` can see that a unit is online, on the right playlist and
+reporting plays, and still not know what is on the glass. A screenshot answers that, and only
+that — so it is built as a request/response, never as a stream.
+
+**No new channel.** The command rides on the heartbeat the unit already sends, and the image
+goes back on one POST. No polling loop, no socket, no push service — on this fleet that would
+also mean Play Services, which these AOSP boxes do not have.
+
+**Idempotent on both sides.** The server repeats a command every heartbeat until it has the
+image or the request expires, so `requestId` is the dedupe key: an answered request — or one
+deliberately given up on — is never captured twice. The set of settled ids is bounded and in
+memory; commands live five minutes.
+
+**Nothing is queued to disk.** An image of a screen as it was an hour ago answers nobody's
+question, and a queue of them would compete for the storage the creative cache needs. A
+capture that cannot be uploaded now is dropped and re-requested later, by the server.
+
+**`PixelCopy`, not `getBitmap`.** Video renders on a `SurfaceView` (D19), a separate layer the
+window's canvas cannot see, with the image and status planes above it. So a capture is a copy
+of the video layer plus the visible planes drawn over it. Drawing the view tree alone would
+paint the root's black background over the video — a convincing screenshot of nothing.
+
+**Failure is normal and always cheap.** Between videos, before the surface exists, or with the
+panel asleep, the copy fails; the overlays are drawn on black and that is sent, because a
+black screen is itself the answer the operator is looking for. One capture at a time, three
+attempts per request, and every path wrapped: a screenshot is never worth a frame of playout.
+
+**Size.** Requested dimensions are a bounding box, not an exact size — the fleet's screens are
+portrait 4K and the obvious request is landscape, which would hand back a squashed image.
+Over 128 KB the image is re-encoded once at lower quality, then dropped; a 413 buys exactly
+one smaller retry.
+
+**Not in `docs/player-api.md`.** That copy stays byte-identical to Receptor's (D10), and the
+endpoint is not in it yet. The contract implemented here is: `POST /api/player/screenshot`,
+`X-Request-Id` header, raw `image/jpeg` body, Bearer auth like every other call; 200 with
+`capturedAt`, 409 already fulfilled or expired, 413 too large, 422 rejected. A 409 here means
+something entirely different from a 409 on registration, which is why this endpoint maps its
+own statuses instead of sharing the client's table.

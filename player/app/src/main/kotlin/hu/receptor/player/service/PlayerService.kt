@@ -38,7 +38,9 @@ import hu.receptor.player.feature.sync.PlayLogRecorder
 import hu.receptor.player.feature.sync.PlayLogUploader
 import hu.receptor.player.feature.sync.PlaylistSync
 import hu.receptor.player.feature.sync.RegistrationManager
+import hu.receptor.player.feature.sync.ScreenshotService
 import hu.receptor.player.feature.sync.SyncCoordinator
+import hu.receptor.player.screenshot.ScreenCapture
 import hu.receptor.player.kiosk.KioskActivity
 import hu.receptor.player.kiosk.KioskController
 import hu.receptor.player.playout.PlayoutController
@@ -183,6 +185,7 @@ class PlayerService : Service() {
             wallClock = wallClock,
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
             playLogUploader = PlayLogUploader(apiSource, playLogStoreLazy.get(), correctedClock, log),
+            screenshots = ScreenshotService(apiSource, ScreenCapture.source, log),
             onLoopReady = { loop ->
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")

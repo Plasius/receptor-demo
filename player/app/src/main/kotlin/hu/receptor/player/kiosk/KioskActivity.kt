@@ -29,6 +29,8 @@ import hu.receptor.player.feature.playout.ExoPlayoutSurface
 import hu.receptor.player.feature.playout.PlayoutEngine
 import hu.receptor.player.playout.DisplayRouter
 import hu.receptor.player.playout.PlayoutController
+import hu.receptor.player.screenshot.ScreenCapture
+import hu.receptor.player.screenshot.SurfaceScreenCapturer
 import hu.receptor.player.playout.PlayoutPresentation
 import hu.receptor.player.status.PlayerStatus
 import javax.inject.Inject
@@ -160,6 +162,14 @@ class KioskActivity : AppCompatActivity() {
             statusText.visibility = View.GONE
             Triple(videoPlane, blackPlane, imagePlane)
         }
+
+        // What a screenshot command captures: the video layer plus whatever is drawn above
+        // it on the screen actually showing content.
+        ScreenCapture.current = SurfaceScreenCapturer(
+            videoPlane = planes.first,
+            overlays = listOf(planes.second, planes.third, statusText, diagnosticsPanel),
+            log = log,
+        )
 
         val surface = ExoPlayoutSurface(
             context = this,
@@ -316,6 +326,7 @@ class KioskActivity : AppCompatActivity() {
     override fun onBackPressed() = Unit
 
     override fun onDestroy() {
+        ScreenCapture.current = null
         // The player is released with the Activity. It is created once per Activity, never
         // per slot: a player per slot is the classic signage leak, and the box eventually
         // runs out of MediaCodec instances.

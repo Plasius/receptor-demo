@@ -77,6 +77,7 @@ class FakeReceptorServer {
      */
     var playLogPoison: String? = null
     var forcedMediaStatus: Int? = null
+    var forcedScreenshotStatus: Int? = null
 
     // ---- observable counters ------------------------------------------------------
 
@@ -84,6 +85,7 @@ class FakeReceptorServer {
     val heartbeatRequests = AtomicInteger(0)
     val playLogRequests = AtomicInteger(0)
     val registerRequests = AtomicInteger(0)
+    val screenshotRequests = AtomicInteger(0)
 
     /**
      * The numbers the whole bandwidth requirement turns on: how many media requests were
@@ -105,6 +107,7 @@ class FakeReceptorServer {
     fun mediaRequestCount(hash: String): Int = mediaRequestsByHash[hash] ?: 0
 
     fun resetCounters() {
+        screenshotRequests.set(0); screenshots.clear()
         playlistRequests.set(0); heartbeatRequests.set(0)
         playLogRequests.set(0); registerRequests.set(0)
         mediaRequestsByHash.clear(); mediaBytesServed.set(0); mediaRequestsTotal.set(0)
@@ -162,6 +165,9 @@ class FakeReceptorServer {
                 }
                 path == "/api/player/heartbeat" -> {
                     heartbeatRequests.incrementAndGet(); authed(request) { heartbeat(request) }
+                }
+                path == "/api/player/screenshot" -> {
+                    screenshotRequests.incrementAndGet(); authed(request) { screenshot(request) }
                 }
                 path == "/api/player/playlog" -> {
                     playLogRequests.incrementAndGet(); authed(request) { playLog(request) }
@@ -282,6 +288,30 @@ class FakeReceptorServer {
         )
     }
 
+
+    // ---- screenshot ----------------------------------------------------------------
+
+    /** One upload as the server saw it — raw bytes, not multipart and not base64. */
+    data class ReceivedScreenshot(val requestId: String?, val bytes: Int, val contentType: String?)
+
+    val screenshots: MutableList<ReceivedScreenshot> = java.util.Collections.synchronizedList(mutableListOf())
+
+    private fun screenshot(request: RecordedRequest): MockResponse {
+        // 409 (already fulfilled, expired, superseded) and 413 are the two the player must
+        // tell apart: one means stop, the other means try once more, smaller.
+        forcedScreenshotStatus?.let { return json(it, """{"error":"forced"}""") }
+
+        val requestId = request.getHeader("X-Request-Id")
+        if (requestId.isNullOrBlank()) {
+            return json(422, """{"error":"Invalid request.","issues":["X-Request-Id: Required"]}""")
+        }
+        screenshots += ReceivedScreenshot(
+            requestId = requestId,
+            bytes = request.body.size.toInt(),
+            contentType = request.getHeader("Content-Type"),
+        )
+        return json(200, """{"capturedAt":"${iso(serverTimeMs)}"}""")
+    }
 
     // ---- heartbeat ----------------------------------------------------------------
 
