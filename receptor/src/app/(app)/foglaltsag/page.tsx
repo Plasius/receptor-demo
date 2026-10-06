@@ -28,8 +28,6 @@ type SearchParams = {
   tab?: string;
   from?: string;
   to?: string;
-  /** Preselect a campaign and open the new-booking dialog (link from Kampányok). */
-  campaign?: string;
 };
 
 export default async function FoglaltsagPage({
@@ -70,22 +68,8 @@ export default async function FoglaltsagPage({
   const calendarScreenId =
     tab !== "elerhetoseg" ? (monthScreens.find((s) => s.locationId === one("screen"))?.locationId ?? null) : null;
 
-  const [clients, campaigns, mediaNames, mediaAssets] = await Promise.all([
+  const [clients, mediaAssets] = await Promise.all([
     prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    prisma.campaign.findMany({
-      where: { status: { not: "closed" } },
-      orderBy: { title: "asc" },
-      select: { id: true, title: true, clientId: true },
-    }),
-    prisma.booking
-      .findMany({
-        where: { networkId: network.id },
-        distinct: ["mediaName"],
-        select: { mediaName: true },
-        orderBy: { mediaName: "asc" },
-        take: 50,
-      })
-      .then((rows) => rows.map((r) => r.mediaName)),
     // Deliberately unfiltered: a network mixes screen and totem resolutions, so
     // filtering by dimension here would hide legitimate creatives.
     prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } }),
@@ -94,8 +78,6 @@ export default async function FoglaltsagPage({
   const ctx: BookingFormContext = {
     networkId: network.id,
     clients,
-    campaigns,
-    mediaNames,
     mediaAssets: mediaAssets.map((m) => ({
       id: m.id,
       label:
@@ -156,11 +138,8 @@ export default async function FoglaltsagPage({
         />
         {canEdit && (
           <NewBookingButton
-            key={one("campaign") ?? "new"}
             ctx={ctx}
             defaultLocationIds={calendarScreenId ? [calendarScreenId] : []}
-            defaultCampaignId={campaigns.some((c) => c.id === one("campaign")) ? one("campaign") : undefined}
-            defaultOpen={campaigns.some((c) => c.id === one("campaign"))}
           />
         )}
       </div>

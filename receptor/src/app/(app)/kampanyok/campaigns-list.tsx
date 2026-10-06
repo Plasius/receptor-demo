@@ -350,7 +350,7 @@ export function CampaignsList({
                       variant="outline"
                       size="sm"
                       nativeButton={false}
-                      render={<Link href={`/foglaltsag?campaign=${c.id}`}>Foglalás</Link>}
+                      render={<Link href="/foglaltsag?tab=lista">Foglaltság</Link>}
                     />
                   )}
                   {canEdit && (

@@ -62,7 +62,7 @@ export function SlotCalendar({
     startTransition(async () => {
       const result = await createBookingAction(formData);
       if (result.ok) {
-        toast.success("Foglalás létrehozva.");
+        toast.success("Kampány létrehozva.");
         setDialogState(null);
       } else {
         toast.error(result.error);
@@ -74,7 +74,7 @@ export function SlotCalendar({
     startTransition(async () => {
       const result = await updateBookingAction(bookingId, formData);
       if (result.ok) {
-        toast.success("Foglalás frissítve.");
+        toast.success("Kampány frissítve.");
         setDialogState(null);
       } else {
         toast.error(result.error);
@@ -86,7 +86,7 @@ export function SlotCalendar({
     startTransition(async () => {
       const result = await cancelBookingAction(bookingId);
       if (result.ok) {
-        toast.success("Foglalás lemondva.");
+        toast.success("Kampány lemondva.");
         setDialogState(null);
       } else {
         toast.error(result.error);
@@ -156,7 +156,7 @@ export function SlotCalendar({
             <>
               <DialogHeader>
                 <DialogTitle>
-                  Új foglalás — {dialogState.date}
+                  Új kampány — {dialogState.date}
                 </DialogTitle>
               </DialogHeader>
               <BookingForm
@@ -170,14 +170,13 @@ export function SlotCalendar({
           {dialogState?.mode === "edit" && (
             <>
               <DialogHeader>
-                <DialogTitle>Foglalás szerkesztése</DialogTitle>
+                <DialogTitle>Kampány szerkesztése</DialogTitle>
               </DialogHeader>
               <BookingForm
                 ctx={ctx}
                 initial={{
                   id: dialogState.bookingId,
                   locationIds: dialogState.entry.locationIds,
-                  campaignId: dialogState.entry.campaignId,
                   startDate: dialogState.entry.startDate,
                   endDate: dialogState.entry.endDate,
                   clientId: dialogState.entry.clientId,
@@ -198,7 +197,7 @@ export function SlotCalendar({
                 disabled={pending}
                 onClick={() => handleCancel(dialogState.bookingId)}
               >
-                Foglalás lemondása
+                Kampány lemondása
               </Button>
             </>
           )}

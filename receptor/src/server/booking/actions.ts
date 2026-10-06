@@ -43,12 +43,28 @@ function extractLocationIds(formData: FormData): string[] {
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-/** A campaign-linked booking always bills the campaign's client — the form's client choice is ignored. */
-async function resolveClientId(tx: Tx, data: { clientId: string; campaignId: string | null }): Promise<string> {
-  if (!data.campaignId) return data.clientId;
-  const campaign = await tx.campaign.findUnique({ where: { id: data.campaignId } });
-  if (!campaign) throw new Error("Nincs ilyen kampány.");
-  return campaign.clientId;
+/**
+ * A campaign and its booking are one thing to the operator: creating a
+ * booking creates its campaign, and editing name/client/period keeps the
+ * campaign in step. A campaign shared by several bookings (older data) is
+ * left alone on edit — changing it would silently change its siblings.
+ */
+async function syncCampaign(
+  tx: Tx,
+  data: { clientId: string; mediaName: string; startDate: Date; endDate: Date },
+  actorId: string,
+  campaignId: string | null,
+): Promise<string> {
+  const fields = { clientId: data.clientId, title: data.mediaName, startDate: data.startDate, endDate: data.endDate };
+  if (campaignId) {
+    const siblings = await tx.booking.count({ where: { campaignId } });
+    if (siblings <= 1) await tx.campaign.update({ where: { id: campaignId }, data: fields });
+    return campaignId;
+  }
+  // New campaigns start the usual way: order not yet sent, awaiting a second
+  // person's approval (which gates invoicing, not playout).
+  const campaign = await tx.campaign.create({ data: { ...fields, createdById: actorId } });
+  return campaign.id;
 }
 
 /**
@@ -83,9 +99,9 @@ export async function createBookingAction(formData: FormData): Promise<ActionRes
     const bookingId = await prisma.$transaction(async (tx) => {
       const network = await tx.network.findUnique({ where: { id: data.networkId } });
       if (!network) throw new Error("Nincs ilyen hálózat.");
-      const clientId = await resolveClientId(tx, data);
+      const campaignId = await syncCampaign(tx, data, actor.id, null);
       const booking = await tx.booking.create({
-        data: { ...data, clientId, createdById: actor.id },
+        data: { ...data, campaignId, createdById: actor.id },
       });
       await writeBookingScreens(tx, booking, extractLocationIds(formData));
       await syncBookingMedia(tx, booking.id, extractMediaSequence(formData));
@@ -94,6 +110,7 @@ export async function createBookingAction(formData: FormData): Promise<ActionRes
 
     await writeAuditLog({ userId: actor.id, action: "create", entityType: "Booking", entityId: bookingId });
     revalidatePath("/foglaltsag");
+    revalidatePath("/kampanyok");
     revalidatePath("/dashboard");
     return { ok: true, bookingId };
   } catch (e) {
@@ -120,9 +137,9 @@ export async function updateBookingAction(id: string, formData: FormData): Promi
 
       const network = await tx.network.findUnique({ where: { id: data.networkId } });
       if (!network) throw new Error("Nincs ilyen hálózat.");
-      const clientId = await resolveClientId(tx, data);
+      const campaignId = await syncCampaign(tx, data, actor.id, existing.campaignId);
 
-      const updated = await tx.booking.update({ where: { id }, data: { ...data, clientId } });
+      const updated = await tx.booking.update({ where: { id }, data: { ...data, campaignId } });
       await writeBookingScreens(tx, updated, extractLocationIds(formData));
       await syncBookingMedia(tx, id, extractMediaSequence(formData));
       return existing;
@@ -137,6 +154,7 @@ export async function updateBookingAction(id: string, formData: FormData): Promi
     });
 
     revalidatePath("/foglaltsag");
+    revalidatePath("/kampanyok");
     revalidatePath("/dashboard");
     return { ok: true, bookingId: id };
   } catch (e) {

@@ -15,18 +15,14 @@ import type { ScreenAvailability } from "@/server/booking/queries";
 import { ScreenPicker } from "./screen-picker";
 
 export type MediaOption = { id: string; label: string };
-export type CampaignOption = { id: string; title: string; clientId: string };
 
 /** Everything the form needs that doesn't change per booking — passed once from the page. */
 export type BookingFormContext = {
   networkId: string;
   clients: { id: string; name: string }[];
-  campaigns: CampaignOption[];
-  mediaNames: string[];
   mediaAssets: MediaOption[];
 };
 
-const NO_CAMPAIGN = "__none__";
 
 /**
  * The booking dialog fills the viewport so every screen of the network is
@@ -40,7 +36,6 @@ export type BookingFormValues = {
   networkId: string;
   /** Screens (location ids) the booking runs on. */
   locationIds: string[];
-  campaignId?: string | null;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD, inkluzív
   clientId: string;
@@ -149,7 +144,6 @@ export function BookingForm({
   );
   const [startDate, setStartDate] = useState(initial?.startDate ?? "");
   const [endDate, setEndDate] = useState(initial?.endDate ?? "");
-  const [campaignId, setCampaignId] = useState(initial?.campaignId ?? NO_CAMPAIGN);
   const [clientId, setClientId] = useState(initial?.clientId ?? "");
   const [screens, setScreens] = useState<string[]>(initial?.locationIds ?? []);
   const [availability, setAvailability] = useState<ScreenAvailability[] | null>(null);
@@ -164,8 +158,6 @@ export function BookingForm({
     });
   }, [ctx.networkId, startDate, endDate, initial?.id]);
 
-  const campaign = ctx.campaigns.find((c) => c.id === campaignId);
-  const effectiveClientId = campaign ? campaign.clientId : clientId;
   const blocked = (availability ?? []).some((a) => screens.includes(a.locationId) && a.freeSlots.length === 0);
   const canSubmit =
     !pending &&
@@ -174,13 +166,12 @@ export function BookingForm({
     sequence.length > 0 &&
     screens.length > 0 &&
     !blocked &&
-    !!effectiveClientId;
+    !!clientId;
 
   return (
     <form action={onSubmit} className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]">
       <input type="hidden" name="networkId" value={ctx.networkId} />
-      <input type="hidden" name="campaignId" value={campaign ? campaign.id : ""} />
-      <input type="hidden" name="clientId" value={effectiveClientId} />
+      <input type="hidden" name="clientId" value={clientId} />
 
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-4">
@@ -231,35 +222,15 @@ export function BookingForm({
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="campaign">{hu.campaign.singular}</Label>
-            <Select
-              items={{
-                [NO_CAMPAIGN]: "Nincs kampány",
-                ...Object.fromEntries(ctx.campaigns.map((c) => [c.id, c.title])),
-              }}
-              value={campaignId}
-              onValueChange={(v) => setCampaignId(String(v ?? NO_CAMPAIGN))}
-            >
-              <SelectTrigger id="campaign" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_CAMPAIGN}>Nincs kampány</SelectItem>
-                {ctx.campaigns.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="mediaName">Kampány neve</Label>
+            <Input id="mediaName" name="mediaName" defaultValue={initial?.mediaName} required />
           </div>
           <div className="space-y-2">
             <Label htmlFor="clientId">{hu.client.singular}</Label>
             <Select
               items={Object.fromEntries(ctx.clients.map((c) => [c.id, c.name]))}
-              value={effectiveClientId}
+              value={clientId}
               onValueChange={(v) => setClientId(String(v ?? ""))}
-              disabled={!!campaign}
             >
               <SelectTrigger id="clientId" className="w-full">
                 <SelectValue placeholder="Válasszon ügyfelet" />
@@ -272,24 +243,7 @@ export function BookingForm({
                 ))}
               </SelectContent>
             </Select>
-            {campaign && <p className="text-xs text-muted-foreground">A kampány ügyfele.</p>}
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="mediaName">{hu.booking.mediaName}</Label>
-          <Input
-            id="mediaName"
-            name="mediaName"
-            defaultValue={initial?.mediaName}
-            list="media-name-suggestions"
-            required
-          />
-          <datalist id="media-name-suggestions">
-            {ctx.mediaNames.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
         </div>
 
         <div className="space-y-2">

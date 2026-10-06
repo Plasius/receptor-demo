@@ -12,13 +12,11 @@ import { BookingForm, BOOKING_DIALOG_CLASS, type BookingFormContext } from "./bo
 export function NewBookingButton({
   ctx,
   defaultLocationIds = [],
-  defaultCampaignId,
   defaultOpen = false,
-  label = "Új foglalás",
+  label = "Új kampány",
 }: {
   ctx: BookingFormContext;
   defaultLocationIds?: string[];
-  defaultCampaignId?: string;
   defaultOpen?: boolean;
   label?: string;
 }) {
@@ -29,7 +27,7 @@ export function NewBookingButton({
     startTransition(async () => {
       const result = await createBookingAction(formData);
       if (result.ok) {
-        toast.success("Foglalás létrehozva.");
+        toast.success("Kampány létrehozva.");
         setOpen(false);
       } else {
         toast.error(result.error);
@@ -48,11 +46,11 @@ export function NewBookingButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={BOOKING_DIALOG_CLASS}>
           <DialogHeader>
-            <DialogTitle>Új foglalás</DialogTitle>
+            <DialogTitle>Új kampány</DialogTitle>
           </DialogHeader>
           <BookingForm
             ctx={ctx}
-            initial={{ locationIds: defaultLocationIds, campaignId: defaultCampaignId, startDate: today, endDate: today }}
+            initial={{ locationIds: defaultLocationIds, startDate: today, endDate: today }}
             onSubmit={handleSubmit}
             pending={pending}
           />

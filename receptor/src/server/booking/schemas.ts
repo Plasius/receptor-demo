@@ -10,12 +10,11 @@ import { toMinor } from "@/lib/money";
 export const bookingSchema = z
   .object({
     networkId: z.string().min(1, "Válasszon hálózatot."),
-    /// Optional: a booking may belong to a campaign; its client then comes from the campaign.
-    campaignId: z.string().optional().default(""),
     startDate: z.string().min(1, "Kötelező mező."),
     endDateInclusive: z.string().min(1, "Kötelező mező."),
-    clientId: z.string().optional().default(""),
-    mediaName: z.string().min(1, "Kötelező mező."),
+    clientId: z.string().min(1, "Válasszon ügyfelet."),
+    /// The campaign's name — a booking and its campaign are one thing in the UI.
+    mediaName: z.string().trim().min(1, "Adja meg a kampány nevét."),
     /// The creative actually served to players. Optional: a slot can be sold
     /// before the advertiser supplies the file.
     mediaAssetId: z.string().optional().default(""),
@@ -31,7 +30,6 @@ export const bookingSchema = z
     const endDate = new Date(toDateOnly(data.endDateInclusive).getTime() + 24 * 60 * 60 * 1000);
     return {
       networkId: data.networkId,
-      campaignId: data.campaignId || null,
       startDate,
       endDate,
       clientId: data.clientId,
@@ -46,8 +44,4 @@ export const bookingSchema = z
   .refine((data) => data.endDate > data.startDate, {
     message: "A záródátum a kezdő dátum után kell legyen.",
     path: ["endDateInclusive"],
-  })
-  .refine((data) => data.clientId || data.campaignId, {
-    message: "Válasszon ügyfelet vagy kampányt.",
-    path: ["clientId"],
   });

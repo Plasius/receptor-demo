@@ -72,7 +72,7 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
   function handleCancel(id: string) {
     startTransition(async () => {
       const result = await cancelBookingAction(id);
-      if (result.ok) toast.success("Foglalás lemondva.");
+      if (result.ok) toast.success("Kampány lemondva.");
       else toast.error(result.error);
     });
   }
@@ -123,8 +123,8 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
                     </Button>
                   )}
                   <DeleteButton
-                    title={`${b.clientName} · ${b.screenCodes.length} képernyős foglalás`}
-                    description="Végleges törlés. Csak akkor lehetséges, ha a foglaláshoz nincs lejátszási vagy pénzügyi adat — egyébként mondja le."
+                    title={`${b.clientName} · ${b.screenCodes.length} képernyős kampány`}
+                    description="Végleges törlés. Csak akkor lehetséges, ha a kampányhoz nincs lejátszási vagy pénzügyi adat — egyébként mondja le."
                     onDelete={() => deleteBookingAction(b.id)}
                   />
                 </TableCell>

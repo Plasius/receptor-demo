@@ -9,6 +9,9 @@ import { getCampaignDelivery } from "@/server/signage/queries";
 import { monthRange } from "@/lib/dates";
 import { CampaignsList } from "./campaigns-list";
 import { ClientsSection } from "./clients-section";
+import { NewBookingButton } from "../foglaltsag/new-booking-button";
+import type { BookingFormContext } from "../foglaltsag/booking-form";
+import { INFO_MEDIA_TYPE } from "@/server/info/config";
 
 export default async function KampanyokPage() {
   const user = await requireUser();
@@ -20,18 +23,40 @@ export default async function KampanyokPage() {
   // correct after the 60-day raw-log purge.
   const now = new Date();
   const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
-  const [campaigns, delivery, clients] = await Promise.all([
+  const [campaigns, delivery, clients, network, mediaAssets] = await Promise.all([
     listCampaigns(),
     getCampaignDelivery(monthStart, monthEnd, now),
     prisma.client.findMany({ orderBy: { name: "asc" } }),
+    prisma.network.findFirst({ orderBy: { name: "asc" } }),
+    prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } }),
   ]);
+
+  // A campaign is created together with its booking (screens, period, creatives) —
+  // the same form as on Foglaltság, for the first network; other networks from there.
+  const canBook = can(user.role, "manageBookings") && network !== null;
+  const bookingCtx: BookingFormContext | null = network
+    ? {
+        networkId: network.id,
+        clients: clients.map((c) => ({ id: c.id, name: c.name })),
+        mediaAssets: mediaAssets.map((m) => ({
+          id: m.id,
+          label:
+            m.mediaType === INFO_MEDIA_TYPE
+              ? `${m.filename} (élő infó képernyő)`
+              : `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
+        })),
+      }
+    : null;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={hu.nav.kampanyok}
-        description="Az ügyfél megrendelésétől a lezárásig — egy kampány több hálózaton, több sloton is átívelhet. A számlázás havonta, automatikusan történik minden hónapra, amikor a kampánynak volt aktív slotja."
-      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeader
+          title={hu.nav.kampanyok}
+          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és havi díj egy lépésben. A számlázás havonta, automatikusan történik minden hónapra, amikor a kampány futott."
+        />
+        {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
+      </div>
       <Tabs defaultValue="kampanyok" className="mt-4">
         <TabsList>
           <TabsTrigger value="kampanyok">{hu.nav.kampanyok}</TabsTrigger>
