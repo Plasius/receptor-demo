@@ -192,6 +192,29 @@ describe("getCampaignDeliveryForMonth (FM-03: 97% guarantee)", () => {
     expect(row.expectedPlays).toBe(129_600);
   });
 
+  it("expects plays only from devices on the booked screens, not the whole network", async () => {
+    const network = await createTestNetwork();
+    const booked = await createTestLocation(network.id, "active");
+    const other = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    await createTestDevice({ locationId: booked.id, deviceTypeId: deviceType.id });
+    await createTestDevice({ locationId: other.id, deviceTypeId: deviceType.id });
+    await createTestDevice({ locationId: other.id, deviceTypeId: deviceType.id });
+    const client = await createTestClient();
+    const campaign = await createTestCampaign({ clientId: client.id, startDate: d("2026-09-01"), endDate: d("2026-10-01") });
+    await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      campaignId: campaign.id,
+      slotIndex: 0,
+      locationIds: [booked.id],
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.expectedPlays).toBe(43_200);
+  });
+
   it("counts delivered plays and clears the guarantee at full delivery", async () => {
     const { campaign, network, devices } = await septemberCampaign(1);
     await prisma.playLog.create({

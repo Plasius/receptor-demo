@@ -335,18 +335,24 @@ export async function getDeviceNetwork(deviceId: string) {
   return device?.location.network ?? null;
 }
 
-/** Bookings active on a given day for a network, with their bound media. */
-export async function getActiveBookingsForDate(networkId: string, date: Date): Promise<PlaylistBooking[]> {
-  const rows = await prisma.booking.findMany({
+/**
+ * Bookings a given screen (location) plays on a given day, with its per-screen
+ * slot and bound media. A booking only plays on the screens it was sold for —
+ * two screens on the same network can run different loops.
+ */
+export async function getActiveBookingsForLocation(locationId: string, date: Date): Promise<PlaylistBooking[]> {
+  const rows = await prisma.bookingScreen.findMany({
     where: {
-      networkId,
-      status: { not: "cancelled" },
-      startDate: { lte: date },
-      endDate: { gt: date },
+      locationId,
+      booking: { status: { not: "cancelled" }, startDate: { lte: date }, endDate: { gt: date } },
     },
     include: {
-      mediaAsset: true,
-      bookingMedia: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
+      booking: {
+        include: {
+          mediaAsset: true,
+          bookingMedia: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
+        },
+      },
     },
     orderBy: { slotIndex: "asc" },
   });
@@ -371,9 +377,9 @@ export async function getActiveBookingsForDate(networkId: string, date: Date): P
     heightPx: m.heightPx,
   });
 
-  return rows.map((b) => ({
+  return rows.map(({ slotIndex, booking: b }) => ({
     id: b.id,
-    slotIndex: b.slotIndex,
+    slotIndex,
     startDate: b.startDate,
     campaignId: b.campaignId,
     mediaAsset: b.mediaAsset ? toSource(b.mediaAsset) : null,
@@ -382,9 +388,21 @@ export async function getActiveBookingsForDate(networkId: string, date: Date): P
   }));
 }
 
-/** Number of active devices on a network — the multiplier in expected play counts. */
+/** Number of active devices on a network. */
 export async function countActiveDevices(networkId: string): Promise<number> {
   return prisma.device.count({ where: { active: true, location: { networkId } } });
+}
+
+/** Active devices per location — the multiplier in expected play counts is the devices on a booking's own screens. */
+async function activeDevicesByLocation(): Promise<Map<string, number>> {
+  const rows = await prisma.device.groupBy({ by: ["locationId"], where: { active: true }, _count: { _all: true } });
+  return new Map(rows.map((r) => [r.locationId, r._count._all]));
+}
+
+function devicesOn(locationIds: Iterable<string>, byLocation: Map<string, number>): number {
+  let n = 0;
+  for (const id of locationIds) n += byLocation.get(id) ?? 0;
+  return n;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -401,7 +419,7 @@ export function computeOverlapHours(aStart: Date, aEnd: Date, bStart: Date, bEnd
 
 export type MediaUsage = {
   bookingId: string;
-  slotIndex: number;
+  screenCount: number;
   networkName: string;
   campaignTitle: string | null;
   /** True when this booking references the asset via its rotation list, not the single legacy mediaAssetId. */
@@ -435,7 +453,11 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
       fallbackForNetworks: { select: { name: true } },
       bookings: {
         where: { status: { not: "cancelled" } },
-        include: { network: { select: { name: true } }, campaign: { select: { title: true } } },
+        include: {
+          network: { select: { name: true } },
+          campaign: { select: { title: true } },
+          _count: { select: { screens: true } },
+        },
       },
       bookingMedia: {
         where: { booking: { status: { not: "cancelled" } } },
@@ -443,8 +465,8 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
           booking: {
             select: {
               id: true,
-              slotIndex: true,
               network: { select: { name: true } },
+              _count: { select: { screens: true } },
               campaign: { select: { title: true } },
             },
           },
@@ -470,14 +492,14 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     usedBy: [
       ...a.bookings.map((b) => ({
         bookingId: b.id,
-        slotIndex: b.slotIndex,
+        screenCount: b._count.screens,
         networkName: b.network.name,
         campaignTitle: b.campaign?.title ?? null,
         rotation: false,
       })),
       ...a.bookingMedia.map((bm) => ({
         bookingId: bm.booking.id,
-        slotIndex: bm.booking.slotIndex,
+        screenCount: bm.booking._count.screens,
         networkName: bm.booking.network.name,
         campaignTitle: bm.booking.campaign?.title ?? null,
         rotation: true,
@@ -518,8 +540,8 @@ const CLOCK_DRIFT_WARNING_SEC = 60;
 /**
  * The player fleet with derived runtime state.
  *
- * The expected playlist version is resolved per network (not per device), so a
- * network's loop is only computed once however many screens it has.
+ * The expected playlist version is resolved per screen (location): bookings
+ * target individual screens, so two screens on one network can differ.
  */
 export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> {
   const devices = await prisma.device.findMany({
@@ -527,21 +549,22 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
     include: { location: { include: { network: true } } },
   });
 
-  const versionByNetwork = new Map<string, string>();
-  for (const networkId of new Set(devices.map((d) => d.location.networkId))) {
-    const network = devices.find((d) => d.location.networkId === networkId)!.location.network;
+  const versionByLocation = new Map<string, string>();
+  for (const d of devices) {
+    if (versionByLocation.has(d.locationId)) continue;
+    const network = d.location.network;
     const loop = {
       slotCount: network.slotCount,
       slotDurationSec: network.slotDurationSec,
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
-    const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(networkId, now), now);
-    versionByNetwork.set(networkId, hashPlaylist(loop, slots));
+    const slots = buildPlaylistSlots(loop, await getActiveBookingsForLocation(d.locationId, now), now);
+    versionByLocation.set(d.locationId, hashPlaylist(loop, slots));
   }
 
   return devices.map((d) => {
     const status = deriveDeviceStatus(d, now);
-    const currentPlaylistVersion = versionByNetwork.get(d.location.networkId) ?? null;
+    const currentPlaylistVersion = versionByLocation.get(d.locationId) ?? null;
     return {
       id: d.id,
       assetId: d.assetId,
@@ -606,24 +629,19 @@ export async function getCampaignDeliveryForMonth(
       startDate: { lt: monthEnd },
       endDate: { gt: monthStart },
     },
-    include: { network: true },
+    include: { network: true, screens: { select: { locationId: true } } },
   });
 
-  const deviceCountCache = new Map<string, number>();
+  const byLocation = await activeDevicesByLocation();
   const expectedByCampaign = new Map<string, number>();
 
   for (const booking of bookings) {
     if (!booking.campaignId) continue;
-    let deviceCount = deviceCountCache.get(booking.networkId);
-    if (deviceCount === undefined) {
-      deviceCount = await countActiveDevices(booking.networkId);
-      deviceCountCache.set(booking.networkId, deviceCount);
-    }
     const hours = computeOverlapHours(booking.startDate, booking.endDate, monthStart, monthEnd);
     const expected = computeExpectedPlayCount({
       playsPerHourPerSlot: computePlaysPerHourPerSlot(booking.network.slotCount, booking.network.slotDurationSec),
       hours,
-      deviceCount,
+      deviceCount: devicesOn(booking.screens.map((x) => x.locationId), byLocation),
     });
     expectedByCampaign.set(booking.campaignId, (expectedByCampaign.get(booking.campaignId) ?? 0) + expected);
   }
@@ -684,36 +702,37 @@ export async function computeCampaignNetworkAggregates(
       startDate: { lt: monthEnd },
       endDate: { gt: monthStart },
     },
-    include: { network: true },
+    include: { network: true, screens: { select: { locationId: true } } },
   });
 
-  const deviceCounts = new Map<string, number>();
-  for (const networkId of new Set([...bookings.map((b) => b.networkId), ...delivered.map((d) => d.networkId)])) {
-    deviceCounts.set(networkId, await countActiveDevices(networkId));
-  }
-
+  const byLocation = await activeDevicesByLocation();
   const key = (campaignId: string, networkId: string) => `${campaignId}::${networkId}`;
   const rows = new Map<string, CampaignNetworkAggregate>();
+  const screensByKey = new Map<string, Set<string>>();
 
   for (const booking of bookings) {
     if (!booking.campaignId) continue;
     const k = key(booking.campaignId, booking.networkId);
-    const deviceCount = deviceCounts.get(booking.networkId) ?? 0;
+    const locationIds = booking.screens.map((x) => x.locationId);
     const expected = computeExpectedPlayCount({
       playsPerHourPerSlot: computePlaysPerHourPerSlot(booking.network.slotCount, booking.network.slotDurationSec),
       hours: computeOverlapHours(booking.startDate, booking.endDate, monthStart, monthEnd),
-      deviceCount,
+      deviceCount: devicesOn(locationIds, byLocation),
     });
+    const screens = screensByKey.get(k) ?? new Set<string>();
+    locationIds.forEach((id) => screens.add(id));
+    screensByKey.set(k, screens);
     const existing = rows.get(k);
     rows.set(k, {
       campaignId: booking.campaignId,
       networkId: booking.networkId,
-      // A campaign may hold several slots on one network; each is sold separately.
+      // A campaign may hold several bookings on one network; each is sold separately.
       expectedPlayCount: (existing?.expectedPlayCount ?? 0) + expected,
       playCount: existing?.playCount ?? 0,
       playedMs: existing?.playedMs ?? 0,
       deliveryRatio: 0,
-      deviceCount,
+      // Distinct screens the campaign is on in this network.
+      deviceCount: devicesOn(screens, byLocation),
     });
   }
 
@@ -728,7 +747,7 @@ export async function computeCampaignNetworkAggregates(
       playCount: row._sum.playCount ?? 0,
       playedMs: row._sum.playedMs ?? 0,
       deliveryRatio: 0,
-      deviceCount: existing?.deviceCount ?? deviceCounts.get(row.networkId) ?? 0,
+      deviceCount: existing?.deviceCount ?? (await countActiveDevices(row.networkId)),
     });
   }
 

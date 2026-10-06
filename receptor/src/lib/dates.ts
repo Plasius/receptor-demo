@@ -1,10 +1,8 @@
 import {
   addDays,
   differenceInCalendarDays,
-  eachDayOfInterval,
   formatISO,
   isBefore,
-  isEqual,
   max as dateMax,
   min as dateMin,
   parseISO,
@@ -116,7 +114,13 @@ export function addWorkingDays(date: Date, days: number): Date {
   return result;
 }
 
+/**
+ * UTC-midnight days in [start, end). Stepped in UTC on purpose: date-fns'
+ * eachDayOfInterval works in local time and would shift every day on a
+ * non-UTC machine.
+ */
 export function daysInRange(start: Date, end: Date): Date[] {
-  if (isEqual(start, end)) return [];
-  return eachDayOfInterval({ start, end: addDays(end, -1) });
+  const days: Date[] = [];
+  for (let t = start.getTime(); t < end.getTime(); t += 24 * 60 * 60 * 1000) days.push(new Date(t));
+  return days;
 }

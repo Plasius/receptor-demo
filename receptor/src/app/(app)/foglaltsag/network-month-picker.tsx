@@ -22,14 +22,21 @@ function shiftMonth(year: number, month0: number, delta: number) {
   return { year: d.getUTCFullYear(), month0: d.getUTCMonth() };
 }
 
+const ALL_SCREENS = "__all__";
+
 export function NetworkMonthPicker({
   networks,
   selectedNetworkId,
+  screens,
+  selectedScreenId,
   year,
   month0,
 }: {
   networks: { id: string; name: string }[];
   selectedNetworkId: string;
+  screens: { locationId: string; label: string }[];
+  /** null = whole-network overview. */
+  selectedScreenId: string | null;
   year: number;
   month0: number;
 }) {
@@ -37,12 +44,15 @@ export function NetworkMonthPicker({
   const prev = shiftMonth(year, month0, -1);
   const next = shiftMonth(year, month0, 1);
 
-  function buildHref(params: { network?: string; year?: number; month0?: number }) {
+  function buildHref(params: { network?: string; screen?: string | null; year?: number; month0?: number }) {
     const search = new URLSearchParams({
       network: params.network ?? selectedNetworkId,
       year: String(params.year ?? year),
       month: String((params.month0 ?? month0) + 1),
     });
+    // Switching network drops the screen; otherwise keep the current one unless overridden.
+    const screen = params.network ? null : params.screen !== undefined ? params.screen : selectedScreenId;
+    if (screen) search.set("screen", screen);
     return `/foglaltsag?${search.toString()}`;
   }
 
@@ -60,6 +70,26 @@ export function NetworkMonthPicker({
           {networks.map((n) => (
             <SelectItem key={n.id} value={n.id}>
               {n.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <Select
+        items={{ [ALL_SCREENS]: "Összes képernyő", ...Object.fromEntries(screens.map((s) => [s.locationId, s.label])) }}
+        value={selectedScreenId ?? ALL_SCREENS}
+        onValueChange={(v: string | null) =>
+          v && router.push(buildHref({ screen: v === ALL_SCREENS ? null : v }))
+        }
+      >
+        <SelectTrigger className="w-72">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_SCREENS}>Összes képernyő</SelectItem>
+          {screens.map((s) => (
+            <SelectItem key={s.locationId} value={s.locationId}>
+              {s.label}
             </SelectItem>
           ))}
         </SelectContent>

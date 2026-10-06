@@ -7,7 +7,7 @@ import { writeAuditLog } from "@/server/audit/log";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { saveFile } from "@/server/storage/adapter";
 import { enqueueJob } from "@/server/jobs/queue";
-import { findConflictingBooking } from "@/server/booking/queries";
+import { writeBookingScreens } from "@/server/booking/queries";
 import { approveExtractionSchema, approveCostInvoiceSchema } from "@/server/extraction/schemas";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -124,39 +124,34 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
         const network = await tx.network.findUnique({ where: { id: segment.networkId } });
         if (!network) throw new Error("Nincs ilyen hálózat.");
 
-        for (const slotIndex of segment.slotIndices) {
-          if (slotIndex >= network.slotCount) {
-            throw new Error(`Érvénytelen slot: a(z) ${network.name} hálózaton csak ${network.slotCount} slot van.`);
-          }
-          const conflict = await findConflictingBooking(tx, {
-            networkId: segment.networkId,
-            slotIndex,
-            startDate: segment.startDate,
-            endDate: segment.endDate,
-          });
-          if (conflict) {
-            throw new Error(
-              `Ütközés: a(z) ${network.name} hálózat ${slotIndex + 1}. slotja ebben az időszakban már foglalt (${conflict.client.name}, ${conflict.mediaName}).`,
-            );
-          }
-        }
+        const locationIds =
+          segment.locationIds.length > 0
+            ? segment.locationIds
+            : (
+                await tx.location.findMany({
+                  where: { networkId: network.id, status: { not: "closed" } },
+                  select: { id: true },
+                })
+              ).map((l) => l.id);
 
-        const perSlotPriceMinor = Math.round(segment.priceMinorTotal / segment.slotIndices.length);
-        for (const slotIndex of segment.slotIndices) {
-          await tx.booking.create({
+        // Each spot is its own booking; later spots see the earlier ones in this
+        // transaction, so every spot lands on a different slot of each screen.
+        const perSpotPriceMinor = Math.round(segment.priceMinorTotal / segment.spots);
+        for (let i = 0; i < segment.spots; i++) {
+          const booking = await tx.booking.create({
             data: {
               networkId: segment.networkId,
-              slotIndex,
               startDate: segment.startDate,
               endDate: segment.endDate,
               mediaName: data.title,
               clientId,
               campaignId: campaign.id,
-              priceMinor: perSlotPriceMinor,
+              priceMinor: perSpotPriceMinor,
               status: "confirmed",
               createdById: actor.id,
             },
           });
+          await writeBookingScreens(tx, booking, locationIds);
         }
       }
 

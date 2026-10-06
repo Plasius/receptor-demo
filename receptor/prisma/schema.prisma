@@ -142,25 +142,25 @@ model Network {
 /// alternativeSiteClaimStatus: "none" | "opened" | "waived" — REQ-M1-07: egy
 /// helyszín nem zárható le anélkül, hogy ez "opened" vagy "waived" ne legyen.
 model Location {
-  id            String    @id @default(cuid())
-  networkId     String
-  network       Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  name          String
-  address       String?
-  city          String?
+  id               String    @id @default(cuid())
+  networkId        String
+  network          Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  name             String
+  address          String?
+  city             String?
   /// For the optional map view on /torzsadatok's device list. Nullable: most
   /// locations are entered from an address, not a map click, and geocoding
   /// happens as a separate step, not at creation time.
-  latitude      Float?
-  longitude     Float?
-  note          String?
+  latitude         Float?
+  longitude        Float?
+  note             String?
   /// Bérbeadónak befizetett kaució — nem az elszámolás része, csak
   /// nyilvántartás arra, hogy a felmondáskor mennyi jár vissza.
   depositPaidMinor Int?
-  status        String    @default("planned")
-  openedAt      DateTime?
-  closedAt      DateTime?
-  closureReason String?
+  status           String    @default("planned")
+  openedAt         DateTime?
+  closedAt         DateTime?
+  closureReason    String?
 
   alternativeSiteClaimStatus String    @default("none")
   alternativeSiteClaimNotes  String?
@@ -178,6 +178,7 @@ model Location {
   agreements             LocationAgreement[]
   statusHistory          LocationStatusHistory[]
   landlordPaymentLines   LandlordPaymentLine[]
+  bookingScreens         BookingScreen[]
 
   @@index([networkId])
 }
@@ -443,10 +444,10 @@ model Device {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  screenshot     DeviceScreenshot?
-  capex          DeviceCapex[]
-  playLogs       PlayLog[]
-  bandwidthLogs  DeviceBandwidthLog[]
+  screenshot    DeviceScreenshot?
+  capex         DeviceCapex[]
+  playLogs      PlayLog[]
+  bandwidthLogs DeviceBandwidthLog[]
 
   @@index([locationId])
   @@index([deviceTypeId])
@@ -581,14 +582,14 @@ model Campaign {
 // ─────────────────────────────────────────────────────────────────────────
 
 /// status: "tentative" | "confirmed" | "cancelled"
-/// A foglalási időszak fél-nyitott: [startDate, endDate). Ütközés csak azonos
-/// networkId + slotIndex mellett, átfedő [startDate, endDate) intervallumon,
-/// status != "cancelled" esetén áll fenn.
+/// A foglalási időszak fél-nyitott: [startDate, endDate). Egy foglalás egy
+/// hálózaton belül a kiválasztott képernyőkre (BookingScreen) szól, képernyőnként
+/// egy-egy automatikusan kiosztott slottal. Ütközés azonos helyszín + slot mellett,
+/// átfedő időszakon, status != "cancelled" esetén áll fenn.
 model Booking {
   id           String      @id @default(cuid())
   networkId    String
   network      Network     @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  slotIndex    Int
   startDate    DateTime
   endDate      DateTime
   mediaName    String
@@ -613,14 +614,6 @@ model Booking {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  /// Kreatív-ellenőrzés eredménye — a videófájlt magát NEM tároljuk, csak az
-  /// ellenőrzés kimenetét. status: "passed" | "failed" | null (még nem
-  /// ellenőrizve). details JSON: talált felbontás/formátum/hossz és a
-  /// hálózat eszközeivel való egyezés részletei.
-  creativeCheckStatus  String?
-  creativeCheckDetails String?
-  creativeCheckedAt    DateTime?
-
   /// How many full network-loop cycles each item in bookingMedia plays before
   /// rotating to the next one. Meaningless (and unused) while bookingMedia is
   /// empty — a booking with only the single legacy mediaAssetId always plays
@@ -630,11 +623,27 @@ model Booking {
   financeEntries FinanceEntry[]
   playLogs       PlayLog[]
   bookingMedia   BookingMedia[]
+  screens        BookingScreen[]
 
-  @@index([networkId, slotIndex, startDate, endDate])
+  @@index([networkId, startDate, endDate])
   @@index([clientId])
   @@index([campaignId])
   @@index([mediaAssetId])
+}
+
+/// Egy foglalás egy képernyője (helyszíne) és az ott automatikusan kiosztott
+/// slot. A helyszín az eladási egység — az eszköz cserélhető anélkül, hogy a
+/// foglalás változna. Restrict: foglalással rendelkező helyszín nem törölhető.
+model BookingScreen {
+  id         String   @id @default(cuid())
+  bookingId  String
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  slotIndex  Int
+
+  @@unique([bookingId, locationId])
+  @@index([locationId, slotIndex])
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -667,7 +676,7 @@ model MediaAsset {
 
   bookings            Booking[]
   playLogs            PlayLog[]
-  fallbackForNetworks Network[] @relation("NetworkFallbackMedia")
+  fallbackForNetworks Network[]      @relation("NetworkFallbackMedia")
   bookingMedia        BookingMedia[]
 
   @@index([mediaType])
@@ -890,12 +899,12 @@ model CashFlowLineItem {
 }
 
 model CashFlowEntry {
-  id         String           @id @default(cuid())
-  lineItemId String
-  lineItem   CashFlowLineItem @relation(fields: [lineItemId], references: [id], onDelete: Cascade)
+  id          String           @id @default(cuid())
+  lineItemId  String
+  lineItem    CashFlowLineItem @relation(fields: [lineItemId], references: [id], onDelete: Cascade)
   /// Mindig a hónap 1. napja (UTC).
   month       DateTime
-  amountMinor Int      @default(0)
+  amountMinor Int              @default(0)
 
   updatedById String?
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
@@ -909,10 +918,10 @@ model CashFlowEntry {
 /// jegyzetfüzet a csapatnak (pl. "miért nőtt meg a bérleti díj márciusban"),
 /// nem egy adott sorhoz/cellához kötve.
 model CashFlowComment {
-  id     String @id @default(cuid())
+  id     String  @id @default(cuid())
   body   String
   userId String?
-  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 }
@@ -923,13 +932,13 @@ model CashFlowComment {
 /// szabad szöveg), és ez csak referencia/dokumentáció a CashFlowEntry-khez
 /// képest, nem hajt élő újraszámolást.
 model Assumption {
-  id    String @id @default(cuid())
+  id      String  @id @default(cuid())
   /// A forrás-lap szekciócíme (pl. "TIMELINE", "TAX & ÁFA") — csoportosításra.
   section String
   label   String
   value   String
   note    String?
-  order   Int    @default(0)
+  order   Int     @default(0)
 
   updatedById String?
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)

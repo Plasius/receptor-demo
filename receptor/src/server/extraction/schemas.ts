@@ -15,10 +15,13 @@ export const CAMPAIGN_STATUSES = [
 const campaignSegmentSchema = z
   .object({
     networkId: z.string().min(1, "Válasszon hálózatot."),
-    slotIndices: z.array(z.coerce.number().int().min(0)).min(1, "Válasszon legalább egy slotot."),
+    /** Spots per loop on each screen; each becomes its own booking with an auto-assigned slot per screen. */
+    spots: z.coerce.number().int().min(1, "Legalább egy spot kell."),
+    /** Screens to book; omitted/empty means every (non-closed) screen of the network. */
+    locationIds: z.array(z.string()).optional().default([]),
     startDate: z.string().min(1, "Kötelező mező."),
     endDateInclusive: z.string().min(1, "Kötelező mező."),
-    /** A szegmens (hálózat) HAVI díja összesen — a kiválasztott slotok között egyenlően osztva. */
+    /** A szegmens (hálózat) HAVI díja összesen — a spotok (foglalások) között egyenlően osztva. */
     priceMajor: z.coerce.number().min(0),
   })
   .transform((seg) => {
@@ -26,7 +29,8 @@ const campaignSegmentSchema = z
     const endDate = new Date(toDateOnly(seg.endDateInclusive).getTime() + 24 * 60 * 60 * 1000);
     return {
       networkId: seg.networkId,
-      slotIndices: [...new Set(seg.slotIndices)],
+      spots: seg.spots,
+      locationIds: [...new Set(seg.locationIds)],
       startDate,
       endDate,
       priceMinorTotal: toMinor(seg.priceMajor),

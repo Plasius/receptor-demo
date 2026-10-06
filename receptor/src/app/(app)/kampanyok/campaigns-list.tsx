@@ -8,6 +8,7 @@ import {
   setFirstPublicationDateAction,
   recordProofSentAction,
   recordAcceptanceAction, deleteCampaignAction } from "@/server/campaign/actions";
+import Link from "next/link";
 import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -343,7 +344,15 @@ export function CampaignsList({
                 <TableCell className="max-w-[220px] whitespace-normal align-top">
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
                 </TableCell>
-                <TableCell className="text-right align-top">
+                <TableCell className="space-y-1 text-right align-top">
+                  {canEdit && c.status !== "closed" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      nativeButton={false}
+                      render={<Link href={`/foglaltsag?campaign=${c.id}`}>Foglalás</Link>}
+                    />
+                  )}
                   {canEdit && (
                     <DeleteButton
                       title={c.title}

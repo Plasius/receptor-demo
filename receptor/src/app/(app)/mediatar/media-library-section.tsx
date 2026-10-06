@@ -31,7 +31,7 @@ type MediaRow = {
   uploadedByName: string | null;
   usedBy: {
     bookingId: string;
-    slotIndex: number;
+    screenCount: number;
     networkName: string;
     campaignTitle: string | null;
     rotation: boolean;
@@ -246,7 +246,7 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     {a.usedBy.map((u) => (
                       <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
                         {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} ·{" "}
-                        {u.slotIndex + 1}. slot
+                        {u.screenCount} képernyő
                         {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
                       </p>
                     ))}

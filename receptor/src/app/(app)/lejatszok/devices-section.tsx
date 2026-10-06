@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { toast } from "sonner";
 import { List, Map as MapIcon } from "lucide-react";
 import {
@@ -82,6 +83,7 @@ type Device = {
   assetId: string;
   locationId: string;
   locationName: string;
+  networkId: string;
   networkName: string;
   deviceTypeId: string;
   deviceTypeName: string;
@@ -848,6 +850,12 @@ export function DevicesSection({
                           </Button>
                         )}
                         {d.status !== "unregistered" && <ScreenshotDialog device={d} canEdit={canEdit} />}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          nativeButton={false}
+                          render={<Link href={`/foglaltsag?network=${d.networkId}&screen=${d.locationId}`}>Naptár</Link>}
+                        />
                         <CapexDialog device={d} documents={documents} />
                         <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
                           {hu.common.edit}

@@ -114,9 +114,11 @@ the resolution held in master data; a mismatch raises a data-quality exception b
 
 **Auth:** Bearer. This is the source of the playout loop.
 
-The server resolves the device's network via `Device → Location → Network`, then builds the
-slot list from `Booking` rows valid for the current day (`status != cancelled`,
-`startDate <= today < endDate`).
+The server resolves the loop geometry from the device's network (`Device → Location → Network`),
+then builds the slot list from the bookings **on the device's own screen** (`BookingScreen` rows
+for its location, whose `Booking` is valid for the current day: `status != cancelled`,
+`startDate <= today < endDate`). Bookings are sold per screen, so two screens in the same
+network can play different loops; the loop timing (slot count, length, start) is still shared.
 
 ```jsonc
 // 200 response

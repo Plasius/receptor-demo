@@ -110,6 +110,8 @@ export async function createTestBooking(params: {
   networkId: string;
   clientId: string;
   slotIndex: number;
+  /** Screens the booking runs on; defaults to every location in the network. */
+  locationIds?: string[];
   startDate: Date;
   endDate: Date;
   campaignId?: string;
@@ -117,11 +119,14 @@ export async function createTestBooking(params: {
   mediaName?: string;
   priceMinor?: number;
 }) {
+  const locationIds =
+    params.locationIds ??
+    (await prisma.location.findMany({ where: { networkId: params.networkId }, select: { id: true } })).map((l) => l.id);
   return prisma.booking.create({
     data: {
       networkId: params.networkId,
       clientId: params.clientId,
-      slotIndex: params.slotIndex,
+      screens: { create: locationIds.map((locationId) => ({ locationId, slotIndex: params.slotIndex })) },
       startDate: params.startDate,
       endDate: params.endDate,
       campaignId: params.campaignId,

@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
 import { monthRange } from "@/lib/dates";
 import {
-  getActiveBookingsForDate,
+  getActiveBookingsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
@@ -248,7 +248,7 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     slotDurationSec: network.slotDurationSec,
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveBookingsForDate(network.id, now), now);
+  const slots = buildPlaylistSlots(loop, await getActiveBookingsForLocation(device.locationId, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
   const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
 

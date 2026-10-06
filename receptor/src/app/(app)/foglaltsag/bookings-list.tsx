@@ -21,7 +21,8 @@ import { hu } from "@/lib/hu";
 
 type BookingRow = {
   id: string;
-  slotIndex: number;
+  /** Device codes of the booked screens, sorted. */
+  screenCodes: string[];
   startDate: string;
   endDate: string;
   mediaName: string;
@@ -37,10 +38,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function toCsv(rows: BookingRow[]): string {
-  const header = ["Slot", "Kezdete", "Vége", "Ügyfél", "Média", "Ár (Ft)", "Státusz"];
+  const header = ["Képernyők", "Kezdete", "Vége", "Ügyfél", "Média", "Ár (Ft)", "Státusz"];
   const lines = rows.map((r) =>
     [
-      r.slotIndex + 1,
+      r.screenCodes.join(", "),
       r.startDate,
       r.endDate,
       r.clientName,
@@ -87,7 +88,7 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Slot</TableHead>
+            <TableHead>Képernyők</TableHead>
             <TableHead>{hu.common.from}</TableHead>
             <TableHead>{hu.common.to}</TableHead>
             <TableHead>{hu.client.singular}</TableHead>
@@ -100,7 +101,7 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
         <TableBody>
           {bookings.map((b) => (
             <TableRow key={b.id}>
-              <TableCell>{b.slotIndex + 1}.</TableCell>
+              <TableCell title={b.screenCodes.join(", ")}>{b.screenCodes.length}</TableCell>
               <TableCell>{formatDate(b.startDate)}</TableCell>
               <TableCell>{formatDate(b.endDate)}</TableCell>
               <TableCell>{b.clientName}</TableCell>
@@ -122,7 +123,7 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
                     </Button>
                   )}
                   <DeleteButton
-                    title={`${b.clientName} · ${b.slotIndex + 1}. slot foglalás`}
+                    title={`${b.clientName} · ${b.screenCodes.length} képernyős foglalás`}
                     description="Végleges törlés. Csak akkor lehetséges, ha a foglaláshoz nincs lejátszási vagy pénzügyi adat — egyébként mondja le."
                     onDelete={() => deleteBookingAction(b.id)}
                   />

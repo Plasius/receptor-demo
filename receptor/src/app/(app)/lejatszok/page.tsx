@@ -43,6 +43,7 @@ export default async function LejatszokPage() {
       assetId: d.assetId,
       locationId: d.locationId,
       locationName: d.location.name,
+      networkId: d.location.networkId,
       networkName: d.location.network.name,
       deviceTypeId: d.deviceTypeId,
       deviceTypeName: d.deviceType.name,

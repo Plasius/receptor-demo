@@ -5,7 +5,8 @@ import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
-import { findConflictingBooking } from "@/server/booking/queries";
+import { getScreenAvailability, writeBookingScreens, type ScreenAvailability } from "@/server/booking/queries";
+import { toDateOnly } from "@/lib/dates";
 import { bookingSchema } from "@/server/booking/schemas";
 
 export type ActionResult = { ok: true; bookingId?: string } | { ok: false; error: string };
@@ -33,6 +34,21 @@ function extractMediaSequence(formData: FormData): string[] {
   // with nothing to play is not a valid booking, it's an empty reservation.
   if (sequence.length === 0) throw new Error("Adjon meg legalább egy kreatívot.");
   return sequence;
+}
+
+/** Selected screens — several same-named "locationIds" fields, so read with getAll() like mediaSequence. */
+function extractLocationIds(formData: FormData): string[] {
+  return [...new Set(formData.getAll("locationIds").map(String).filter(Boolean))];
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** A campaign-linked booking always bills the campaign's client — the form's client choice is ignored. */
+async function resolveClientId(tx: Tx, data: { clientId: string; campaignId: string | null }): Promise<string> {
+  if (!data.campaignId) return data.clientId;
+  const campaign = await tx.campaign.findUnique({ where: { id: data.campaignId } });
+  if (!campaign) throw new Error("Nincs ilyen kampány.");
+  return campaign.clientId;
 }
 
 /**
@@ -67,25 +83,11 @@ export async function createBookingAction(formData: FormData): Promise<ActionRes
     const bookingId = await prisma.$transaction(async (tx) => {
       const network = await tx.network.findUnique({ where: { id: data.networkId } });
       if (!network) throw new Error("Nincs ilyen hálózat.");
-      if (data.slotIndex >= network.slotCount) {
-        throw new Error(`Érvénytelen slot: a hálózaton csak ${network.slotCount} slot van.`);
-      }
-      if (data.status !== "cancelled") {
-        const conflict = await findConflictingBooking(tx, {
-          networkId: data.networkId,
-          slotIndex: data.slotIndex,
-          startDate: data.startDate,
-          endDate: data.endDate,
-        });
-        if (conflict) {
-          throw new Error(
-            `Ütközés: a(z) ${data.slotIndex + 1}. slot ebben az időszakban már foglalt (${conflict.client.name}, ${conflict.mediaName}).`,
-          );
-        }
-      }
+      const clientId = await resolveClientId(tx, data);
       const booking = await tx.booking.create({
-        data: { ...data, createdById: actor.id },
+        data: { ...data, clientId, createdById: actor.id },
       });
+      await writeBookingScreens(tx, booking, extractLocationIds(formData));
       await syncBookingMedia(tx, booking.id, extractMediaSequence(formData));
       return booking.id;
     });
@@ -118,25 +120,10 @@ export async function updateBookingAction(id: string, formData: FormData): Promi
 
       const network = await tx.network.findUnique({ where: { id: data.networkId } });
       if (!network) throw new Error("Nincs ilyen hálózat.");
-      if (data.slotIndex >= network.slotCount) {
-        throw new Error(`Érvénytelen slot: a hálózaton csak ${network.slotCount} slot van.`);
-      }
-      if (data.status !== "cancelled") {
-        const conflict = await findConflictingBooking(tx, {
-          networkId: data.networkId,
-          slotIndex: data.slotIndex,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          excludeBookingId: id,
-        });
-        if (conflict) {
-          throw new Error(
-            `Ütközés: a(z) ${data.slotIndex + 1}. slot ebben az időszakban már foglalt (${conflict.client.name}, ${conflict.mediaName}).`,
-          );
-        }
-      }
+      const clientId = await resolveClientId(tx, data);
 
-      await tx.booking.update({ where: { id }, data });
+      const updated = await tx.booking.update({ where: { id }, data: { ...data, clientId } });
+      await writeBookingScreens(tx, updated, extractLocationIds(formData));
       await syncBookingMedia(tx, id, extractMediaSequence(formData));
       return existing;
     });
@@ -205,4 +192,25 @@ export async function deleteBookingAction(id: string): Promise<ActionResult> {
   revalidatePath("/foglaltsag");
   revalidatePath("/kampanyok");
   return { ok: true };
+}
+
+export type AvailabilityResult = { ok: true; screens: ScreenAvailability[] } | { ok: false; error: string };
+
+/**
+ * Per-screen availability for the booking form's screen picker. Called when the
+ * dates change (on demand, never polled). `endDateInclusive` follows the form's
+ * inclusive end date; `excludeBookingId` makes the edited booking's own slots free.
+ */
+export async function getScreenAvailabilityAction(
+  networkId: string,
+  startDate: string,
+  endDateInclusive: string,
+  excludeBookingId?: string,
+): Promise<AvailabilityResult> {
+  await requirePermission("manageBookings");
+  if (!startDate || !endDateInclusive) return { ok: false, error: "Adja meg az időszakot." };
+  const start = toDateOnly(startDate);
+  const end = new Date(toDateOnly(endDateInclusive).getTime() + 24 * 60 * 60 * 1000);
+  if (!(end > start)) return { ok: false, error: "A záródátum a kezdő dátum után kell legyen." };
+  return { ok: true, screens: await getScreenAvailability(prisma, networkId, start, end, { excludeBookingId }) };
 }

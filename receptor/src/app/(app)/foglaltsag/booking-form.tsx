@@ -1,28 +1,46 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { DialogFooter } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
+import { getScreenAvailabilityAction } from "@/server/booking/actions";
+import type { ScreenAvailability } from "@/server/booking/queries";
+import { ScreenPicker } from "./screen-picker";
 
 export type MediaOption = { id: string; label: string };
+export type CampaignOption = { id: string; title: string; clientId: string };
+
+/** Everything the form needs that doesn't change per booking — passed once from the page. */
+export type BookingFormContext = {
+  networkId: string;
+  clients: { id: string; name: string }[];
+  campaigns: CampaignOption[];
+  mediaNames: string[];
+  mediaAssets: MediaOption[];
+};
+
+const NO_CAMPAIGN = "__none__";
+
+/**
+ * The booking dialog fills the viewport so every screen of the network is
+ * visible at once in the picker (25+ tiles), next to the form fields.
+ */
+export const BOOKING_DIALOG_CLASS =
+  "h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] content-start sm:max-w-[calc(100vw-2rem)]";
 
 export type BookingFormValues = {
   id?: string;
   networkId: string;
-  slotIndex: number;
+  /** Screens (location ids) the booking runs on. */
+  locationIds: string[];
+  campaignId?: string | null;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD, inkluzív
   clientId: string;
@@ -67,9 +85,7 @@ function MediaSequenceEditor({
   return (
     <div className="space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        {sequence.length === 0 && (
-          <span className="text-xs text-destructive">Adjon hozzá legalább egy kreatívot.</span>
-        )}
+        {sequence.length === 0 && <span className="text-xs text-destructive">Adjon hozzá legalább egy kreatívot.</span>}
         {sequence.map((id, i) => (
           <Badge key={id} variant="secondary" className="gap-1">
             {i + 1}. {byId.get(id) ?? id}
@@ -111,20 +127,12 @@ function MediaSequenceEditor({
 }
 
 export function BookingForm({
-  networkId,
-  slotCount,
-  clients,
-  mediaNames,
-  mediaAssets,
+  ctx,
   initial,
   onSubmit,
   pending,
 }: {
-  networkId: string;
-  slotCount: number;
-  clients: { id: string; name: string }[];
-  mediaNames: string[];
-  mediaAssets: MediaOption[];
+  ctx: BookingFormContext;
   initial?: Partial<BookingFormValues>;
   onSubmit: (formData: FormData) => void;
   pending: boolean;
@@ -139,140 +147,197 @@ export function BookingForm({
         ? [initial.mediaAssetId]
         : [],
   );
+  const [startDate, setStartDate] = useState(initial?.startDate ?? "");
+  const [endDate, setEndDate] = useState(initial?.endDate ?? "");
+  const [campaignId, setCampaignId] = useState(initial?.campaignId ?? NO_CAMPAIGN);
+  const [clientId, setClientId] = useState(initial?.clientId ?? "");
+  const [screens, setScreens] = useState<string[]>(initial?.locationIds ?? []);
+  const [availability, setAvailability] = useState<ScreenAvailability[] | null>(null);
+  const [loadingAvailability, startAvailability] = useTransition();
+
+  // Re-read availability only when the period changes — never on a timer.
+  useEffect(() => {
+    if (!startDate || !endDate) return;
+    startAvailability(async () => {
+      const result = await getScreenAvailabilityAction(ctx.networkId, startDate, endDate, initial?.id);
+      setAvailability(result.ok ? result.screens : []);
+    });
+  }, [ctx.networkId, startDate, endDate, initial?.id]);
+
+  const campaign = ctx.campaigns.find((c) => c.id === campaignId);
+  const effectiveClientId = campaign ? campaign.clientId : clientId;
+  const blocked = (availability ?? []).some((a) => screens.includes(a.locationId) && a.freeSlots.length === 0);
+  const canSubmit =
+    !pending &&
+    !loadingAvailability &&
+    availability !== null &&
+    sequence.length > 0 &&
+    screens.length > 0 &&
+    !blocked &&
+    !!effectiveClientId;
 
   return (
-    <form action={onSubmit} className="space-y-4">
-      <input type="hidden" name="networkId" value={networkId} />
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="slotIndex">{hu.booking.slotIndex}</Label>
-          <Select
-            name="slotIndex"
-            items={Object.fromEntries(
-              Array.from({ length: slotCount }, (_, i) => [String(i), `${i + 1}. slot`]),
-            )}
-            defaultValue={String(initial?.slotIndex ?? 0)}
-          >
-            <SelectTrigger id="slotIndex" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: slotCount }, (_, i) => (
-                <SelectItem key={i} value={String(i)}>
-                  {i + 1}. slot
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="status">{hu.common.status}</Label>
-          <Select
-            name="status"
-            items={{
-              tentative: hu.booking.statusTentative,
-              confirmed: hu.booking.statusConfirmed,
-              ...(initial?.id ? { cancelled: hu.booking.statusCancelled } : {}),
-            }}
-            defaultValue={initial?.status ?? "confirmed"}
-          >
-            <SelectTrigger id="status" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="tentative">{hu.booking.statusTentative}</SelectItem>
-              <SelectItem value="confirmed">{hu.booking.statusConfirmed}</SelectItem>
-              {initial?.id && <SelectItem value="cancelled">{hu.booking.statusCancelled}</SelectItem>}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+    <form action={onSubmit} className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]">
+      <input type="hidden" name="networkId" value={ctx.networkId} />
+      <input type="hidden" name="campaignId" value={campaign ? campaign.id : ""} />
+      <input type="hidden" name="clientId" value={effectiveClientId} />
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="startDate">{hu.common.from}</Label>
-          <Input id="startDate" name="startDate" type="date" defaultValue={initial?.startDate} required />
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="startDate">{hu.common.from}</Label>
+            <Input
+              id="startDate"
+              name="startDate"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="endDateInclusive">{hu.common.to}</Label>
+            <Input
+              id="endDateInclusive"
+              name="endDateInclusive"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="status">{hu.common.status}</Label>
+            <Select
+              name="status"
+              items={{
+                tentative: hu.booking.statusTentative,
+                confirmed: hu.booking.statusConfirmed,
+                ...(initial?.id ? { cancelled: hu.booking.statusCancelled } : {}),
+              }}
+              defaultValue={initial?.status ?? "confirmed"}
+            >
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="tentative">{hu.booking.statusTentative}</SelectItem>
+                <SelectItem value="confirmed">{hu.booking.statusConfirmed}</SelectItem>
+                {initial?.id && <SelectItem value="cancelled">{hu.booking.statusCancelled}</SelectItem>}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="campaign">{hu.campaign.singular}</Label>
+            <Select
+              items={{
+                [NO_CAMPAIGN]: "Nincs kampány",
+                ...Object.fromEntries(ctx.campaigns.map((c) => [c.id, c.title])),
+              }}
+              value={campaignId}
+              onValueChange={(v) => setCampaignId(String(v ?? NO_CAMPAIGN))}
+            >
+              <SelectTrigger id="campaign" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_CAMPAIGN}>Nincs kampány</SelectItem>
+                {ctx.campaigns.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="clientId">{hu.client.singular}</Label>
+            <Select
+              items={Object.fromEntries(ctx.clients.map((c) => [c.id, c.name]))}
+              value={effectiveClientId}
+              onValueChange={(v) => setClientId(String(v ?? ""))}
+              disabled={!!campaign}
+            >
+              <SelectTrigger id="clientId" className="w-full">
+                <SelectValue placeholder="Válasszon ügyfelet" />
+              </SelectTrigger>
+              <SelectContent>
+                {ctx.clients.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {campaign && <p className="text-xs text-muted-foreground">A kampány ügyfele.</p>}
+          </div>
+        </div>
+
         <div className="space-y-2">
-          <Label htmlFor="endDateInclusive">{hu.common.to}</Label>
+          <Label htmlFor="mediaName">{hu.booking.mediaName}</Label>
           <Input
-            id="endDateInclusive"
-            name="endDateInclusive"
-            type="date"
-            defaultValue={initial?.endDate}
+            id="mediaName"
+            name="mediaName"
+            defaultValue={initial?.mediaName}
+            list="media-name-suggestions"
             required
           />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="clientId">{hu.client.singular}</Label>
-        <Select
-          name="clientId"
-          items={Object.fromEntries(clients.map((c) => [c.id, c.name]))}
-          defaultValue={initial?.clientId}
-        >
-          <SelectTrigger id="clientId" className="w-full">
-            <SelectValue placeholder="Válasszon ügyfelet" />
-          </SelectTrigger>
-          <SelectContent>
-            {clients.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
+          <datalist id="media-name-suggestions">
+            {ctx.mediaNames.map((m) => (
+              <option key={m} value={m} />
             ))}
-          </SelectContent>
-        </Select>
+          </datalist>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Kreatívok</Label>
+          <MediaSequenceEditor mediaAssets={ctx.mediaAssets} sequence={sequence} onChange={setSequence} />
+          <p className="text-xs text-muted-foreground">
+            Ezeket a fájlokat töltik le a lejátszók. Egy kreatív esetén a slot mindig azt játssza; kettő vagy több
+            esetén körbeforgásban, hálózati hurokként váltva a következőre.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="priceMajor">Havi díj (Ft)</Label>
+          <Input
+            id="priceMajor"
+            name="priceMajor"
+            type="number"
+            min={0}
+            step={1}
+            defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
+          />
+          <p className="text-xs text-muted-foreground">
+            A foglalás teljes havi díja az összes kiválasztott képernyőre együtt (nem képernyőnként), és minden naptári
+            hónapban újra számlázódik, amíg a foglalás aktív. Ha egy kampányban több foglalás is aktív ugyanabban a
+            hónapban, a kampány havi számlázott összege ezek Havi díjának összege (lásd: Kampány kiszámlázás).
+          </p>
+        </div>
+
+        <DialogFooter>
+          <Button type="submit" disabled={!canSubmit}>
+            {hu.common.save}
+          </Button>
+        </DialogFooter>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="mediaName">{hu.booking.mediaName}</Label>
-        <Input
-          id="mediaName"
-          name="mediaName"
-          defaultValue={initial?.mediaName}
-          list="media-name-suggestions"
-          required
-        />
-        <datalist id="media-name-suggestions">
-          {mediaNames.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
-      </div>
-
-      <div className="space-y-2">
-        <Label>Kreatívok</Label>
-        <MediaSequenceEditor mediaAssets={mediaAssets} sequence={sequence} onChange={setSequence} />
+      <div className="space-y-2 lg:border-l lg:pl-6">
+        <Label>Képernyők</Label>
         <p className="text-xs text-muted-foreground">
-          Ezeket a fájlokat töltik le a lejátszók. Egy kreatív esetén a slot mindig azt játssza; kettő vagy több
-          esetén körbeforgásban, hálózati hurokként váltva a következőre.
+          Képernyőnként egy spot hurkonként; a slotot a rendszer osztja ki úgy, hogy a teljes időszakra szabad legyen.
+          Ha bármelyik kiválasztott képernyő tele van, a foglalás nem jön létre.
         </p>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="priceMajor">Havi díj (Ft)</Label>
-        <Input
-          id="priceMajor"
-          name="priceMajor"
-          type="number"
-          min={0}
-          step={1}
-          defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
+        <ScreenPicker
+          availability={availability}
+          loading={loadingAvailability}
+          selected={screens}
+          onChange={setScreens}
         />
-        <p className="text-xs text-muted-foreground">
-          Ez az összeg slotonként/foglalásonként értendő, és minden naptári hónapban újra számlázódik, amíg a
-          foglalás aktív — nem a teljes foglalási időszak egyszeri ára. Ha egy kampányban több slot is le van
-          foglalva ugyanabban a hónapban, a kampány havi számlázott összege ezek Havi díjának összege (lásd:
-          Pénzügy → Kampány kiszámlázás).
-        </p>
       </div>
-
-      <DialogFooter>
-        <Button type="submit" disabled={pending || sequence.length === 0}>
-          {hu.common.save}
-        </Button>
-      </DialogFooter>
     </form>
   );
 }

@@ -99,7 +99,7 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
 export type ClientCampaignBillingSpot = {
   bookingId: string;
   networkName: string;
-  slotIndex: number;
+  screenCount: number;
   mediaName: string;
   priceMinor: number;
 };
@@ -137,8 +137,8 @@ export async function getClientCampaignBillingForMonth(
     include: {
       bookings: {
         where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
-        include: { network: true },
-        orderBy: [{ network: { name: "asc" } }, { slotIndex: "asc" }],
+        include: { network: true, _count: { select: { screens: true } } },
+        orderBy: [{ network: { name: "asc" } }, { startDate: "asc" }],
       },
       invoices: { where: { billingPeriodStart: monthStart } },
     },
@@ -149,7 +149,7 @@ export async function getClientCampaignBillingForMonth(
     const spots = c.bookings.map((b) => ({
       bookingId: b.id,
       networkName: b.network.name,
-      slotIndex: b.slotIndex,
+      screenCount: b._count.screens,
       mediaName: b.mediaName,
       priceMinor: b.priceMinor,
     }));

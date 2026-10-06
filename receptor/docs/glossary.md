@@ -46,9 +46,11 @@ refactor, and would break existing bookmarks.
 
 | Hungarian | English | Notes |
 |---|---|---|
-| hálózat | network | `Network`. A group of sites sold as one inventory unit. |
+| hálózat | network | `Network`. A group of sites sharing one loop geometry (slot count and length). |
 | foglaltság | slot availability / occupancy | The `/foglaltsag` module. |
-| foglalás | booking | `Booking`. One slot on one network for a date range. |
+| foglalás | booking | `Booking`. One spot per loop on a chosen set of screens of one network for a date range. Each screen gets its own slot (`BookingScreen`); the price is one monthly total for the whole booking. |
+| képernyő (foglalásban) | screen | `Location`, labelled by its device code (e.g. `DEMO-01-1`). The unit a booking is sold on. |
+| foglaltság (ellenőrzés) | availability | Slots free on a screen for the *whole* requested period. The Foglaltság › Foglaltság tab. |
 | kampány | campaign | `Campaign`. Groups bookings for one client. |
 | ügyfél | client / advertiser | `Client` |
 | slot | slot | Same word in both languages. |

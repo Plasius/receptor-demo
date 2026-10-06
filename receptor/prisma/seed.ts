@@ -511,6 +511,13 @@ async function main() {
   console.log("Ismétlődő és eseti kiadások generálva.");
 
   // ── Foglalások + hozzájuk tartozó bevétel ────────────────────────────
+  // Booking.screens: which screens (locations) play the spot, and in which slot.
+  const onScreens = (locations: { id: string }[], slotIndex: number) => ({
+    create: locations.map((l) => ({ locationId: l.id, slotIndex })),
+  });
+  const demoboxScreens = [locAlfa, locBeta, locGamma];
+  const mallscreenScreens = [locKelet, locNyugat];
+
   // 1) Gyors, kézi foglalás szerződés nélkül (a jelenlegi funkció szerint a
   //    bevételt ilyenkor kézzel kell rögzíteni a Pénzügy modulban — ezt itt
   //    szimuláljuk egy hozzá kötött FinanceEntry-vel).
@@ -522,7 +529,7 @@ async function main() {
     create: {
       id: "seed-booking-1",
       networkId: demobox.id,
-      slotIndex: 0,
+      screens: onScreens([locAlfa, locBeta], 0),
       startDate: quickBookingStart,
       endDate: quickBookingEnd,
       mediaName: "minta_kavezo_kampany_v1.mp4",
@@ -578,7 +585,7 @@ async function main() {
     create: {
       id: "seed-booking-paid",
       networkId: demobox.id,
-      slotIndex: 2,
+      screens: onScreens(demoboxScreens, 2),
       startDate: paidPeriodStart,
       endDate: paidPeriodEnd,
       mediaName: "aurora_oszi_kampany_v2.mp4",
@@ -679,7 +686,7 @@ async function main() {
     create: {
       id: "seed-booking-due",
       networkId: mallscreen.id,
-      slotIndex: 1,
+      screens: onScreens(mallscreenScreens, 1),
       startDate: dueStart,
       endDate: dueEnd,
       mediaName: "pixel_promo_v1.mp4",
@@ -768,7 +775,7 @@ async function main() {
     create: {
       id: "seed-booking-receivable",
       networkId: demobox.id,
-      slotIndex: 4,
+      screens: onScreens(demoboxScreens, 4),
       startDate: receivableStart,
       endDate: receivableEnd,
       mediaName: "zoldkert_popup_v1.mp4",
@@ -856,7 +863,7 @@ async function main() {
     create: {
       id: "seed-booking-tentative",
       networkId: demobox.id,
-      slotIndex: 3,
+      screens: onScreens([locGamma], 3),
       startDate: futureStart,
       endDate: futureEnd,
       mediaName: "pixel_tavaszi_terv_draft.mp4",

@@ -7,7 +7,6 @@ import { approveExtractionAction } from "@/server/extraction/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -40,7 +39,7 @@ function localId(): string {
 type Segment = {
   localId: string;
   networkId: string;
-  slotIndices: number[];
+  spots: number;
   startDate: string;
   endDateInclusive: string;
   priceMajor: number;
@@ -94,15 +93,6 @@ function SegmentEditor({
   onRemove: () => void;
   removable: boolean;
 }) {
-  const selectedNetwork = networks.find((n) => n.id === segment.networkId);
-
-  function toggleSlot(index: number, checked: boolean) {
-    onChange({
-      ...segment,
-      slotIndices: checked ? [...segment.slotIndices, index] : segment.slotIndices.filter((i) => i !== index),
-    });
-  }
-
   return (
     <div className="space-y-3 rounded-md border p-3">
       <div className="flex items-center justify-between">
@@ -116,7 +106,7 @@ function SegmentEditor({
       <Select
         items={Object.fromEntries(networks.map((n) => [n.id, n.name]))}
         value={segment.networkId}
-        onValueChange={(v) => v && onChange({ ...segment, networkId: v, slotIndices: [] })}
+        onValueChange={(v) => v && onChange({ ...segment, networkId: v })}
       >
         <SelectTrigger className="w-full">
           <SelectValue placeholder="Válasszon hálózatot" />
@@ -131,19 +121,17 @@ function SegmentEditor({
       </Select>
 
       <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">Slotok</Label>
-        <div className="flex flex-wrap gap-3">
-          {Array.from({ length: selectedNetwork?.slotCount ?? 0 }, (_, i) => (
-            <label key={i} className="flex items-center gap-1.5 text-sm">
-              <Checkbox
-                checked={segment.slotIndices.includes(i)}
-                onCheckedChange={(checked) => toggleSlot(i, checked === true)}
-              />
-              {i + 1}. slot
-            </label>
-          ))}
-          {!selectedNetwork && <p className="text-xs text-muted-foreground">Előbb válasszon hálózatot.</p>}
-        </div>
+        <Label className="text-xs text-muted-foreground">Spotok száma hurkonként</Label>
+        <Input
+          type="number"
+          min={1}
+          value={segment.spots}
+          onChange={(e) => onChange({ ...segment, spots: Math.max(1, Number(e.target.value) || 1) })}
+        />
+        <p className="text-xs text-muted-foreground">
+          A hálózat összes képernyőjére szól; a slotot képernyőnként a rendszer osztja ki. Pár képernyős
+          foglaláshoz jóváhagyás után a Foglaltság oldalon szerkessze.
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -207,7 +195,7 @@ export function ReviewDialog({
     {
       localId: localId(),
       networkId: matchedNetwork?.id ?? networks[0]?.id ?? "",
-      slotIndices: [],
+      spots: Math.max(1, Number(result.slotsRequested.value) || 1),
       startDate: result.startDate.value,
       endDateInclusive: result.endDate.value,
       priceMajor: result.netAmountMajor.value,
@@ -224,7 +212,7 @@ export function ReviewDialog({
       {
         localId: localId(),
         networkId: networks[0]?.id ?? "",
-        slotIndices: [],
+        spots: 1,
         startDate: result.startDate.value,
         endDateInclusive: result.endDate.value,
         priceMajor: 0,
@@ -237,10 +225,6 @@ export function ReviewDialog({
   }
 
   function handleSubmit(formData: FormData) {
-    if (segments.some((s) => s.slotIndices.length === 0)) {
-      toast.error("Minden hálózat-szegmenshez válasszon legalább egy slotot.");
-      return;
-    }
     if (clientId === NEW_CLIENT_SENTINEL && !clientName.trim()) {
       toast.error("Adjon meg ügyfélnevet az új ügyfélhez.");
       return;
@@ -250,7 +234,7 @@ export function ReviewDialog({
       JSON.stringify(
         segments.map((s) => ({
           networkId: s.networkId,
-          slotIndices: s.slotIndices,
+          spots: s.spots,
           startDate: s.startDate,
           endDateInclusive: s.endDateInclusive,
           priceMajor: s.priceMajor,
@@ -346,7 +330,7 @@ export function ReviewDialog({
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label>Hálózat-szegmensek (kinyert igény: {result.slotsRequested.value} slot)</Label>
+              <Label>Hálózat-szegmensek (kinyert igény: {result.slotsRequested.value} spot)</Label>
               <ConfidenceBadge confidence={result.slotsRequested.confidence} />
             </div>
             {segments.map((segment, index) => (

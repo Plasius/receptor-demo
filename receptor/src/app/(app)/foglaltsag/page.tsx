@@ -4,120 +4,194 @@ import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hu } from "@/lib/hu";
-import { monthRange, toDateOnlyString } from "@/lib/dates";
-import { getMonthCalendar } from "@/server/booking/queries";
+import { monthRange, toDateOnly, toDateOnlyString } from "@/lib/dates";
+import {
+  getScreenAvailability,
+  getScreenMonthCalendar,
+  getNetworkMonthOverview,
+  screenLabel,
+} from "@/server/booking/queries";
 import { NetworkMonthPicker } from "./network-month-picker";
 import { NewBookingButton } from "./new-booking-button";
 import { SlotCalendar } from "./slot-calendar";
+import { NetworkOverview } from "./network-overview";
+import { AvailabilityCheck } from "./availability-check";
 import { BookingsList } from "./bookings-list";
+import type { BookingFormContext } from "./booking-form";
 
 type SearchParams = {
   network?: string;
+  screen?: string;
   year?: string;
   month?: string;
-  date?: string;
+  tab?: string;
+  from?: string;
+  to?: string;
+  /** Preselect a campaign and open the new-booking dialog (link from Kampányok). */
+  campaign?: string;
 };
 
 export default async function FoglaltsagPage({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
   const canEdit = can(user.role, "manageBookings");
-  const sp = await searchParams;
+  const raw = await searchParams;
+  const one = (k: keyof SearchParams) => {
+    const v = raw[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const tab = one("tab") === "elerhetoseg" ? "elerhetoseg" : one("tab") === "lista" ? "lista" : "naptar";
 
   const networks = await prisma.network.findMany({ orderBy: { name: "asc" } });
-  const network = sp.network ? networks.find((n) => n.id === sp.network) : networks[0];
+  const network = one("network") ? networks.find((n) => n.id === one("network")) : networks[0];
 
   const now = new Date();
-  const year = sp.year ? Number(sp.year) : now.getUTCFullYear();
-  const month0 = sp.month ? Number(sp.month) - 1 : now.getUTCMonth();
+  const year = one("year") ? Number(one("year")) : now.getUTCFullYear();
+  const month0 = one("month") ? Number(one("month")) - 1 : now.getUTCMonth();
   const { start: monthStart, end: monthEnd } = monthRange(year, month0);
 
   if (!network) {
     return (
       <div>
         <PageHeader title={hu.nav.foglaltsag} />
-        <p className="text-muted-foreground">Előbb hozzon létre egy hálózatot a Törzsadatok menüben.</p>
+        <p className="text-muted-foreground">Előbb hozzon létre egy hálózatot a Helyszínek menüben.</p>
       </div>
     );
   }
 
-  const clients = await prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
-  const mediaNames = await prisma.booking
-    .findMany({
-      where: { networkId: network.id },
-      distinct: ["mediaName"],
-      select: { mediaName: true },
-      orderBy: { mediaName: "asc" },
-      take: 50,
-    })
-    .then((rows) => rows.map((r) => r.mediaName));
+  // The network's sellable screens for the whole month — for labels and pickers.
+  const monthScreens = await getScreenAvailability(prisma, network.id, monthStart, monthEnd);
+  const screenOptions = monthScreens.map((s) => ({ locationId: s.locationId, label: `${screenLabel(s)} · ${s.name}` }));
+  // On the availability tab "screen" is the checkbox list; elsewhere it's the single calendar screen.
+  const calendarScreenId =
+    tab !== "elerhetoseg" ? (monthScreens.find((s) => s.locationId === one("screen"))?.locationId ?? null) : null;
 
-  // Deliberately unfiltered: a network mixes screen and totem resolutions, so
-  // filtering by dimension here would hide legitimate creatives. Mismatches are
-  // caught by ffprobe on upload (server/signage/actions.ts), which knows which
-  // devices a booking actually reaches.
-  const mediaAssets = await prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } });
-  const mediaOptions = mediaAssets.map((m) => ({
-    id: m.id,
-    label: `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
-  }));
+  const [clients, campaigns, mediaNames, mediaAssets] = await Promise.all([
+    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.campaign.findMany({
+      where: { status: { not: "closed" } },
+      orderBy: { title: "asc" },
+      select: { id: true, title: true, clientId: true },
+    }),
+    prisma.booking
+      .findMany({
+        where: { networkId: network.id },
+        distinct: ["mediaName"],
+        select: { mediaName: true },
+        orderBy: { mediaName: "asc" },
+        take: 50,
+      })
+      .then((rows) => rows.map((r) => r.mediaName)),
+    // Deliberately unfiltered: a network mixes screen and totem resolutions, so
+    // filtering by dimension here would hide legitimate creatives.
+    prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } }),
+  ]);
 
-  const calendar = await getMonthCalendar(network.id, monthStart, monthEnd, network.slotCount);
+  const ctx: BookingFormContext = {
+    networkId: network.id,
+    clients,
+    campaigns,
+    mediaNames,
+    mediaAssets: mediaAssets.map((m) => ({
+      id: m.id,
+      label: `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
+    })),
+  };
 
-  // Same month scope as the calendar tab (half-open overlap, matching
-  // getMonthCalendar) — the list used to show all 500 most recent bookings
-  // regardless of the selected month, which disagreed with what Naptár showed.
+  const [screenCalendar, overview] = await Promise.all([
+    calendarScreenId ? getScreenMonthCalendar(calendarScreenId, monthStart, monthEnd, network.slotCount) : null,
+    calendarScreenId ? null : getNetworkMonthOverview(network.id, monthStart, monthEnd, network.slotCount),
+  ]);
+
+  // Availability tab: GET form, so the result is server-rendered and shareable.
+  const from = one("from") ?? "";
+  const to = one("to") ?? "";
+  const checkedScreens = tab === "elerhetoseg" ? [raw.screen ?? []].flat().map(String) : [];
+  let availabilityRows = null;
+  if (tab === "elerhetoseg" && from && to) {
+    const start = toDateOnly(from);
+    const end = new Date(toDateOnly(to).getTime() + 24 * 60 * 60 * 1000);
+    if (end > start) {
+      const rows = await getScreenAvailability(prisma, network.id, start, end);
+      availabilityRows = checkedScreens.length > 0 ? rows.filter((r) => checkedScreens.includes(r.locationId)) : rows;
+    }
+  }
+
+  const codeById = new Map(monthScreens.map((s) => [s.locationId, screenLabel(s)]));
   const bookings = await prisma.booking.findMany({
-    where: { networkId: network.id, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
-    include: { client: true },
+    where: {
+      networkId: network.id,
+      startDate: { lt: monthEnd },
+      endDate: { gt: monthStart },
+      ...(calendarScreenId ? { screens: { some: { locationId: calendarScreenId } } } : {}),
+    },
+    include: { client: true, screens: { select: { locationId: true } } },
     orderBy: { startDate: "desc" },
   });
+
+  const selectedScreen = monthScreens.find((s) => s.locationId === calendarScreenId);
 
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title={hu.nav.foglaltsag} description={`${network.name} — ${network.slotCount} slot × ${network.slotDurationSec} mp`} />
+        <PageHeader
+          title={hu.nav.foglaltsag}
+          description={`${network.name} — ${network.slotCount} slot × ${network.slotDurationSec} mp${
+            selectedScreen ? ` · ${screenLabel(selectedScreen)}, ${selectedScreen.address ?? selectedScreen.name}` : ""
+          }`}
+        />
         {canEdit && (
           <NewBookingButton
-            networkId={network.id}
-            slotCount={network.slotCount}
-            clients={clients}
-            mediaNames={mediaNames}
-            mediaAssets={mediaOptions}
+            key={one("campaign") ?? "new"}
+            ctx={ctx}
+            defaultLocationIds={calendarScreenId ? [calendarScreenId] : []}
+            defaultCampaignId={campaigns.some((c) => c.id === one("campaign")) ? one("campaign") : undefined}
+            defaultOpen={campaigns.some((c) => c.id === one("campaign"))}
           />
         )}
       </div>
-      <NetworkMonthPicker networks={networks} selectedNetworkId={network.id} year={year} month0={month0} />
+      <NetworkMonthPicker
+        networks={networks}
+        selectedNetworkId={network.id}
+        screens={screenOptions}
+        selectedScreenId={calendarScreenId}
+        year={year}
+        month0={month0}
+      />
 
-      <Tabs defaultValue="naptar" className="mt-4">
+      <Tabs key={tab} defaultValue={tab} className="mt-4">
         <TabsList>
           <TabsTrigger value="naptar">Naptár</TabsTrigger>
           <TabsTrigger value="lista">Lista</TabsTrigger>
+          <TabsTrigger value="elerhetoseg">Foglaltság</TabsTrigger>
         </TabsList>
 
         <TabsContent value="naptar" className="pt-4">
-          <SlotCalendar
-            networkId={network.id}
-            slotCount={network.slotCount}
-            days={calendar.map((d) => ({
-              date: toDateOnlyString(d.date),
-              slots: d.slots,
-            }))}
-            clients={clients}
-            mediaNames={mediaNames}
-            mediaAssets={mediaOptions}
-            canEdit={canEdit}
-          />
+          {screenCalendar && calendarScreenId ? (
+            <SlotCalendar
+              ctx={ctx}
+              locationId={calendarScreenId}
+              slotCount={network.slotCount}
+              days={screenCalendar.map((d) => ({ date: toDateOnlyString(d.date), slots: d.slots }))}
+              canEdit={canEdit}
+            />
+          ) : (
+            <NetworkOverview
+              days={(overview ?? []).map((d) => ({ date: toDateOnlyString(d.date), booked: d.booked }))}
+              screenCount={monthScreens.length}
+              programmaticSlotIndex={network.programmaticSlotIndex}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="lista" className="pt-4">
           <BookingsList
             bookings={bookings.map((b) => ({
               id: b.id,
-              slotIndex: b.slotIndex,
+              screenCodes: b.screens.map((s) => codeById.get(s.locationId) ?? "?").sort(),
               startDate: toDateOnlyString(b.startDate),
               endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
               mediaName: b.mediaName,
@@ -126,6 +200,17 @@ export default async function FoglaltsagPage({
               status: b.status,
             }))}
             canEdit={canEdit}
+          />
+        </TabsContent>
+
+        <TabsContent value="elerhetoseg" className="pt-4">
+          <AvailabilityCheck
+            networkId={network.id}
+            from={from}
+            to={to}
+            allScreens={screenOptions}
+            selectedIds={checkedScreens}
+            rows={availabilityRows}
           />
         </TabsContent>
       </Tabs>

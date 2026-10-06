@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db/client";
 import {
   getDeviceNetwork,
-  getActiveBookingsForDate,
+  getActiveBookingsForLocation,
   countActiveDevices,
   buildPlaylistSlots,
   hashPlaylist,
@@ -43,9 +43,9 @@ describe("getDeviceNetwork", () => {
   });
 });
 
-describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
+describe("getActiveBookingsForLocation (half-open [startDate, endDate))", () => {
   it("includes a booking on its start date and excludes it on its end date", async () => {
-    const { network } = await networkWithDevice();
+    const { network, location } = await networkWithDevice();
     const client = await createTestClient();
     await createTestBooking({
       networkId: network.id,
@@ -55,16 +55,16 @@ describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
       endDate: d("2026-10-01"),
     });
 
-    expect(await getActiveBookingsForDate(network.id, d("2026-09-01"))).toHaveLength(1);
-    expect(await getActiveBookingsForDate(network.id, d("2026-09-30"))).toHaveLength(1);
+    expect(await getActiveBookingsForLocation(location.id, d("2026-09-01"))).toHaveLength(1);
+    expect(await getActiveBookingsForLocation(location.id, d("2026-09-30"))).toHaveLength(1);
     // End date is exclusive — this is the boundary that decides whether a
     // screen is still playing a finished campaign.
-    expect(await getActiveBookingsForDate(network.id, d("2026-10-01"))).toHaveLength(0);
-    expect(await getActiveBookingsForDate(network.id, d("2026-08-31"))).toHaveLength(0);
+    expect(await getActiveBookingsForLocation(location.id, d("2026-10-01"))).toHaveLength(0);
+    expect(await getActiveBookingsForLocation(location.id, d("2026-08-31"))).toHaveLength(0);
   });
 
   it("excludes cancelled bookings", async () => {
-    const { network } = await networkWithDevice();
+    const { network, location } = await networkWithDevice();
     const client = await createTestClient();
     await createTestBooking({
       networkId: network.id,
@@ -74,11 +74,11 @@ describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
       endDate: d("2026-10-01"),
       status: "cancelled",
     });
-    expect(await getActiveBookingsForDate(network.id, d("2026-09-15"))).toHaveLength(0);
+    expect(await getActiveBookingsForLocation(location.id, d("2026-09-15"))).toHaveLength(0);
   });
 
   it("carries the bound media through to the playlist, with its content hash", async () => {
-    const { network } = await networkWithDevice();
+    const { network, location } = await networkWithDevice();
     const client = await createTestClient();
     const media = await createTestMediaAsset();
     const booking = await createTestBooking({
@@ -90,7 +90,7 @@ describe("getActiveBookingsForDate (half-open [startDate, endDate))", () => {
     });
     await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
 
-    const bookings = await getActiveBookingsForDate(network.id, d("2026-09-15"));
+    const bookings = await getActiveBookingsForLocation(location.id, d("2026-09-15"));
     const slots = buildPlaylistSlots(
       { slotCount: network.slotCount, slotDurationSec: network.slotDurationSec, programmaticSlotIndex: null },
       bookings,
@@ -118,7 +118,7 @@ describe("countActiveDevices", () => {
 
 describe("end-to-end playlist resolution", () => {
   it("resolves a mixed loop: sold slots, an empty slot and the reserved programmatic slot", async () => {
-    const { network, device } = await networkWithDevice();
+    const { network, location, device } = await networkWithDevice();
     const client = await createTestClient();
     const media = await createTestMediaAsset();
     const booking = await createTestBooking({
@@ -139,7 +139,7 @@ describe("end-to-end playlist resolution", () => {
       slotDurationSec: resolvedNetwork!.slotDurationSec,
       programmaticSlotIndex: resolvedNetwork!.programmaticSlotIndex,
     };
-    const bookings = await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15"));
+    const bookings = await getActiveBookingsForLocation(location.id, d("2026-09-15"));
     const slots = buildPlaylistSlots(loop, bookings, d("2026-09-15"));
 
     expect(slots).toHaveLength(6);
@@ -151,9 +151,49 @@ describe("end-to-end playlist resolution", () => {
     // otherwise players would re-download media on every poll.
     const again = buildPlaylistSlots(
       loop,
-      await getActiveBookingsForDate(resolvedNetwork!.id, d("2026-09-15")),
+      await getActiveBookingsForLocation(location.id, d("2026-09-15")),
       d("2026-09-15"),
     );
     expect(hashPlaylist(loop, again)).toBe(hashPlaylist(loop, slots));
+  });
+});
+
+describe("per-screen playout", () => {
+  it("two screens on one network play different loops according to their own bookings", async () => {
+    const network = await createTestNetwork(3);
+    const a = await createTestLocation(network.id, "active");
+    const b = await createTestLocation(network.id, "active");
+    const client = await createTestClient();
+    const onlyA = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      locationIds: [a.id],
+      mediaName: "csak-A",
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+    const both = await createTestBooking({
+      networkId: network.id,
+      clientId: client.id,
+      slotIndex: 1,
+      locationIds: [a.id, b.id],
+      mediaName: "mindketto",
+      startDate: d("2026-09-01"),
+      endDate: d("2026-10-01"),
+    });
+
+    const onA = await getActiveBookingsForLocation(a.id, d("2026-09-15"));
+    const onB = await getActiveBookingsForLocation(b.id, d("2026-09-15"));
+    expect(onA.map((x) => [x.slotIndex, x.id]).sort()).toEqual([
+      [0, onlyA.id],
+      [1, both.id],
+    ]);
+    expect(onB.map((x) => [x.slotIndex, x.id])).toEqual([[1, both.id]]);
+
+    const loop = { slotCount: 3, slotDurationSec: 10, programmaticSlotIndex: null };
+    expect(hashPlaylist(loop, buildPlaylistSlots(loop, onA, d("2026-09-15")))).not.toBe(
+      hashPlaylist(loop, buildPlaylistSlots(loop, onB, d("2026-09-15"))),
+    );
   });
 });

@@ -12,7 +12,7 @@ running with nobody on site. **Should · Ajánlott** is a strong advantage.
 | | **Playback (player)** | **Lejátszás (lejátszó)** | | |
 | PL-01 | Looping slot schedule from the server: fixed slot count and length (e.g. 6 × 10 s), 24/7 | Ismétlődő, slotos adásrend a szerverről: fix slotszám és -hossz (pl. 6 × 10 mp), 0–24 | Must | ☐ |
 | PL-02 | Drift-free timing: every slot boundary is calculated from the loop start, so timing never slips | Csúszásmentes időzítés: minden slothatár a hurok kezdetéből számolódik, nem csúszik el | Must | ☐ |
-| PL-03 | Network-wide sync: every screen in a network shows the same slot at the same second | Hálózati szinkron: a hálózat minden képernyője ugyanabban a másodpercben ugyanazt a slotot mutatja | Must | ☐ |
+| PL-03 | Network-wide sync: every screen in a network shows the same slot at the same second (content per slot can differ by screen, since bookings are per screen) | Hálózati szinkron: a hálózat minden képernyője ugyanabban a másodpercben ugyanazt a slotot mutatja (a slot tartalma képernyőnként eltérhet, mert a foglalás képernyőnkénti) | Must | ☐ |
 | PL-04 | Round-robin rotation of several creatives in one slot, advancing each loop, identical on every screen | Körforgó kreatívok egy sloton belül, hurkonként váltva, minden képernyőn azonos sorrendben | Must | ☐ |
 | PL-05 | Video and still images, hardware-decoded H.264 and H.265 (HEVC) | Videó és állókép, hardveres H.264 és H.265 (HEVC) dekódolás | Must | ☐ |
 | PL-06 | Portrait 4K (2160 × 3840) output, rotation locked | Álló 4K (2160 × 3840) kimenet, zárolt elforgatással | Must | ☐ |

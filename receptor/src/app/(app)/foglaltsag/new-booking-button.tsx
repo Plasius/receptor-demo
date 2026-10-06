@@ -7,22 +7,22 @@ import { createBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toDateOnlyString } from "@/lib/dates";
-import { BookingForm, type MediaOption } from "./booking-form";
+import { BookingForm, BOOKING_DIALOG_CLASS, type BookingFormContext } from "./booking-form";
 
 export function NewBookingButton({
-  networkId,
-  slotCount,
-  clients,
-  mediaNames,
-  mediaAssets,
+  ctx,
+  defaultLocationIds = [],
+  defaultCampaignId,
+  defaultOpen = false,
+  label = "Új foglalás",
 }: {
-  networkId: string;
-  slotCount: number;
-  clients: { id: string; name: string }[];
-  mediaNames: string[];
-  mediaAssets: MediaOption[];
+  ctx: BookingFormContext;
+  defaultLocationIds?: string[];
+  defaultCampaignId?: string;
+  defaultOpen?: boolean;
+  label?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [pending, startTransition] = useTransition();
 
   function handleSubmit(formData: FormData) {
@@ -43,20 +43,16 @@ export function NewBookingButton({
     <>
       <Button onClick={() => setOpen(true)}>
         <Plus className="size-4" />
-        Új foglalás
+        {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className={BOOKING_DIALOG_CLASS}>
           <DialogHeader>
             <DialogTitle>Új foglalás</DialogTitle>
           </DialogHeader>
           <BookingForm
-            networkId={networkId}
-            slotCount={slotCount}
-            clients={clients}
-            mediaNames={mediaNames}
-            mediaAssets={mediaAssets}
-            initial={{ slotIndex: 0, startDate: today, endDate: today }}
+            ctx={ctx}
+            initial={{ locationIds: defaultLocationIds, campaignId: defaultCampaignId, startDate: today, endDate: today }}
             onSubmit={handleSubmit}
             pending={pending}
           />

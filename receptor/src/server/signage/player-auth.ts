@@ -38,6 +38,7 @@ export type AuthenticatedDevice = {
   slotDurationSec: number;
   programmaticSlotIndex: number | null;
   fallbackMediaAssetId: string | null;
+  locationId: string;
   locationName: string;
 };
 
@@ -84,6 +85,7 @@ export async function authenticateDevice(req: Request): Promise<DeviceAuthResult
       slotDurationSec: device.location.network.slotDurationSec,
       programmaticSlotIndex: device.location.network.programmaticSlotIndex,
       fallbackMediaAssetId: device.location.network.fallbackMediaAssetId,
+      locationId: device.locationId,
       locationName: device.location.name,
     },
   };

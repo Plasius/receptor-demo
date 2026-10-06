@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
 import { authenticateDevice } from "@/server/signage/player-auth";
 import {
-  getActiveBookingsForDate,
+  getActiveBookingsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
@@ -15,7 +15,8 @@ const NEXT_POLL_SECONDS = 300;
 /**
  * GET /api/player/playlist
  *
- * The playout loop for the calling device's network, for today.
+ * The playout loop for the calling device's screen (location), for today —
+ * only the bookings sold for that screen, at their per-screen slots.
  *
  * Response shape deliberately mirrors Broadsign Air's `generate` endpoint
  * (ordered slots, offset + duration + media location) so the Android app can
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
 
-  const bookings = await getActiveBookingsForDate(device.networkId, now);
+  const bookings = await getActiveBookingsForLocation(device.locationId, now);
   const slots = buildPlaylistSlots(loop, bookings, now);
   const playlistVersion = hashPlaylist(loop, slots);
 

@@ -6,7 +6,7 @@ import { createBookingAction, updateBookingAction, cancelBookingAction } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BookingForm, type BookingFormValues, type MediaOption } from "./booking-form";
+import { BookingForm, BOOKING_DIALOG_CLASS, type BookingFormContext, type BookingFormValues } from "./booking-form";
 import type { CalendarSlotEntry } from "@/server/booking/queries";
 
 type DayData = {
@@ -22,21 +22,22 @@ function weekdayIndexMonday0(dateStr: string): number {
   return (jsDay + 6) % 7; // 0=Monday
 }
 
+/**
+ * One screen's month: every slot of every day, i.e. exactly what that player
+ * plays. Creating from an empty cell preselects this screen; the slot itself
+ * is still assigned by the server.
+ */
 export function SlotCalendar({
-  networkId,
+  ctx,
+  locationId,
   slotCount,
   days,
-  clients,
-  mediaNames,
-  mediaAssets,
   canEdit,
 }: {
-  networkId: string;
+  ctx: BookingFormContext;
+  locationId: string;
   slotCount: number;
   days: DayData[];
-  clients: { id: string; name: string }[];
-  mediaNames: string[];
-  mediaAssets: MediaOption[];
   canEdit: boolean;
 }) {
   const [dialogState, setDialogState] = useState<
@@ -85,7 +86,7 @@ export function SlotCalendar({
     startTransition(async () => {
       const result = await cancelBookingAction(bookingId);
       if (result.ok) {
-        toast.success("Foglalás törölve.");
+        toast.success("Foglalás lemondva.");
         setDialogState(null);
       } else {
         toast.error(result.error);
@@ -150,27 +151,17 @@ export function SlotCalendar({
       </div>
 
       <Dialog open={dialogState !== null} onOpenChange={(open) => !open && setDialogState(null)}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className={BOOKING_DIALOG_CLASS}>
           {dialogState?.mode === "create" && (
             <>
               <DialogHeader>
                 <DialogTitle>
-                  Új foglalás — {dialogState.date}, {dialogState.slotIndex + 1}. slot
+                  Új foglalás — {dialogState.date}
                 </DialogTitle>
               </DialogHeader>
               <BookingForm
-                networkId={networkId}
-                slotCount={slotCount}
-                clients={clients}
-                mediaNames={mediaNames}
-                mediaAssets={mediaAssets}
-                initial={
-                  {
-                    slotIndex: dialogState.slotIndex,
-                    startDate: dialogState.date,
-                    endDate: dialogState.date,
-                  } as Partial<BookingFormValues>
-                }
+                ctx={ctx}
+                initial={{ locationIds: [locationId], startDate: dialogState.date, endDate: dialogState.date }}
                 onSubmit={handleCreateSubmit}
                 pending={pending}
               />
@@ -182,14 +173,11 @@ export function SlotCalendar({
                 <DialogTitle>Foglalás szerkesztése</DialogTitle>
               </DialogHeader>
               <BookingForm
-                networkId={networkId}
-                slotCount={slotCount}
-                clients={clients}
-                mediaNames={mediaNames}
-                mediaAssets={mediaAssets}
+                ctx={ctx}
                 initial={{
                   id: dialogState.bookingId,
-                  slotIndex: dialogState.slotIndex,
+                  locationIds: dialogState.entry.locationIds,
+                  campaignId: dialogState.entry.campaignId,
                   startDate: dialogState.entry.startDate,
                   endDate: dialogState.entry.endDate,
                   clientId: dialogState.entry.clientId,
@@ -210,7 +198,7 @@ export function SlotCalendar({
                 disabled={pending}
                 onClick={() => handleCancel(dialogState.bookingId)}
               >
-                Foglalás törlése
+                Foglalás lemondása
               </Button>
             </>
           )}
