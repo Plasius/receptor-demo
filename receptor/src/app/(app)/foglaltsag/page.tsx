@@ -194,7 +194,13 @@ export default async function FoglaltsagPage({
               dates={daysInRange(monthStart, monthEnd).map(toDateOnlyString)}
               screens={(overview ?? []).map((row) => {
                 const screen = monthScreens.find((m) => m.locationId === row.locationId)!;
-                return { locationId: row.locationId, label: screenLabel(screen), name: screen.name, days: row.days };
+                return {
+                  locationId: row.locationId,
+                  label: screenLabel(screen),
+                  name: screen.name,
+                  address: screen.address,
+                  days: row.days,
+                };
               })}
               hrefFor={Object.fromEntries(
                 monthScreens.map((m) => [
