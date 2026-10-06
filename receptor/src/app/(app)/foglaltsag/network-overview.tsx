@@ -1,73 +1,100 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-type OverviewDayData = { date: string; booked: number[] };
+const WEEKDAYS_HU = ["V", "H", "K", "Sze", "Cs", "P", "Szo"];
 
-const WEEKDAYS_HU = ["H", "K", "Sze", "Cs", "P", "Szo", "V"];
+type ScreenRow = { locationId: string; label: string; name: string; days: number[] };
 
-function weekdayIndexMonday0(dateStr: string): number {
-  return (new Date(`${dateStr}T00:00:00Z`).getUTCDay() + 6) % 7;
+/** Cell colour by fill: free → green, filling → amber, full → red. */
+function tone(share: number): string {
+  if (share >= 1) return "bg-red-500/80 text-white";
+  if (share >= 0.6) return "bg-amber-400/80 text-black";
+  if (share > 0) return "bg-emerald-300/70 text-black dark:bg-emerald-700/60 dark:text-white";
+  return "bg-muted/40 text-muted-foreground";
 }
 
 /**
- * Whole-network month: per day, per slot, how many of the network's screens
- * have that slot booked. Read-only — pick a screen above to see (and edit)
- * exactly what it plays.
+ * Whole network for a month on one screen (made for desktop): a row per
+ * screen, a column per day, each cell the share of that screen's sellable
+ * slots booked that day. Any cell or screen code opens that player's own
+ * Foglaltság calendar.
  */
 export function NetworkOverview({
-  days,
-  screenCount,
-  programmaticSlotIndex,
+  dates,
+  screens,
+  hrefFor,
 }: {
-  days: OverviewDayData[];
-  screenCount: number;
-  programmaticSlotIndex: number | null;
+  dates: string[]; // YYYY-MM-DD
+  screens: ScreenRow[];
+  hrefFor: Record<string, string>;
 }) {
-  const leadingBlanks = days.length > 0 ? weekdayIndexMonday0(days[0].date) : 0;
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   return (
     <div>
       <p className="mb-3 text-sm text-muted-foreground">
-        Slotonként a lefoglalt képernyők száma ({screenCount} képernyőből). Egy képernyő kiválasztásával látható,
-        mit játszik pontosan.
+        Képernyőnként és naponként a foglalt eladható slotok aránya. Kattintson egy cellára vagy kódra a lejátszó saját
+        naptárához.
       </p>
-      <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-        {WEEKDAYS_HU.map((w) => (
-          <div key={w}>{w}</div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {Array.from({ length: leadingBlanks }, (_, i) => (
-          <div key={`blank-${i}`} />
-        ))}
-        {days.map((day) => (
-          <div key={day.date} className="min-h-28 rounded-md border p-1.5">
-            <div className="mb-1 text-xs font-medium text-muted-foreground">{Number(day.date.slice(8, 10))}</div>
-            <div className="space-y-0.5">
-              {day.booked.map((n, slotIndex) => {
-                const fill = screenCount > 0 ? n / screenCount : 0;
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr>
+              <th className="sticky left-0 z-10 bg-background px-2 py-1 text-left font-medium">Képernyő</th>
+              {dates.map((d) => {
+                const date = new Date(`${d}T00:00:00Z`);
+                const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
                 return (
-                  <div
-                    key={slotIndex}
-                    title={`${slotIndex + 1}. slot — ${n}/${screenCount} képernyő foglalt`}
+                  <th
+                    key={d}
                     className={cn(
-                      "flex justify-between rounded-sm px-1 py-0.5 text-[10px] leading-tight",
-                      slotIndex === programmaticSlotIndex
-                        ? "bg-muted text-muted-foreground/60"
-                        : fill >= 1
-                          ? "bg-primary/30 text-foreground"
-                          : fill > 0
-                            ? "bg-primary/10 text-foreground"
-                            : "bg-muted text-muted-foreground/60",
+                      "min-w-9 px-0.5 py-1 text-center font-medium",
+                      weekend && "text-muted-foreground",
+                      d === todayStr && "bg-primary/10",
                     )}
                   >
-                    <span>{slotIndex + 1}.</span>
-                    <span>{slotIndex === programmaticSlotIndex ? "prog." : `${n}/${screenCount}`}</span>
-                  </div>
+                    <div>{date.getUTCDate()}</div>
+                    <div className="text-[10px] font-normal">{WEEKDAYS_HU[date.getUTCDay()]}</div>
+                  </th>
                 );
               })}
-            </div>
-          </div>
-        ))}
+              <th className="px-2 py-1 text-right font-medium">Hó</th>
+            </tr>
+          </thead>
+          <tbody>
+            {screens.map((s) => {
+              const avg = s.days.length > 0 ? s.days.reduce((a, b) => a + b, 0) / s.days.length : 0;
+              return (
+                <tr key={s.locationId} className="border-t">
+                  <td className="sticky left-0 z-10 bg-background px-2 py-0.5 whitespace-nowrap">
+                    <Link
+                      href={hrefFor[s.locationId]}
+                      className="font-mono font-semibold hover:underline"
+                      title={s.name}
+                    >
+                      {s.label}
+                    </Link>
+                  </td>
+                  {s.days.map((share, i) => (
+                    <td key={dates[i]} className="p-0.5">
+                      <Link
+                        href={hrefFor[s.locationId]}
+                        title={`${s.label} · ${dates[i]} · ${Math.round(share * 100)}% foglalt`}
+                        className={cn(
+                          "block rounded-sm py-1 text-center tabular-nums hover:ring-2 hover:ring-primary",
+                          tone(share),
+                        )}
+                      >
+                        {Math.round(share * 100)}
+                      </Link>
+                    </td>
+                  ))}
+                  <td className="px-2 py-0.5 text-right font-medium tabular-nums">{Math.round(avg * 100)}%</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

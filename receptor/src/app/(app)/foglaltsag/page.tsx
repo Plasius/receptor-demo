@@ -4,11 +4,11 @@ import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hu } from "@/lib/hu";
-import { monthRange, toDateOnly, toDateOnlyString } from "@/lib/dates";
+import { daysInRange, monthRange, toDateOnly, toDateOnlyString } from "@/lib/dates";
 import {
   getScreenAvailability,
   getScreenMonthCalendar,
-  getNetworkMonthOverview,
+  getScreenDayOccupancy,
   screenLabel,
 } from "@/server/booking/queries";
 import { NetworkMonthPicker } from "./network-month-picker";
@@ -107,7 +107,14 @@ export default async function FoglaltsagPage({
 
   const [screenCalendar, overview] = await Promise.all([
     calendarScreenId ? getScreenMonthCalendar(calendarScreenId, monthStart, monthEnd, network.slotCount) : null,
-    calendarScreenId ? null : getNetworkMonthOverview(network.id, monthStart, monthEnd, network.slotCount),
+    calendarScreenId
+      ? null
+      : getScreenDayOccupancy(
+          network,
+          monthScreens.map((s) => s.locationId),
+          monthStart,
+          monthEnd,
+        ),
   ]);
 
   // Availability tab: GET form, so the result is server-rendered and shareable.
@@ -184,9 +191,17 @@ export default async function FoglaltsagPage({
             />
           ) : (
             <NetworkOverview
-              days={(overview ?? []).map((d) => ({ date: toDateOnlyString(d.date), booked: d.booked }))}
-              screenCount={monthScreens.length}
-              programmaticSlotIndex={network.programmaticSlotIndex}
+              dates={daysInRange(monthStart, monthEnd).map(toDateOnlyString)}
+              screens={(overview ?? []).map((row) => {
+                const screen = monthScreens.find((m) => m.locationId === row.locationId)!;
+                return { locationId: row.locationId, label: screenLabel(screen), name: screen.name, days: row.days };
+              })}
+              hrefFor={Object.fromEntries(
+                monthScreens.map((m) => [
+                  m.locationId,
+                  `/foglaltsag?${new URLSearchParams({ network: network.id, screen: m.locationId, year: String(year), month: String(month0 + 1) })}`,
+                ]),
+              )}
             />
           )}
         </TabsContent>

@@ -267,29 +267,45 @@ export async function getScreenMonthCalendar(
   });
 }
 
-export type OverviewDay = { date: Date; booked: number[] };
+export type ScreenOccupancyRow = {
+  locationId: string;
+  /** Per day of the range: booked share of the screen's sellable slots, 0–1. */
+  days: number[];
+};
 
-/** Network overview for a month: per day, per slot, how many screens have it booked. */
-export async function getNetworkMonthOverview(
-  networkId: string,
-  monthStart: Date,
-  monthEndExclusive: Date,
-  slotCount: number,
-): Promise<OverviewDay[]> {
-  const screens = await prisma.bookingScreen.findMany({
+/**
+ * Whole-network month at a glance: for every screen and every day, how full
+ * it is — booked direct slots over sellable slots (the programmatic slot is
+ * not sellable, so it counts in neither).
+ */
+export async function getScreenDayOccupancy(
+  network: { id: string; slotCount: number; programmaticSlotIndex: number | null },
+  locationIds: string[],
+  rangeStart: Date,
+  rangeEndExclusive: Date,
+): Promise<ScreenOccupancyRow[]> {
+  const sellable = new Set(sellableSlots(network.slotCount, network.programmaticSlotIndex));
+  const days = daysInRange(rangeStart, rangeEndExclusive);
+  const taken = await prisma.bookingScreen.findMany({
     where: {
-      location: { networkId, status: { not: "closed" } },
-      booking: { ...ACTIVE_BOOKING, startDate: { lt: monthEndExclusive }, endDate: { gt: monthStart } },
+      locationId: { in: locationIds },
+      booking: { ...ACTIVE_BOOKING, startDate: { lt: rangeEndExclusive }, endDate: { gt: rangeStart } },
     },
-    select: { slotIndex: true, booking: { select: { startDate: true, endDate: true } } },
+    select: { locationId: true, slotIndex: true, booking: { select: { startDate: true, endDate: true } } },
   });
 
-  return daysInRange(monthStart, monthEndExclusive).map((date) => {
-    const booked = Array.from({ length: slotCount }, () => 0);
-    for (const s of screens) {
-      if (s.booking.startDate <= date && date < s.booking.endDate && s.slotIndex < slotCount) booked[s.slotIndex] += 1;
-    }
-    return { date, booked };
+  return locationIds.map((locationId) => {
+    const mine = taken.filter((t) => t.locationId === locationId && sellable.has(t.slotIndex));
+    return {
+      locationId,
+      days: days.map((date) => {
+        if (sellable.size === 0) return 0;
+        const slots = new Set(
+          mine.filter((t) => t.booking.startDate <= date && date < t.booking.endDate).map((t) => t.slotIndex),
+        );
+        return slots.size / sellable.size;
+      }),
+    };
   });
 }
 
