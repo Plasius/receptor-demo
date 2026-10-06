@@ -8,6 +8,14 @@ import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
 import { randomUUID } from "node:crypto";
+import {
+  INFO_MEDIA_TYPE,
+  INFO_MIME_TYPE,
+  INFO_NOMINAL_HEIGHT,
+  INFO_NOMINAL_WIDTH,
+  INFO_QR_URL,
+  infoConfigSchema,
+} from "@/server/info/config";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
 import { monthRange } from "@/lib/dates";
 import {
@@ -88,6 +96,51 @@ export async function uploadMediaAction(formData: FormData): Promise<ActionResul
       heightPx: probe.heightPx,
       codecName: probe.codecName,
       fps: probe.fps,
+      uploadedById: actor.id,
+    },
+  });
+
+  await writeAuditLog({ userId: actor.id, action: "create", entityType: "MediaAsset", entityId: asset.id });
+  revalidatePath("/mediatar");
+  return { ok: true };
+}
+
+/**
+ * Creates an info screen: a creative the player draws from its built-in
+ * template plus the live feed (server/info). Its stored "file" is the
+ * template config, so the content hash — and thus the playlist version —
+ * changes only when the config does, never when the live data does.
+ */
+export async function createInfoScreenAction(formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const panels = formData.getAll("panels").map(String);
+  const withQr = panels.includes("qr");
+  const parsed = infoConfigSchema.safeParse({
+    template: "budapest-info",
+    version: 1,
+    title: formData.get("title"),
+    panels,
+    qr: withQr ? { url: INFO_QR_URL, label: formData.get("qrLabel") || "Hirdessen nálunk" } : null,
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen beállítás." };
+
+  const config = parsed.data;
+  const buffer = Buffer.from(JSON.stringify(config));
+  const { storagePath, contentHash } = await saveFile("media", buffer, "info.json");
+  const existing = await prisma.mediaAsset.findUnique({ where: { contentHash } });
+  if (existing) return { ok: false, error: `Ugyanilyen infó képernyő már létezik: ${existing.filename}` };
+
+  const asset = await prisma.mediaAsset.create({
+    data: {
+      filename: `Infó: ${config.title}`,
+      contentHash,
+      mimeType: INFO_MIME_TYPE,
+      sizeBytes: buffer.length,
+      storagePath,
+      mediaType: INFO_MEDIA_TYPE,
+      durationSec: 10,
+      widthPx: INFO_NOMINAL_WIDTH,
+      heightPx: INFO_NOMINAL_HEIGHT,
       uploadedById: actor.id,
     },
   });

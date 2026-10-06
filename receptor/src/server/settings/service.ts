@@ -8,10 +8,12 @@ export const SETTING_KEYS = [
   "company.address",
   "finance.defaultVatRate",
   "szamlazzhu.agentKey",
+  "info.openWeatherApiKey",
+  "info.bkkApiKey",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
-const ENCRYPTED_KEYS = new Set<SettingKey>(["szamlazzhu.agentKey"]);
+const ENCRYPTED_KEYS = new Set<SettingKey>(["szamlazzhu.agentKey", "info.openWeatherApiKey", "info.bkkApiKey"]);
 
 export async function getSetting(key: SettingKey): Promise<string | null> {
   const row = await prisma.setting.findUnique({ where: { key } });

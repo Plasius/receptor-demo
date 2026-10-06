@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Upload, Play } from "lucide-react";
+import { Upload, Play, Info } from "lucide-react";
 import { uploadMediaAction, deleteMediaAction, setNetworkFallbackMediaAction } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
+import { InfoScreenDialog } from "./info-screen-dialog";
+
+const isInfo = (a: { mediaType: string }) => a.mediaType === "info";
+const infoPreviewHref = (id: string) => `/mediatar/info/${id}`;
 
 type MediaRow = {
   id: string;
@@ -118,6 +123,9 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
               <Upload className="size-4" />
               {pending ? hu.common.loading : "Feltöltés"}
             </Button>
+            <div className="ml-auto">
+              <InfoScreenDialog />
+            </div>
           </form>
           <p className="mt-3 text-xs text-muted-foreground">
             A felbontást, kodeket, képkockasebességet és videónál a hosszt a rendszer a fájlból olvassa ki (ffprobe),
@@ -193,32 +201,42 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     <div className="flex items-center gap-3">
                       {/* Screens are portrait, so the thumbnail box is too — a
                           landscape crop would misrepresent the creative. */}
-                      <button
-                        type="button"
-                        onClick={() => setPreview(a)}
-                        title="Megtekintés"
-                        className="relative h-16 w-9 shrink-0 overflow-hidden rounded border bg-muted"
-                      >
-                        {a.mediaType === "video" ? (
-                          <>
-                            {/* #t=0.1 asks the browser for a frame instead of a
+                      {isInfo(a) ? (
+                        <Link
+                          href={infoPreviewHref(a.id)}
+                          title="Előnézet élő adatokkal"
+                          className="flex h-16 w-9 shrink-0 items-center justify-center rounded border bg-[#0b1220] text-sky-300"
+                        >
+                          <Info className="size-4" />
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPreview(a)}
+                          title="Megtekintés"
+                          className="relative h-16 w-9 shrink-0 overflow-hidden rounded border bg-muted"
+                        >
+                          {a.mediaType === "video" ? (
+                            <>
+                              {/* #t=0.1 asks the browser for a frame instead of a
                                 black poster; metadata-only keeps the list light. */}
-                            <video
-                              src={`${previewUrl(a.id)}#t=0.1`}
-                              preload="metadata"
-                              muted
-                              playsInline
-                              className="h-full w-full object-cover"
-                            />
-                            <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
-                              <Play className="size-4" />
-                            </span>
-                          </>
-                        ) : (
-                          // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
-                          <img src={previewUrl(a.id)} alt={a.filename} className="h-full w-full object-cover" />
-                        )}
-                      </button>
+                              <video
+                                src={`${previewUrl(a.id)}#t=0.1`}
+                                preload="metadata"
+                                muted
+                                playsInline
+                                className="h-full w-full object-cover"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
+                                <Play className="size-4" />
+                              </span>
+                            </>
+                          ) : (
+                            // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
+                            <img src={previewUrl(a.id)} alt={a.filename} className="h-full w-full object-cover" />
+                          )}
+                        </button>
+                      )}
                       <div className="min-w-0">
                         <p className="truncate">{a.filename}</p>
                         <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
@@ -226,15 +244,17 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline">{a.mediaType === "video" ? "Videó" : "Kép"}</Badge>
+                    <Badge variant="outline">
+                      {isInfo(a) ? "Infó (élő)" : a.mediaType === "video" ? "Videó" : "Kép"}
+                    </Badge>
                     {a.codecName && <p className="text-xs text-muted-foreground">{a.codecName}</p>}
                   </TableCell>
                   <TableCell>
-                    {a.widthPx}×{a.heightPx}
+                    {isInfo(a) ? "bármely" : `${a.widthPx}×${a.heightPx}`}
                     {a.fps && <p className="text-xs text-muted-foreground">{a.fps.toFixed(0)} fps</p>}
                   </TableCell>
                   <TableCell>{a.durationSec} mp</TableCell>
-                  <TableCell>{formatBytes(a.sizeBytes)}</TableCell>
+                  <TableCell>{isInfo(a) ? "—" : formatBytes(a.sizeBytes)}</TableCell>
                   <TableCell>
                     {formatDate(a.createdAt)}
                     {a.uploadedByName && <p className="text-xs text-muted-foreground">{a.uploadedByName}</p>}
@@ -245,8 +265,8 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     )}
                     {a.usedBy.map((u) => (
                       <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
-                        {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} ·{" "}
-                        {u.screenCount} képernyő
+                        {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} · {u.screenCount}{" "}
+                        képernyő
                         {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
                       </p>
                     ))}
@@ -257,9 +277,18 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     ))}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" onClick={() => setPreview(a)}>
-                      Megtekintés
-                    </Button>
+                    {isInfo(a) ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href={infoPreviewHref(a.id)}>Megtekintés</Link>}
+                      />
+                    ) : (
+                      <Button variant="ghost" size="sm" onClick={() => setPreview(a)}>
+                        Megtekintés
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(a.id)}>
                       {hu.common.delete}
                     </Button>

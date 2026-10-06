@@ -14,6 +14,8 @@ const FIELDS = [
   { key: "company.address", label: "Székhely", type: "text" },
   { key: "finance.defaultVatRate", label: "Alapértelmezett ÁFA-kulcs (%)", type: "number" },
   { key: "szamlazzhu.agentKey", label: "Számlázz.hu Számla Agent kulcs", type: "password" },
+  { key: "info.openWeatherApiKey", label: "OpenWeather API-kulcs (infó képernyő: időjárás, levegő)", type: "password" },
+  { key: "info.bkkApiKey", label: "BKK FUTÁR API-kulcs (infó képernyő: indulások)", type: "password" },
 ] as const;
 
 export function CompanySettingsForm({ settings }: { settings: Record<string, string | null> }) {
@@ -26,7 +28,7 @@ export function CompanySettingsForm({ settings }: { settings: Record<string, str
         const value = formData.get(field.key);
         if (typeof value !== "string") continue;
         // Titkosított mezőnél az álérték ("••••••••") nem küldünk vissza — üresen hagyva változatlan marad.
-        if (field.key === "szamlazzhu.agentKey" && (value === "" || value === "••••••••")) continue;
+        if (field.type === "password" && (value === "" || value === "••••••••")) continue;
         const result = await updateSettingAction(field.key, value);
         if (!result.ok) {
           toast.error(result.error);

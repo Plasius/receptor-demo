@@ -397,6 +397,66 @@ never enter the loop with corrupted media.
 
 ---
 
+## 6a. Info screen (`mediaType: "info"`) and `GET /api/player/info`
+
+An info screen is a house creative the **player draws itself** — date and name day, weather,
+air quality, BKK disruptions near the screen, an optional QR band — instead of playing a file.
+It is booked, rotated, hashed and play-logged exactly like any creative; only `mediaType` differs.
+
+**Capability gate.** A player that can render it sends `X-Player-Capabilities: info-v1` on
+`GET /api/player/playlist` (comma-separated list; future capabilities append). Without it, the
+server removes info items from the loop: a slot left with nothing becomes `empty` (the player
+shows `fallbackMedia`), a rotation keeps its other items. `playlistVersion` is the same either way.
+
+**The media item.** `mediaType: "info"`, `mimeType: "application/vnd.receptor.info+json"`.
+Download and verify it like any asset (`/api/player/media/[id]`, `contentHash`); the body is the
+template config, a few hundred bytes:
+
+```jsonc
+{
+  "template": "budapest-info",   // the only template so far; unknown → treat as black + anomaly
+  "version": 1,
+  "title": "Budapest ma",
+  "panels": ["day", "weather", "airQuality", "transitAlerts", "qr"],  // draw only these, in this order
+  "qr": { "url": "https://example.com", "label": "Hirdessen nálunk" }  // null when "qr" is off
+}
+```
+
+**Live data:** `GET /api/player/info` (Bearer). Fetch while the active loop contains an info slot,
+every `refreshAfterSec` (60), and keep the last good response for offline use. Never call the
+data providers directly — Receptor caches them centrally. Typical size: 1–2 KB.
+
+```jsonc
+{
+  "generatedAt": "2026-10-06T20:11:00.000Z",
+  "refreshAfterSec": 60,
+  "day": { "date": "2026-10-06", "label": "2026. október 6.", "weekday": "kedd",
+           "nameDays": ["Brúnó", "Renáta", "Renátó"] },          // show at most 3
+  "weather": { "tempC": 14, "feelsLikeC": 13, "minC": 9, "maxC": 17,
+               "description": "tiszta égbolt", "icon": "01n",       // OpenWeather icon code → bundled icon
+               "sunrise": "…ISO…", "sunset": "…ISO…" },             // or null
+  "airQuality": { "index": 2, "label": "Jó", "pm25": 8, "pm10": 14 },  // OpenWeather AQI 1–5, or null
+  "transitAlerts": { "alerts": [                                      // null when there is no disruption
+    { "id": "BKK_bkkinfo-118288", "title": "megállóáthelyezés",
+      "description": "A 15-ös autóbusz … áthelyezték a Victor Hugo utcába …",  // ≤160 chars, plain text
+      "routes": [{ "name": "15", "type": "BUS", "color": "#009FE3", "textColor": "#FFFFFF" }],
+      "start": "…ISO…", "end": "…ISO…" } ] },
+  "attributions": ["Közlekedési információ: BKK", "Időjárás és levegő: OpenWeather"]  // must be shown
+}
+```
+
+**Drawing rules** (reference rendering: Receptor › Médiatár › the info screen › Megtekintés):
+
+- Portrait, dark background; clock (the player's own, Budapest time), date line, name days on top.
+- A `null` panel is **left out**, not shown as empty. `transitAlerts` only appears during a disruption.
+- Public-interest data first; the QR band last, visually separated and labelled **"Hirdetés"**
+  (Hungarian advertising law: commercial content must be distinguishable).
+- Footer: "Közérdekű információ" + every entry of `attributions` (provider licence terms).
+- The slot is drawn for its full `durationSec`; loop timing must not drift (same as media slots).
+- Play-log it like a direct creative, with the info asset's id as `mediaAssetId`.
+
+---
+
 ## 7. Slot 6: Broadsign Air (programmatic)
 
 **No bidding logic is built in this phase.** Schema and API only record that the slot exists,

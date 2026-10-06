@@ -8,6 +8,8 @@ import {
   computePlaysPerHourPerSlot,
   type PlaylistMedia,
 } from "@/server/signage/queries";
+import { hasCapability, INFO_CAPABILITY, INFO_MEDIA_TYPE } from "@/server/info/config";
+import { withoutInfoScreens } from "@/server/info/playlist";
 
 /** How often a player should re-poll. Server-controlled so the cadence can be tuned without an app release. */
 const NEXT_POLL_SECONDS = 300;
@@ -36,13 +38,16 @@ export async function GET(req: Request) {
   };
 
   const bookings = await getActiveBookingsForLocation(device.locationId, now);
-  const slots = buildPlaylistSlots(loop, bookings, now);
-  const playlistVersion = hashPlaylist(loop, slots);
+  const resolved = buildPlaylistSlots(loop, bookings, now);
+  const playlistVersion = hashPlaylist(loop, resolved);
+  // Info screens go only to builds that can draw them (see server/info/playlist.ts).
+  const canRenderInfo = hasCapability(req.headers.get("x-player-capabilities"), INFO_CAPABILITY);
+  const slots = canRenderInfo ? resolved : withoutInfoScreens(resolved);
 
   let fallbackMedia: PlaylistMedia | null = null;
   if (device.fallbackMediaAssetId) {
     const asset = await prisma.mediaAsset.findUnique({ where: { id: device.fallbackMediaAssetId } });
-    if (asset) {
+    if (asset && (canRenderInfo || asset.mediaType !== INFO_MEDIA_TYPE)) {
       fallbackMedia = {
         id: asset.id,
         url: `/api/player/media/${asset.id}`,

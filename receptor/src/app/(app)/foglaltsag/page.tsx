@@ -18,6 +18,7 @@ import { NetworkOverview } from "./network-overview";
 import { AvailabilityCheck } from "./availability-check";
 import { BookingsList } from "./bookings-list";
 import type { BookingFormContext } from "./booking-form";
+import { INFO_MEDIA_TYPE } from "@/server/info/config";
 
 type SearchParams = {
   network?: string;
@@ -97,7 +98,10 @@ export default async function FoglaltsagPage({
     mediaNames,
     mediaAssets: mediaAssets.map((m) => ({
       id: m.id,
-      label: `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
+      label:
+        m.mediaType === INFO_MEDIA_TYPE
+          ? `${m.filename} (élő infó képernyő)`
+          : `${m.filename} (${m.widthPx}x${m.heightPx}, ${m.durationSec} mp)`,
     })),
   };
 
