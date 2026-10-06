@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
 import hu.receptor.player.R
+import hu.receptor.player.feature.playout.info.InfoScreenView
 
 /**
  * Hosts the render planes on an attached signage monitor.
@@ -33,6 +34,8 @@ class PlayoutPresentation(
         private set
     lateinit var imagePlane: ImageView
         private set
+    lateinit var infoPlane: InfoScreenView
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +44,7 @@ class PlayoutPresentation(
         videoPlane = findViewById(R.id.videoPlane)
         blackPlane = findViewById(R.id.blackPlane)
         imagePlane = findViewById(R.id.imagePlane)
+        infoPlane = findViewById(R.id.infoPlane)
 
         window?.apply {
             // A signage monitor must never sleep, and the presentation window is the one

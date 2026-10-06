@@ -1,5 +1,6 @@
 package hu.receptor.player.data.network
 
+import hu.receptor.player.core.model.info.InfoFeed
 import hu.receptor.player.data.network.dto.HeartbeatRequest
 import hu.receptor.player.data.network.dto.HeartbeatResponse
 import hu.receptor.player.data.network.dto.PlayLogRequest
@@ -33,8 +34,15 @@ interface PlayerApi {
     @POST("api/player/register")
     suspend fun register(@Body body: RegisterRequest): Response<RegisterResponse>
 
+    /** [capabilities] is [PlayerCapabilities.headerValue]; without it, no info items. */
     @GET("api/player/playlist")
-    suspend fun playlist(): Response<PlaylistResponse>
+    suspend fun playlist(
+        @Header(PlayerCapabilities.HEADER) capabilities: String,
+    ): Response<PlaylistResponse>
+
+    /** The live data behind info screens (spec §6a). Fetched only while one is in the loop. */
+    @GET("api/player/info")
+    suspend fun info(): Response<InfoFeed>
 
     @POST("api/player/heartbeat")
     suspend fun heartbeat(@Body body: HeartbeatRequest): Response<HeartbeatResponse>

@@ -1,6 +1,8 @@
 package hu.receptor.player.playout
 
 import hu.receptor.player.core.model.Loop
+import hu.receptor.player.core.model.info.InfoFeed
+import hu.receptor.player.feature.playout.InfoConfigs
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.feature.playout.SlotReport
 import hu.receptor.player.feature.sync.PlayLogRecorder
@@ -25,6 +27,20 @@ object PlayoutController {
 
     fun publish(loop: Loop) {
         _readyLoop.value = loop
+    }
+
+    // ---- info screens (spec §6a) ------------------------------------------------------
+
+    /** Parsed info configs, filled off the main thread by the service, read at slot time. */
+    val infoConfigs = InfoConfigs()
+
+    private val _infoFeed = MutableStateFlow<InfoFeed?>(null)
+
+    /** The last good live feed. The service keeps it current; the info plane draws it. */
+    val infoFeed: StateFlow<InfoFeed?> = _infoFeed.asStateFlow()
+
+    fun publishInfoFeed(feed: InfoFeed?) {
+        _infoFeed.value = feed
     }
 
     // ---- proof of play ---------------------------------------------------------------

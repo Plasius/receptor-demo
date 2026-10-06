@@ -26,6 +26,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.common)
+    // QR for the info screen's advertising band, generated on the device (spec §6a).
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

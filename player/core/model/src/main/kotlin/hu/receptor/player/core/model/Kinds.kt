@@ -42,16 +42,27 @@ enum class PlayLogKind(val wire: String) {
 
 enum class MediaType {
     VIDEO,
-    IMAGE;
+    IMAGE,
+
+    /**
+     * An info screen (spec §6a): drawn by the player from a small JSON config plus a live
+     * feed, rather than decoded from a file. Downloaded, verified, rotated and play-logged
+     * like any other creative — only the rendering differs.
+     */
+    INFO;
 
     companion object {
         /**
          * `MediaAsset.mediaType` is a plain String column server-side with no enum
          * constraint, so an unexpected value is possible. Anything that is not explicitly
-         * an image is treated as video — the safer default, since the video path handles
-         * a still frame correctly but the image path cannot decode a stream.
+         * an image or an info screen is treated as video — the safer default, since the
+         * video path handles a still frame correctly but the image path cannot decode a
+         * stream.
          */
-        fun fromWire(raw: String): MediaType =
-            if (raw.equals("image", ignoreCase = true)) IMAGE else VIDEO
+        fun fromWire(raw: String): MediaType = when {
+            raw.equals("image", ignoreCase = true) -> IMAGE
+            raw.equals("info", ignoreCase = true) -> INFO
+            else -> VIDEO
+        }
     }
 }

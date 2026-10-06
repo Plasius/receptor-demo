@@ -1,6 +1,7 @@
 package hu.receptor.player.kiosk
 
 import hu.receptor.player.config.PlayerConfigStore
+import hu.receptor.player.feature.playout.info.InfoScreenView
 import android.widget.Button
 import android.view.ViewGroup
 import android.view.KeyEvent
@@ -95,6 +96,9 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var videoPlane: SurfaceView
     private lateinit var blackPlane: View
     private lateinit var imagePlane: ImageView
+    private lateinit var infoPlane: InfoScreenView
+    /** Whichever info plane is on the screen showing content: ours, or an external display's. */
+    private var currentInfoPlane: InfoScreenView? = null
     private lateinit var statusText: TextView
     private lateinit var diagnosticsPanel: View
     private lateinit var diagnosticsText: TextView
@@ -123,6 +127,7 @@ class KioskActivity : AppCompatActivity() {
         videoPlane = findViewById(R.id.videoPlane)
         blackPlane = findViewById(R.id.blackPlane)
         imagePlane = findViewById(R.id.imagePlane)
+        infoPlane = findViewById(R.id.infoPlane)
         statusText = findViewById(R.id.statusText)
         diagnosticsPanel = findViewById(R.id.diagnosticsPanel)
         diagnosticsText = findViewById(R.id.diagnosticsText)
@@ -141,6 +146,7 @@ class KioskActivity : AppCompatActivity() {
 
         startForegroundService(Intent(this, PlayerService::class.java))
         observeStatus()
+        observeInfoFeed()
         startPlayout()
     }
 
@@ -204,6 +210,11 @@ class KioskActivity : AppCompatActivity() {
             log = log,
         )
 
+        val info = presentation?.infoPlane ?: infoPlane
+        info.clock = correctedClock::nowMs
+        info.feed = PlayoutController.infoFeed.value
+        currentInfoPlane = info
+
         val surface = ExoPlayoutSurface(
             context = this,
             videoPlane = planes.first,
@@ -211,6 +222,7 @@ class KioskActivity : AppCompatActivity() {
             imagePlane = planes.third,
             log = log,
             onDecoderError = { engine?.onDecoderError(it) },
+            infoPlane = info,
         )
 
         val playout = PlayoutEngine(
@@ -220,6 +232,8 @@ class KioskActivity : AppCompatActivity() {
             // Server-corrected: this is what decides which HOUR a play is attributed to.
             wallClock = correctedClock,
             fileFor = ::localFileFor,
+            // A memory lookup: the service parsed these off the main thread after download.
+            infoConfigFor = { ref -> PlayoutController.infoConfigs.resultFor(ref, ::localFileFor) },
             onSlotComplete = { report ->
                 // Off the scheduler thread: the deadline path may not touch the database.
                 lifecycleScope.launch { PlayoutController.recordSlot(report) }
@@ -294,6 +308,15 @@ class KioskActivity : AppCompatActivity() {
             { diagnosticsPanel.visibility = View.GONE },
             DIAGNOSTICS_AUTO_HIDE_MS,
         )
+    }
+
+    /** Keeps the visible info plane on the latest feed; it redraws itself on change. */
+    private fun observeInfoFeed() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PlayoutController.infoFeed.collect { currentInfoPlane?.feed = it }
+            }
+        }
     }
 
     private fun localFileFor(ref: MediaRef): java.io.File? =

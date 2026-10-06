@@ -40,6 +40,16 @@
         android:contentDescription="@null" />
 
     <!--
+      Info screens (spec §6a), drawn natively from a config and the live feed. Above the
+      image plane and opaque, so the next video can be pre-rolled behind it.
+    -->
+    <hu.receptor.player.feature.playout.info.InfoScreenView
+        android:id="@+id/infoPlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!--
       Diagnostics, revealed by five taps in the top-left corner. Hidden by default because
       this is a public advertising screen, and reachable without tools because the
       alternative is a technician on a ladder with a laptop.

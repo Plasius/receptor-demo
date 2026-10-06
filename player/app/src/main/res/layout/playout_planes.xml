@@ -27,4 +27,14 @@
         android:alpha="0"
         android:scaleType="fitCenter"
         android:contentDescription="@null" />
+
+    <!--
+      Info screens (spec §6a), drawn natively from a config and the live feed. Above the
+      image plane and opaque, so the next video can be pre-rolled behind it.
+    -->
+    <hu.receptor.player.feature.playout.info.InfoScreenView
+        android:id="@+id/infoPlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 </FrameLayout>

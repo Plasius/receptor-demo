@@ -4,6 +4,7 @@ import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.MediaRef
 import hu.receptor.player.core.model.MediaType
+import hu.receptor.player.core.model.info.InfoConfig
 import hu.receptor.player.core.model.ResolvedItem
 import hu.receptor.player.core.time.Cancellable
 import hu.receptor.player.core.time.DeadlineScheduler
@@ -36,6 +37,13 @@ class PlayoutEngine(
     /** Server-corrected wall clock. Used ONLY to attribute a play to an hour. */
     private val wallClock: WallClock,
     private val fileFor: (MediaRef) -> File?,
+    /**
+     * The parsed config of an info creative. Parsed once, off this thread, after download
+     * (see [InfoConfigs]); here it is a memory lookup, because nothing on the deadline path
+     * may touch the disk.
+     */
+    private val infoConfigFor: (MediaRef) -> InfoConfig.Result =
+        { InfoConfig.Result.Invalid("this player has no info renderer") },
     private val onSlotComplete: (SlotReport) -> Unit = {},
     private val onAnomaly: (PlayoutAnomaly) -> Unit = {},
     private val log: PlayerLog = PlayerLog.NoOp,
@@ -247,7 +255,11 @@ class PlayoutEngine(
                         prerollNextVideo(absoluteSlot)
                     }
                     MediaType.VIDEO -> surface.showVideo(index, item.ref)
+                    MediaType.INFO -> showInfo(index, item.ref)
                 }
+                // Drawn, not decoded: an info slot is pre-roll time for the next video, exactly
+                // like an image slot. Black after an unsupported template is too.
+                if (item.ref.mediaType == MediaType.INFO) prerollNextVideo(absoluteSlot)
             }
         }
 
@@ -261,6 +273,25 @@ class PlayoutEngine(
                 )
             )
         }
+    }
+
+    /**
+     * An info screen the template of which this build does not know is not a crash and not a
+     * stall: it is black for the slot's duration and an anomaly the operator can see. The
+     * server is allowed to be ahead of the fleet.
+     */
+    private fun showInfo(index: Int, ref: MediaRef) {
+        when (val result = infoConfigFor(ref)) {
+            is InfoConfig.Result.Ok -> surface.showInfo(index, ref, result.config)
+            is InfoConfig.Result.Unsupported -> unsupportedInfo(index, ref, result.reason)
+            is InfoConfig.Result.Invalid -> unsupportedInfo(index, ref, result.reason)
+        }
+    }
+
+    private fun unsupportedInfo(index: Int, ref: MediaRef, reason: String) {
+        currentErrors++
+        onAnomaly(PlayoutAnomaly(PlayoutAnomaly.Type.INFO_UNSUPPORTED, "slot $index: ${ref.assetId}: $reason"))
+        surface.showBlack()
     }
 
     private fun describe(item: ResolvedItem): String = when (item) {

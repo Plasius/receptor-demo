@@ -53,6 +53,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import hu.receptor.player.BuildConfig
+import hu.receptor.player.core.common.FleetStagger
+import hu.receptor.player.feature.sync.FileInfoFeedStore
+import hu.receptor.player.feature.sync.InfoFeedSync
+import hu.receptor.player.data.media.MediaFileStore
+import hu.receptor.player.core.model.Loop
 import hu.receptor.player.feature.update.UpdateCoordinator
 import hu.receptor.player.feature.update.UpdateDownloader
 import hu.receptor.player.feature.update.UpdateHttp
@@ -95,6 +100,7 @@ class PlayerService : Service() {
     @Inject lateinit var transferStatsRef: MediaTransferStats
     @Inject @ServerCorrectedClock lateinit var correctedClock: WallClock
     @Inject lateinit var okHttpLazy: Lazy<OkHttpClient>
+    @Inject lateinit var fileStore: MediaFileStore
 
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -112,6 +118,37 @@ class PlayerService : Service() {
 
         startSync()
         startUpdater()
+        startInfoFeed()
+    }
+
+    /**
+     * The info screen's live data (spec §6a). Fetched only while the loop contains an info
+     * slot; the last good feed is kept on disk so an outage shows slightly old weather rather
+     * than an empty screen. Runs on the service scope, never the main thread.
+     */
+    private fun startInfoFeed() {
+        val storage = DeviceStorage.context(this)
+        val sync = InfoFeedSync(
+            apiSource = apiSource,
+            store = FileInfoFeedStore(File(storage.filesDir, "info_feed.json"), log),
+            needsFeed = { PlayoutController.readyLoop.value?.hasInfo() == true },
+            wallClock = correctedClock,
+            stagger = { FleetStagger.offsetMs(secretsLazy.get().deviceId(), INFO_STAGGER_MS) },
+            log = log,
+        )
+        scope.launch { sync.feed.collect { PlayoutController.publishInfoFeed(it) } }
+        sync.start(scope)
+    }
+
+    /**
+     * Parses a loop's info configs once, here, off the main thread — so the slot boundary
+     * only ever looks them up. Content-addressed, so a loop seen before costs nothing.
+     */
+    private fun preloadInfo(loop: Loop) {
+        if (!loop.hasInfo()) return
+        PlayoutController.infoConfigs.preload(loop) { ref ->
+            fileStore.finalFile(ref.contentHash).takeIf { it.isFile }
+        }
     }
 
     /**
@@ -192,6 +229,7 @@ class PlayerService : Service() {
                 // Handed to the Activity, which owns the render planes. It may not exist
                 // yet; the loop waits in the controller until it does.
                 PlayoutController.publish(loop)
+                preloadInfo(loop)
                 // Persisted so a restart resumes it without waiting for a poll — which is
                 // what makes offline playout actually work.
                 scope.launch { loopStoreLazy.get().saveActive(loop, rawJson = "", atMs = wallClock.nowMs()) }
@@ -320,6 +358,7 @@ class PlayerService : Service() {
             val loop = runCatching { loopStoreLazy.get().loadActive() }.getOrNull() ?: return@launch
             PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
             PlayoutController.publish(loop)
+            preloadInfo(loop)
             log.i(TAG, "Resumed stored loop ${loop.fingerprint} (${loop.slots.size} slots)")
         }
     }
@@ -399,6 +438,8 @@ class PlayerService : Service() {
             .build()
 
     private companion object {
+        /** Spread over ten minutes after the quiet hours, so 25 screens do not ask at once. */
+        const val INFO_STAGGER_MS = 10 * 60_000L
         const val TAG = "PlayerService"
         const val CHANNEL_ID = "playout"
         const val NOTIFICATION_ID = 1

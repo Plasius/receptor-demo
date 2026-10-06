@@ -931,3 +931,54 @@ the privileges the shell lacks on this hardware (D35). Exported like the others,
 calculation is different from provisioning's: Wi-Fi credentials carry no authority over what
 the unit plays or which server it trusts. The worst a hostile broadcast achieves is a screen
 on a network that cannot reach Receptor — the state someone using this is trying to fix.
+
+## D44 — Info screens are drawn by the player, and fetched sparingly
+
+Spec §6a adds a house creative the player draws itself: date and name days, weather, air
+quality, BKK disruptions near the screen, and a QR band. It is booked, rotated, hashed and
+play-logged like any creative; only `mediaType: "info"` differs, and its "file" is a few
+hundred bytes of template config.
+
+**Capability gate.** Every playlist request carries `X-Player-Capabilities: info-v1`, built from
+a list so later capabilities append. Without it Receptor never sends an info item — the slot
+becomes `empty` and plays the house creative — which is what keeps every build already in the
+field off black. `fromWire("info")` maps to `INFO`; anything else that is not an image is still
+video.
+
+**Nothing new on the bandwidth path.** The config downloads and verifies by content hash
+through the same funnel as every creative, so it is fetched once per change. Exo's playlist only
+ever takes `VIDEO` refs, so an info JSON can never reach the decoder.
+
+**Parsed once, off the main thread.** The service parses a loop's info configs after its
+downloads are verified; the slot boundary is a map lookup, because nothing on the deadline path
+may touch the disk. An unknown template or version is a value, not an exception: the slot shows
+black for its duration and raises `INFO_UNSUPPORTED`. The server is allowed to be ahead of the
+fleet.
+
+**Timing and evidence are untouched.** An info slot is dispatched like an image: drawn for
+exactly its slot, rotated like any item, play-logged as a direct play with the info asset's id,
+and pre-roll time for the next video.
+
+**Drawn natively, not in a WebView.** A `View` on its own canvas — no browser engine to keep
+alive for weeks on a quad A55, and no network access from the screen itself. Every size is a
+percentage of the screen width, mirroring Receptor's reference renderer
+(`src/components/info-screen.tsx`, which sizes in `cqw`), so the hierarchy matches on the phone
+and on a 2160-pixel panel alike. Weather icons are drawn in code, keyed by OpenWeather icon
+code: crisp at any resolution, and no third-party icon licence on public screens. The QR is
+generated locally (ZXing core). The QR band is last and labelled "Hirdetés" — Hungarian
+advertising law requires commercial content to be distinguishable — and the footer credits
+every provider in `attributions`, as their licences require.
+
+**A null panel is left out**, never drawn as an empty box. With no feed at all, only the date
+is drawn, from the local clock. A feed from yesterday does not put yesterday's date on screen:
+the date is recomputed locally and yesterday's name days dropped with it.
+
+**Fetched every 15 minutes, never 01:00–04:30 Budapest time** — a deliberate deviation from
+the spec's 60 s, at the operator's request. Weather, air quality and disruptions do not move
+fast enough for a per-minute refresh to be visible, and in the small hours nobody is looking;
+the clock and date are local and stay correct regardless. Receptor can still ask for *less*
+(`refreshAfterSec` above 15 minutes is honoured, up to an hour), never more. After the quiet
+window each unit waits a per-device stagger, so the fleet does not wake in one second. Only
+while the active loop contains an info item; the last good feed is kept in memory and on disk.
+Cost: roughly 80 requests a day, about 6 MB a month. Heartbeats stay at 60 s — Receptor marks a
+screen offline after three minutes without one.

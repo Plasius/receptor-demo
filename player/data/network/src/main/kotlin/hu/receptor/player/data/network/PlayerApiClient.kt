@@ -1,5 +1,6 @@
 package hu.receptor.player.data.network
 
+import hu.receptor.player.core.model.info.InfoFeed
 import hu.receptor.player.core.time.ClockSanity
 import hu.receptor.player.core.time.WallClock
 import hu.receptor.player.data.network.dto.ApiErrorBody
@@ -34,7 +35,10 @@ class PlayerApiClient(
     suspend fun register(body: RegisterRequest): Result<RegisterResponse> =
         call { api.register(body) }
 
-    suspend fun playlist(): Result<PlaylistResponse> = call { api.playlist() }
+    suspend fun playlist(): Result<PlaylistResponse> =
+        call { api.playlist(PlayerCapabilities.headerValue) }
+
+    suspend fun info(): Result<InfoFeed> = call { api.info() }
 
     suspend fun heartbeat(body: HeartbeatRequest): Result<HeartbeatResponse> =
         call { api.heartbeat(body) }

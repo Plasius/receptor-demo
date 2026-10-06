@@ -114,6 +114,12 @@ data class Loop(
     fun requiredMedia(): List<MediaRef> =
         slots.flatMap { listOfNotNull(it.media, it.fallbackMedia) + it.mediaRotation }
             .distinctBy { it.contentHash.hex }
+
+    /**
+     * Whether anything this loop can show is an info screen — and so whether the live info
+     * feed is worth fetching at all. A unit with no info slot never makes that request.
+     */
+    fun hasInfo(): Boolean = requiredMedia().any { it.mediaType == MediaType.INFO }
 }
 
 /**

@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.MediaRef
+import hu.receptor.player.core.model.info.InfoConfig
+import hu.receptor.player.feature.playout.info.InfoScreenView
 import hu.receptor.player.core.model.MediaType
 import hu.receptor.player.core.model.ResolvedItem
 import java.io.File
@@ -56,6 +58,8 @@ class ExoPlayoutSurface(
     private val imagePlane: ImageView,
     private val log: PlayerLog,
     private val onDecoderError: (String) -> Unit,
+    /** The info-screen plane (spec §6a). Absent, info slots show black. */
+    private val infoPlane: InfoScreenView? = null,
 ) : PlayoutSurface {
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
@@ -142,12 +146,27 @@ class ExoPlayoutSurface(
 
         imagePlane.setImageBitmap(bitmap)
         imagePlane.alpha = 1f
+        infoPlane?.visibility = View.GONE
         blackPlane.visibility = View.GONE
+        player.pause()
+    }
+
+    override fun showInfo(slotIndex: Int, ref: MediaRef, config: InfoConfig) {
+        val plane = infoPlane ?: run {
+            showBlack()
+            return
+        }
+        plane.visibility = View.VISIBLE
+        plane.show(config)
+        imagePlane.alpha = 0f
+        blackPlane.visibility = View.GONE
+        // Paused, not stopped: the next video can be pre-rolled behind this opaque plane.
         player.pause()
     }
 
     override fun showBlack() {
         imagePlane.alpha = 0f
+        infoPlane?.visibility = View.GONE
         blackPlane.visibility = View.VISIBLE
         player.pause()
     }
@@ -171,6 +190,7 @@ class ExoPlayoutSurface(
 
     private fun hidePlanes() {
         imagePlane.alpha = 0f
+        infoPlane?.visibility = View.GONE
         blackPlane.visibility = View.GONE
     }
 

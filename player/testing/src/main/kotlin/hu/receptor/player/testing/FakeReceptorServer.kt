@@ -78,6 +78,21 @@ class FakeReceptorServer {
     var playLogPoison: String? = null
     var forcedMediaStatus: Int? = null
     var forcedScreenshotStatus: Int? = null
+    var forcedInfoStatus: Int? = null
+
+    /**
+     * The body of `GET /api/player/info` (spec §6a). Raw JSON, like every other response
+     * here, so a decoding bug in the player cannot hide behind a shared data class.
+     */
+    var infoFeedJson: String = """
+        {"generatedAt":"2026-10-06T20:11:00.000Z","refreshAfterSec":60,
+         "day":{"date":"2026-10-06","label":"2026. október 6.","weekday":"kedd","nameDays":["Brúnó","Renáta","Renátó"]},
+         "weather":{"tempC":14,"feelsLikeC":13,"minC":9,"maxC":17,"description":"tiszta égbolt","icon":"01n",
+                    "sunrise":"2026-10-06T05:00:00.000Z","sunset":"2026-10-06T16:30:00.000Z"},
+         "airQuality":null,
+         "transitAlerts":null,
+         "attributions":["Közlekedési információ: BKK","Időjárás és levegő: OpenWeather"]}
+    """.trimIndent()
 
     // ---- observable counters ------------------------------------------------------
 
@@ -86,6 +101,10 @@ class FakeReceptorServer {
     val playLogRequests = AtomicInteger(0)
     val registerRequests = AtomicInteger(0)
     val screenshotRequests = AtomicInteger(0)
+    val infoRequests = AtomicInteger(0)
+
+    /** `X-Player-Capabilities` as each playlist request carried it (null when absent). */
+    val playlistCapabilities: MutableList<String?> = java.util.Collections.synchronizedList(mutableListOf())
 
     /**
      * The numbers the whole bandwidth requirement turns on: how many media requests were
@@ -161,7 +180,15 @@ class FakeReceptorServer {
                 // with 401 or 403 still arrived, and questions like "does a deactivated
                 // device keep heartbeating?" are about arrivals, not successes.
                 path == "/api/player/playlist" -> {
-                    playlistRequests.incrementAndGet(); authed(request) { playlist() }
+                    playlistRequests.incrementAndGet()
+                    playlistCapabilities += request.getHeader("X-Player-Capabilities")
+                    authed(request) { playlist(request) }
+                }
+                path == "/api/player/info" -> {
+                    infoRequests.incrementAndGet()
+                    authed(request) {
+                        forcedInfoStatus?.let { json(it, """{"error":"forced"}""") } ?: json(200, infoFeedJson)
+                    }
                 }
                 path == "/api/player/heartbeat" -> {
                     heartbeatRequests.incrementAndGet(); authed(request) { heartbeat(request) }
@@ -256,10 +283,18 @@ class FakeReceptorServer {
          "heightPx":${asset.heightPx}}
     """.trimIndent().replace("\n", "")
 
-    private fun playlist(): MockResponse {
+    private fun playlist(request: RecordedRequest): MockResponse {
         forcedPlaylistStatus?.let { return json(it, """{"error":"forced"}""") }
 
-        val ordered = slots.sortedBy { it.slotIndex }
+        // The capability gate (spec §6a): a player that does not announce info-v1 never
+        // receives an info item. Its slot becomes `empty`, so it shows the house creative —
+        // which is what keeps an old build from showing black there.
+        val canDrawInfo = request.getHeader("X-Player-Capabilities").orEmpty()
+            .split(',').any { it.trim().equals("info-v1", ignoreCase = true) }
+        val ordered = slots.sortedBy { it.slotIndex }.map { s ->
+            if (!canDrawInfo && s.media?.mediaType == "info") s.copy(kind = "empty", bookingId = null, campaignId = null, media = null)
+            else s
+        }
         val loopDuration = ordered.sumOf { it.durationSec }
         val slotsJson = ordered.joinToString(",") { s ->
             var offset = 0

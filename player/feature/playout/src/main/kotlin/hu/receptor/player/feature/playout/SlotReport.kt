@@ -32,5 +32,7 @@ data class PlayoutAnomaly(val type: Type, val detail: String) {
         MISSING_FILE,
         /** A sold slot whose booking has no creative — the client is getting nothing. */
         SOLD_SLOT_WITHOUT_CREATIVE,
+        /** An info screen this build cannot draw — unknown template or version. Shown black. */
+        INFO_UNSUPPORTED,
     }
 }

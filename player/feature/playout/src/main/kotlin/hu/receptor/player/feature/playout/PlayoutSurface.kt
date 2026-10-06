@@ -2,6 +2,7 @@ package hu.receptor.player.feature.playout
 
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.MediaRef
+import hu.receptor.player.core.model.info.InfoConfig
 import java.io.File
 
 /**
@@ -31,6 +32,12 @@ interface PlayoutSurface {
 
     /** Shows a still. Rendered outside the player, so it needs no decoder. */
     fun showImage(slotIndex: Int, ref: MediaRef, file: File)
+
+    /**
+     * Shows an info screen (spec §6a), drawn by the player from [config] and the live feed.
+     * Like an image, it needs no decoder — so it is pre-roll time for the next video.
+     */
+    fun showInfo(slotIndex: Int, ref: MediaRef, config: InfoConfig)
 
     /** Shows black — an unsold slot with no house creative, or a decoder failure. */
     fun showBlack()
