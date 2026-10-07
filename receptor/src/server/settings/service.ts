@@ -6,6 +6,8 @@ export const SETTING_KEYS = [
   "company.name",
   "company.taxId",
   "company.address",
+  "company.email",
+  "company.phone",
   "finance.defaultVatRate",
   "szamlazzhu.agentKey",
   "info.openWeatherApiKey",

@@ -8,6 +8,7 @@ import { CAMPAIGN_STATUSES } from "@/server/extraction/schemas";
 import { campaignDeleteBlockedMessage, checkCampaignApproval } from "@/server/campaign/queries";
 import { monthRange, toDateOnly } from "@/lib/dates";
 import { refreshMonthInvoice } from "@/server/invoicing/issue";
+import { saveFile } from "@/server/storage/adapter";
 import { ACTIVE_CAMPAIGN_STATUSES, writeCampaignScreens } from "@/server/booking/queries";
 
 export type ActionResult = { ok: true; warning?: string | null } | { ok: false; error: string };
@@ -162,5 +163,55 @@ export async function deleteCampaignAction(campaignId: string): Promise<ActionRe
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Campaign", entityId: campaignId });
   revalidatePath("/kampanyok");
   revalidatePath("/foglaltsag");
+  return { ok: true };
+}
+
+const SIGNED_ORDER_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
+const SIGNED_ORDER_MAX_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Keeps the client's signed order (scan or PDF) on the campaign. A new upload
+ * replaces which copy the campaign points to; the earlier file stays stored.
+ */
+export async function uploadSignedOrderAction(campaignId: string, formData: FormData): Promise<ActionResult> {
+  const actor = await requirePermission("manageCampaigns");
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!campaign) return { ok: false, error: "Nincs ilyen kampány." };
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Válasszon ki egy fájlt." };
+  if (!SIGNED_ORDER_TYPES.has(file.type)) return { ok: false, error: "Csak PDF, JPEG vagy PNG tölthető fel." };
+  if (file.size > SIGNED_ORDER_MAX_BYTES) return { ok: false, error: "A fájl túl nagy (max. 20 MB)." };
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const { storagePath, contentHash } = await saveFile("documents", buffer, file.name);
+  const document =
+    (await prisma.document.findUnique({ where: { contentHash }, include: { campaign: true } })) ??
+    (await prisma.document.create({
+      data: {
+        filename: file.name,
+        contentHash,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        storagePath,
+        purpose: "signed_order",
+        status: "approved",
+        uploadedById: actor.id,
+      },
+      include: { campaign: true },
+    }));
+  if (document.campaign && document.campaign.id !== campaignId) {
+    return { ok: false, error: `Ez a fájl már a(z) „${document.campaign.title}” kampányhoz van feltöltve.` };
+  }
+
+  await prisma.campaign.update({ where: { id: campaignId }, data: { documentId: document.id } });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Campaign",
+    entityId: campaignId,
+    changes: { signedOrder: { old: campaign.documentId, new: document.id } },
+  });
+  revalidatePath("/kampanyok");
   return { ok: true };
 }

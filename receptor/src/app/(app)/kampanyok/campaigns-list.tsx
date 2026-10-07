@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
 import { EditCampaignButton } from "./edit-campaign-button";
+import { OrderCell } from "./order-cell";
 import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -336,13 +337,14 @@ export function CampaignsList({
               <TableHead>Jóváhagyás</TableHead>
               <TableHead>Teljesítés (e hó)</TableHead>
               <TableHead>Proof-of-play</TableHead>
+              <TableHead>Megrendelő</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-muted-foreground">
+                <TableCell colSpan={11} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
@@ -368,6 +370,9 @@ export function CampaignsList({
                 </TableCell>
                 <TableCell className="max-w-[220px] whitespace-normal align-top">
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
+                </TableCell>
+                <TableCell className="align-top">
+                  <OrderCell campaignId={c.id} hasSigned={c.documentId !== null} canEdit={canEdit} />
                 </TableCell>
                 <TableCell className="space-y-1 text-right align-top">
                   {canEdit && (
