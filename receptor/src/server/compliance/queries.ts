@@ -52,37 +52,6 @@ export async function getDataQualityReport(): Promise<DataQualityException[]> {
   const ownerName = defaultOwner?.name ?? "Nincs felelős";
   const exceptions: DataQualityException[] = [];
 
-  const contractsWithoutPdf = await prisma.frameworkContract.findMany({
-    where: { signedPdfPath: null },
-    include: { landlord: true },
-  });
-  for (const c of contractsWithoutPdf) {
-    exceptions.push({
-      category: "Keretszerződés aláírt PDF nélkül",
-      description: `${c.landlord.name} — keretszerződés (${c.startDate.toISOString().slice(0, 10)})`,
-      ownerName,
-    });
-  }
-
-  const agreementsWithoutPdf = await prisma.locationAgreement.findMany({
-    where: { signedPdfPath: null, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
-    include: { location: true },
-  });
-  for (const a of agreementsWithoutPdf) {
-    exceptions.push({
-      category: "Egyedi szerződés aláírt PDF nélkül",
-      description: `${a.location.name} — egyedi szerződés`,
-      ownerName,
-    });
-  }
-
-  const activeLocationsWithoutAgreement = await prisma.location.findMany({
-    where: { status: "active", agreements: { none: {} } },
-  });
-  for (const l of activeLocationsWithoutAgreement) {
-    exceptions.push({ category: "Aktív helyszín egyedi szerződés nélkül", description: l.name, ownerName });
-  }
-
   const unpublishedCampaigns = await prisma.campaign.findMany({
     where: { approvalStatus: "approved", status: { in: ACTIVE_CAMPAIGN_STATUSES }, firstPublicationDate: null },
   });

@@ -18,9 +18,12 @@ export const locationSchema = z
     city: z.string().optional().default(""),
     note: z.string().optional().default(""),
     depositPaidMajor: z.string().optional().default(""),
+    /** "__none__" (or empty) when the site isn't under a framework contract yet. */
+    frameworkContractId: z.string().optional().default(""),
   })
   .transform((v) => ({
     networkId: v.networkId,
+    frameworkContractId: v.frameworkContractId && v.frameworkContractId !== "__none__" ? v.frameworkContractId : null,
     name: v.name,
     address: v.address,
     city: v.city,

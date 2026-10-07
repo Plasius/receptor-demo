@@ -1,7 +1,6 @@
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { getNetworkSummaries } from "@/server/masterdata/queries";
-import { getActiveAgreement } from "@/server/contracts/queries";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toDateOnlyString } from "@/lib/dates";
@@ -15,51 +14,36 @@ export default async function HelyszinekPage() {
 
   const [networkSummaries, locations, frameworkContracts, landlordRows] = await Promise.all([
     getNetworkSummaries(),
-    prisma.location.findMany({ include: { network: true }, orderBy: { name: "asc" } }),
+    prisma.location.findMany({
+      include: { network: true, frameworkContract: { include: { landlord: true } } },
+      orderBy: { name: "asc" },
+    }),
     prisma.frameworkContract.findMany({ include: { landlord: true }, orderBy: { startDate: "desc" } }),
     prisma.landlord.findMany({
       orderBy: { name: "asc" },
-      include: { frameworkContracts: { include: { locationAgreements: true }, orderBy: { startDate: "desc" } } },
+      include: { frameworkContracts: { include: { _count: { select: { locations: true } } } } },
     }),
   ]);
 
-  const locationsWithAgreement = await Promise.all(
-    locations.map(async (l) => {
-      const agreement = await getActiveAgreement(l.id);
-      return {
-        id: l.id,
-        name: l.name,
-        city: l.city,
-        address: l.address,
-        note: l.note,
-        depositPaidMinor: l.depositPaidMinor,
-        status: l.status,
-        alternativeSiteClaimStatus: l.alternativeSiteClaimStatus,
-        networkId: l.networkId,
-        networkName: l.network.name,
-        agreement: agreement
-          ? {
-              id: agreement.id,
-              frameworkContractId: agreement.frameworkContractId,
-              landlordName: agreement.frameworkContract.landlord.name,
-              rentMinor: agreement.rentMinor,
-              paymentMethod: agreement.paymentMethod,
-              dueDayOfMonth: agreement.dueDayOfMonth,
-              placementDetails: agreement.placementDetails,
-              handoverConditions: agreement.handoverConditions,
-              landlordMaintenanceDuties: agreement.landlordMaintenanceDuties,
-              signedPdfPath: agreement.signedPdfPath,
-              validFrom: toDateOnlyString(agreement.validFrom),
-              validTo: agreement.validTo ? toDateOnlyString(agreement.validTo) : null,
-            }
-          : null,
-      };
-    }),
-  );
+  const locationRows = locations.map((l) => ({
+    id: l.id,
+    name: l.name,
+    city: l.city,
+    address: l.address,
+    note: l.note,
+    depositPaidMinor: l.depositPaidMinor,
+    status: l.status,
+    alternativeSiteClaimStatus: l.alternativeSiteClaimStatus,
+    networkId: l.networkId,
+    networkName: l.network.name,
+    frameworkContractId: l.frameworkContractId,
+    landlordName: l.frameworkContract?.landlord.name ?? null,
+    rentMinor: l.frameworkContract?.defaultRentMinor ?? null,
+  }));
 
   return (
     <div>
-      <PageHeader title={hu.nav.helyszinek} description="Fizikai helyszínek, státusz és aktív helyszíni megállapodás." />
+      <PageHeader title={hu.nav.helyszinek} description="Fizikai helyszínek, státusz és keretszerződés (bérbeadó, havi bérleti díj)." />
       <Tabs defaultValue="helyszinek" className="mt-4">
         <TabsList>
           <TabsTrigger value="helyszinek">{hu.nav.helyszinek}</TabsTrigger>
@@ -69,7 +53,7 @@ export default async function HelyszinekPage() {
 
         <TabsContent value="helyszinek" className="pt-4">
           <LocationsSection
-            locations={locationsWithAgreement}
+            locations={locationRows}
             networks={networkSummaries.map((n) => ({ id: n.id, name: n.name }))}
             frameworkContracts={frameworkContracts.map((c) => ({
               id: c.id,
@@ -89,9 +73,7 @@ export default async function HelyszinekPage() {
               contactEmail: l.contactEmail,
               contactPhone: l.contactPhone,
               notes: l.notes,
-              locationCount: new Set(
-                l.frameworkContracts.flatMap((c) => c.locationAgreements.map((a) => a.locationId)),
-              ).size,
+              locationCount: l.frameworkContracts[0]?._count.locations ?? 0,
               contract: l.frameworkContracts[0]
                 ? {
                     id: l.frameworkContracts[0].id,
@@ -99,13 +81,8 @@ export default async function HelyszinekPage() {
                     endDate: l.frameworkContracts[0].endDate
                       ? toDateOnlyString(l.frameworkContracts[0].endDate)
                       : null,
-                    extensionNoticeLeadDays: l.frameworkContracts[0].extensionNoticeLeadDays,
-                    extensionCutoffDate: l.frameworkContracts[0].extensionCutoffDate
-                      ? toDateOnlyString(l.frameworkContracts[0].extensionCutoffDate)
-                      : null,
                     defaultRentMinor: l.frameworkContracts[0].defaultRentMinor,
                     defaultPaymentTermDays: l.frameworkContracts[0].defaultPaymentTermDays,
-                    signedPdfPath: l.frameworkContracts[0].signedPdfPath,
                     notes: l.frameworkContracts[0].notes,
                   }
                 : null,

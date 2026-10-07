@@ -141,25 +141,28 @@ model Network {
 /// alternativeSiteClaimStatus: "none" | "opened" | "waived" — REQ-M1-07: egy
 /// helyszín nem zárható le anélkül, hogy ez "opened" vagy "waived" ne legyen.
 model Location {
-  id               String    @id @default(cuid())
-  networkId        String
-  network          Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  name             String
-  address          String?
-  city             String?
+  id                  String             @id @default(cuid())
+  networkId           String
+  network             Network            @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  /// The landlord's framework contract this site falls under — its uniform monthly rent applies.
+  frameworkContractId String?
+  frameworkContract   FrameworkContract? @relation(fields: [frameworkContractId], references: [id], onDelete: Restrict)
+  name                String
+  address             String?
+  city                String?
   /// For the optional map view on /torzsadatok's device list. Nullable: most
   /// locations are entered from an address, not a map click, and geocoding
   /// happens as a separate step, not at creation time.
-  latitude         Float?
-  longitude        Float?
-  note             String?
+  latitude            Float?
+  longitude           Float?
+  note                String?
   /// Bérbeadónak befizetett kaució — nem az elszámolás része, csak
   /// nyilvántartás arra, hogy a felmondáskor mennyi jár vissza.
-  depositPaidMinor Int?
-  status           String    @default("planned")
-  openedAt         DateTime?
-  closedAt         DateTime?
-  closureReason    String?
+  depositPaidMinor    Int?
+  status              String             @default("planned")
+  openedAt            DateTime?
+  closedAt            DateTime?
+  closureReason       String?
 
   alternativeSiteClaimStatus String    @default("none")
   alternativeSiteClaimNotes  String?
@@ -174,7 +177,6 @@ model Location {
   devices                Device[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
-  agreements             LocationAgreement[]
   statusHistory          LocationStatusHistory[]
   landlordPaymentLines   LandlordPaymentLine[]
   campaignScreens        CampaignScreen[]
@@ -219,58 +221,26 @@ model Landlord {
 }
 
 /// Keretszerződés (KER) — a Bérbeadóval kötött átfogó megállapodás, NEM a
-/// hálózattal: egy hálózat helyszínei több különböző bérbeadóhoz is
-/// tartozhatnak. Egy bérbeadónak idővel több is lehet (megújítás) — az
-/// "aktuális" az, aminek endDate-je null vagy a jövőben van.
-/// Bérbeadónként pontosan egy keretszerződés van és lesz mindig — nincs
-/// szerződés-történet, a megújítás ugyanazt a sort frissíti.
+/// hálózattal. Bérbeadónként pontosan egy van; a megújítás ugyanazt a sort
+/// frissíti. A bérleti díj egységes: minden alá tartozó helyszín havonta
+/// defaultRentMinor-t fizet (résznapokra arányosítva). Szerződésfájlt a
+/// rendszer nem tárol.
 model FrameworkContract {
-  id                      String    @id @default(cuid())
-  landlordId              String    @unique
-  landlord                Landlord  @relation(fields: [landlordId], references: [id], onDelete: Restrict)
-  startDate               DateTime
-  endDate                 DateTime?
-  /// Ennyi nappal a hosszabbítási határidő (extensionCutoffDate) előtt kezd
-  /// figyelmeztetni a Deadline-motor (REQ-M9-03).
-  extensionNoticeLeadDays Int       @default(180)
-  extensionCutoffDate     DateTime?
-  signedPdfPath           String?
-  defaultRentMinor        Int?
-  defaultPaymentTermDays  Int       @default(15)
-  notes                   String?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
+  id                     String    @id @default(cuid())
+  landlordId             String    @unique
+  landlord               Landlord  @relation(fields: [landlordId], references: [id], onDelete: Restrict)
+  startDate              DateTime
+  endDate                DateTime?
+  /// Havi bérleti díj helyszínenként, fillérben.
+  defaultRentMinor       Int?
+  defaultPaymentTermDays Int       @default(15)
+  notes                  String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
-  locationAgreements LocationAgreement[]
+  locations Location[]
 
   @@index([landlordId])
-}
-
-/// Egyedi szerződés (VALL) — egy adott Helyszínre. REQ-M1-02 kötelező
-/// tartalma: bérleti díj, fizetési mód és határnap, elhelyezési részletek,
-/// átadási feltételek, a bérbeadó karbantartási/hibaelhárítási kötelezettsége,
-/// aláírt PDF. Egy helyszínnek időben több is lehet (megújítás); az aktív az,
-/// aminek validTo-ja null vagy jövőbeli.
-model LocationAgreement {
-  id                        String            @id @default(cuid())
-  locationId                String
-  location                  Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  frameworkContractId       String
-  frameworkContract         FrameworkContract @relation(fields: [frameworkContractId], references: [id], onDelete: Restrict)
-  rentMinor                 Int?
-  paymentMethod             String?
-  dueDayOfMonth             Int               @default(1)
-  placementDetails          String?
-  handoverConditions        String?
-  landlordMaintenanceDuties String?
-  signedPdfPath             String?
-  validFrom                 DateTime
-  validTo                   DateTime?
-  createdAt                 DateTime          @default(now())
-  updatedAt                 DateTime          @updatedAt
-
-  @@index([locationId])
-  @@index([frameworkContractId])
 }
 
 /// Bérbeadói kifizetési kör — EGY bérbeadó + EGY hónap (REQ-M7-14/M7-15).
@@ -528,21 +498,21 @@ model Client {
 /// "closed" (Lezárva) | "cancelled" (Lemondva). Az első kettő játszik és
 /// foglal slotot; a másik kettő felszabadítja.
 model Campaign {
-  id         String    @id @default(cuid())
-  clientId   String
-  client     Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  networkId  String
-  network    Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  documentId String?   @unique
-  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
-  title      String
-  startDate  DateTime
-  endDate    DateTime
-  status     String    @default("tentative")
+  id          String    @id @default(cuid())
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  networkId   String
+  network     Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
+  documentId  String?   @unique
+  document    Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  title       String
+  startDate   DateTime
+  endDate     DateTime
+  status      String    @default("tentative")
   /// Mikor mondták le (Lemondva). A lemondás hónapját eddig a napig
   /// (azt is beleértve) arányosan számlázzuk; utána semmit.
   cancelledAt DateTime?
-  notes      String?
+  notes       String?
 
   /// The creative served to players when there is no rotation list (CampaignMedia).
   mediaAssetId       String?

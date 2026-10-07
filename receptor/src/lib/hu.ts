@@ -192,8 +192,6 @@ export const hu = {
     singular: "Határidő",
     plural: "Határidők",
     kind: {
-      framework_extension: "Keretszerződés hosszabbítás",
-      agreement_expiry: "Egyedi szerződés lejárat",
       proof_sent: "Igazoló kép küldése",
       proof_acceptance: "Elfogadási ablak",
       delivery_shortfall: "Teljesítési hiány (97% alatt)",

@@ -107,7 +107,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <TabsContent value="hataridok" className="space-y-4 pt-4">
           <p className="text-sm text-muted-foreground">
-            Keretszerződés-hosszabbítások, egyedi szerződés-lejáratok és egyéb határidők — egy helyen, felelőssel.
+            Proof-of-play, teljesítési és hatósági határidők — egy helyen, felelőssel.
           </p>
           <Tabs key={tabsKey} defaultValue={activeView}>
             <TabsList>

@@ -10,8 +10,8 @@ export function DataQualitySection({ exceptions }: { exceptions: DataQualityExce
       </CardHeader>
       <CardContent>
         <p className="mb-4 text-sm text-muted-foreground">
-          Nyitott kivételek: dokumentum nélküli szerződések, egyedi szerződés nélküli aktív helyszínek, közzétételi
-          dátum nélküli jóváhagyott kampányok, hiányos eszköz-törzsadat (REQ-M12-10). Élőben számolt lista, nem
+          Nyitott kivételek: közzétételi dátum nélküli jóváhagyott kampányok, hiányos eszköz-törzsadat
+          (REQ-M12-10). Élőben számolt lista, nem
           tárolt pillanatkép.
         </p>
         {exceptions.length === 0 ? (

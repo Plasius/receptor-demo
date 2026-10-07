@@ -34,16 +34,14 @@ import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/dates";
 import { toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
+import { formatMoney } from "@/lib/money";
 
 type FrameworkContract = {
   id: string;
   startDate: string;
   endDate: string | null;
-  extensionNoticeLeadDays: number;
-  extensionCutoffDate: string | null;
   defaultRentMinor: number | null;
   defaultPaymentTermDays: number;
-  signedPdfPath: string | null;
   notes: string | null;
 };
 
@@ -136,28 +134,7 @@ function FrameworkContractForm({
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="extensionCutoffDateRaw">Hosszabbítási határidő</Label>
-          <Input
-            id="extensionCutoffDateRaw"
-            name="extensionCutoffDateRaw"
-            type="date"
-            defaultValue={contract?.extensionCutoffDate ?? ""}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="extensionNoticeLeadDays">Figyelmeztetés kezdete (nap előtte)</Label>
-          <Input
-            id="extensionNoticeLeadDays"
-            name="extensionNoticeLeadDays"
-            type="number"
-            min={0}
-            defaultValue={contract?.extensionNoticeLeadDays ?? 180}
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="defaultRentMajorRaw">Alapértelmezett bérleti díj (Ft/hó)</Label>
+          <Label htmlFor="defaultRentMajorRaw">Bérleti díj helyszínenként (Ft/hó)</Label>
           <Input
             id="defaultRentMajorRaw"
             name="defaultRentMajorRaw"
@@ -180,13 +157,6 @@ function FrameworkContractForm({
       <div className="space-y-2">
         <Label htmlFor="notes">{hu.common.notes}</Label>
         <Input id="notes" name="notes" defaultValue={contract?.notes ?? ""} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="file">Aláírt keretszerződés (PDF)</Label>
-        <Input id="file" name="file" type="file" accept="application/pdf" />
-        {contract?.signedPdfPath && (
-          <p className="text-xs text-muted-foreground">Már van feltöltött PDF — új fájl választása lecseréli.</p>
-        )}
       </div>
       <DialogFooter>
         <Button type="submit" disabled={pending}>
@@ -287,7 +257,7 @@ export function LandlordsSection({ landlords }: { landlords: Landlord[] }) {
                       onClick={() => setContractTarget({ landlord: l, contract: l.contract! })}
                     >
                       {formatDate(l.contract.startDate)}
-                      {l.contract.extensionCutoffDate ? ` – hossz.hat.: ${formatDate(l.contract.extensionCutoffDate)}` : ""}
+                      {l.contract.defaultRentMinor != null ? ` · ${formatMoney(l.contract.defaultRentMinor)}/hó` : ""}
                     </Badge>
                   ) : (
                     <span className="text-muted-foreground">—</span>

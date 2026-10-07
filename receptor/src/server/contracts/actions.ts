@@ -6,9 +6,8 @@ import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
-import { saveFile } from "@/server/storage/adapter";
-import { landlordSchema, frameworkContractSchema, locationAgreementSchema } from "@/server/contracts/schemas";
-import { checkLocationActivation, checkLocationClosure } from "@/server/contracts/queries";
+import { landlordSchema, frameworkContractSchema } from "@/server/contracts/schemas";
+import { checkLocationClosure } from "@/server/contracts/queries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -82,15 +81,7 @@ export async function createFrameworkContractAction(formData: FormData): Promise
   const existing = await prisma.frameworkContract.findUnique({ where: { landlordId: parsed.data.landlordId } });
   if (existing) return { ok: false, error: "Ennek a bérbeadónak már van keretszerződése — szerkessze azt megújításkor." };
 
-  let signedPdfPath: string | null = null;
-  const file = formData.get("file");
-  if (file instanceof File && file.size > 0) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveFile("contracts", buffer, file.name);
-    signedPdfPath = saved.storagePath;
-  }
-
-  const contract = await prisma.frameworkContract.create({ data: { ...parsed.data, signedPdfPath } });
+  const contract = await prisma.frameworkContract.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "FrameworkContract", entityId: contract.id });
   revalidateMasterData();
   return { ok: true };
@@ -104,70 +95,12 @@ export async function updateFrameworkContractAction(id: string, formData: FormDa
   const before = await prisma.frameworkContract.findUnique({ where: { id } });
   if (!before) return { ok: false, error: "Nincs ilyen keretszerződés." };
 
-  let signedPdfPath = before.signedPdfPath;
-  const file = formData.get("file");
-  if (file instanceof File && file.size > 0) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveFile("contracts", buffer, file.name);
-    signedPdfPath = saved.storagePath;
-  }
-
-  const data = { ...parsed.data, signedPdfPath };
+  const data = parsed.data;
   await prisma.frameworkContract.update({ where: { id }, data });
   await writeAuditLog({
     userId: actor.id,
     action: "update",
     entityType: "FrameworkContract",
-    entityId: id,
-    changes: diffFields(before, data),
-  });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-// ── Egyedi szerződés (helyszíni megállapodás) ──────────────────────────
-
-export async function createLocationAgreementAction(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const parsed = locationAgreementSchema.safeParse(formToRecord(formData));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
-
-  let signedPdfPath: string | null = null;
-  const file = formData.get("file");
-  if (file instanceof File && file.size > 0) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveFile("contracts", buffer, file.name);
-    signedPdfPath = saved.storagePath;
-  }
-
-  const agreement = await prisma.locationAgreement.create({ data: { ...parsed.data, signedPdfPath } });
-  await writeAuditLog({ userId: actor.id, action: "create", entityType: "LocationAgreement", entityId: agreement.id });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-export async function updateLocationAgreementAction(id: string, formData: FormData): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const parsed = locationAgreementSchema.safeParse(formToRecord(formData));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
-
-  const before = await prisma.locationAgreement.findUnique({ where: { id } });
-  if (!before) return { ok: false, error: "Nincs ilyen egyedi szerződés." };
-
-  let signedPdfPath = before.signedPdfPath;
-  const file = formData.get("file");
-  if (file instanceof File && file.size > 0) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveFile("contracts", buffer, file.name);
-    signedPdfPath = saved.storagePath;
-  }
-
-  const data = { ...parsed.data, signedPdfPath };
-  await prisma.locationAgreement.update({ where: { id }, data });
-  await writeAuditLog({
-    userId: actor.id,
-    action: "update",
-    entityType: "LocationAgreement",
     entityId: id,
     changes: diffFields(before, data),
   });
@@ -205,22 +138,8 @@ async function transitionLocationStatus(
   return { ok: true };
 }
 
-/**
- * REQ-M1-01: egy helyszín nem állítható "active"-ra, amíg bármelyik
- * kötelező mező vagy az aláírt PDF hiányzik (REQ-M1-02 kötelező tartalma).
- */
 export async function activateLocationAction(locationId: string): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
-
-  const check = await checkLocationActivation(locationId);
-  if (!check.ok) {
-    const reason =
-      check.missing.length === 1 && check.missing[0] === "egyedi szerződés"
-        ? "A helyszínhez nincs egyedi szerződés — előbb rögzítse."
-        : `A helyszín nem aktiválható — hiányzó adat a szerződésben: ${check.missing.join(", ")}.`;
-    return { ok: false, error: reason };
-  }
-
   return transitionLocationStatus(actor.id, locationId, "active", null, { openedAt: new Date() });
 }
 
@@ -342,43 +261,12 @@ export async function deleteFrameworkContractAction(id: string): Promise<ActionR
   const existing = await prisma.frameworkContract.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen keretszerződés." };
 
-  const agreements = await prisma.locationAgreement.count({ where: { frameworkContractId: id } });
-  const blocked = describeDeleteBlockers("keretszerződés", [
-    { label: "helyszíni megállapodás", count: agreements },
-  ]);
+  const locations = await prisma.location.count({ where: { frameworkContractId: id } });
+  const blocked = describeDeleteBlockers("keretszerződés", [{ label: "helyszín", count: locations }]);
   if (blocked) return { ok: false, error: blocked };
 
   await prisma.frameworkContract.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "FrameworkContract", entityId: id });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-/**
- * Deletes a location agreement.
- *
- * Nothing references an agreement, but it is what activates a location, so a
- * live location would silently lose its legal basis. Refused while the location
- * is active — suspend or close it first, which is a decision with an audit
- * trail rather than a side effect of a delete.
- */
-export async function deleteLocationAgreementAction(id: string): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const existing = await prisma.locationAgreement.findUnique({
-    where: { id },
-    include: { location: { select: { status: true, name: true } } },
-  });
-  if (!existing) return { ok: false, error: "Nincs ilyen helyszíni megállapodás." };
-
-  if (existing.location.status === "active") {
-    return {
-      ok: false,
-      error: `Nem törölhető: a(z) ${existing.location.name} helyszín aktív, ez a megállapodás adja a jogalapját. Előbb függessze fel vagy zárja le a helyszínt.`,
-    };
-  }
-
-  await prisma.locationAgreement.delete({ where: { id } });
-  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "LocationAgreement", entityId: id });
   revalidateMasterData();
   return { ok: true };
 }

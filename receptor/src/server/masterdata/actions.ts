@@ -140,11 +140,8 @@ export async function updateLocationAction(id: string, formData: FormData): Prom
   const before = await prisma.location.findUnique({ where: { id } });
   if (!before) return { ok: false, error: "Nincs ilyen helyszín." };
 
-  // `prisma.location.update` rejects a bare `networkId` scalar in its data
-  // object (XOR'd against the relation-object "checked" input shape) even
-  // though `create` accepts it — the FK has to move to a nested `connect`.
-  const { networkId, ...rest } = parsed.data;
-  await prisma.location.update({ where: { id }, data: { ...rest, network: { connect: { id: networkId } } } });
+  // Both foreign keys as plain scalars: Prisma's "unchecked" update input.
+  await prisma.location.update({ where: { id }, data: parsed.data });
   await writeAuditLog({
     userId: actor.id,
     action: "update",
@@ -167,11 +164,10 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
   const existing = await prisma.location.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen helyszín." };
 
-  const [devices, financeEntries, recurringCosts, agreements, paymentLines] = await Promise.all([
+  const [devices, financeEntries, recurringCosts, paymentLines] = await Promise.all([
     prisma.device.count({ where: { locationId: id } }),
     prisma.financeEntry.count({ where: { locationId: id } }),
     prisma.recurringCostTemplate.count({ where: { locationId: id } }),
-    prisma.locationAgreement.count({ where: { locationId: id } }),
     prisma.landlordPaymentLine.count({ where: { locationId: id } }),
   ]);
 
@@ -179,7 +175,6 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
     { label: "eszköz", count: devices },
     { label: "pénzügyi tétel", count: financeEntries },
     { label: "ismétlődő költség", count: recurringCosts },
-    { label: "helyszíni megállapodás", count: agreements },
     { label: "bérbeadói kifizetési sor", count: paymentLines },
   ]);
   if (blocked) return { ok: false, error: blocked };

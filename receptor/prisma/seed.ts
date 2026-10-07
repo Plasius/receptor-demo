@@ -296,8 +296,6 @@ async function main() {
       id: "seed-fc-demobox",
       landlordId: landlordDemoBox.id,
       startDate: utcDate(2024, 8, 1),
-      extensionNoticeLeadDays: 180,
-      extensionCutoffDate: new Date(now.getTime() + 75 * DAY),
       defaultRentMinor: 30_000_00,
       defaultPaymentTermDays: 15,
       notes: "Keretszerződés — budapesti aluljárók (Alfa, Béta tér, Gamma tér).",
@@ -310,8 +308,6 @@ async function main() {
       id: "seed-fc-kelet",
       landlordId: landlordArena.id,
       startDate: utcDate(2025, 2, 1),
-      extensionNoticeLeadDays: 180,
-      extensionCutoffDate: utcDate(2028, 1, 31),
       defaultRentMinor: 45_000_00,
       defaultPaymentTermDays: 15,
     },
@@ -323,45 +319,23 @@ async function main() {
       id: "seed-fc-nyugatcenter",
       landlordId: landlordNyugat.id,
       startDate: utcDate(2025, 5, 1),
-      extensionNoticeLeadDays: 180,
-      extensionCutoffDate: utcDate(2028, 4, 30),
       defaultRentMinor: 38_000_00,
       defaultPaymentTermDays: 15,
     },
   });
 
-  async function upsertAgreement(
-    id: string,
-    locationId: string,
-    frameworkContractId: string,
-    rentMinor: number,
-    placementDetails: string,
-  ) {
-    await prisma.locationAgreement.upsert({
-      where: { id },
-      update: {},
-      create: {
-        id,
-        locationId,
-        frameworkContractId,
-        rentMinor,
-        paymentMethod: "Átutalás",
-        dueDayOfMonth: 10,
-        placementDetails,
-        handoverConditions: "A bérbeadó üzemkész, áramellátással rendelkező felületet ad át.",
-        landlordMaintenanceDuties: "A bérbeadó felel az aluljáró/tér közös területeinek állagáért és megvilágításáért.",
-        validFrom: utcDate(2024, 8, 1),
-      },
-    });
+  // Each site falls under its landlord's framework contract (uniform monthly rent).
+  for (const [locationId, frameworkContractId] of [
+    [locAlfa.id, fcDemoBox.id],
+    [locBeta.id, fcDemoBox.id],
+    [locGamma.id, fcDemoBox.id],
+    [locKelet.id, fcArena.id],
+    [locNyugat.id, fcNyugat.id],
+  ]) {
+    await prisma.location.update({ where: { id: locationId }, data: { frameworkContractId } });
   }
 
-  await upsertAgreement("seed-agr-alfa", locAlfa.id, fcDemoBox.id, 30_000_00, "Alfa tér aluljáró, Bodza út felőli fal.");
-  await upsertAgreement("seed-agr-deak", locBeta.id, fcDemoBox.id, 30_000_00, "Béta téri aluljáró, metró-átjáró fala.");
-  await upsertAgreement("seed-agr-kalvin", locGamma.id, fcDemoBox.id, 30_000_00, "Gamma téri aluljáró, metró-átszállófolyosó.");
-  await upsertAgreement("seed-agr-arena", locKelet.id, fcArena.id, 45_000_00, "Kelet Pláza főbejárat, jobb oldali fal.");
-  await upsertAgreement("seed-agr-nyugatcenter", locNyugat.id, fcNyugat.id, 38_000_00, "NyugatCenter mozi felőli szárny, előtér.");
-
-  console.log("Bérbeadók és szerződések létrehozva.");
+  console.log("Bérbeadók és keretszerződések létrehozva.");
 
   console.log("Hálózatok és helyszínek létrehozva.");
 
