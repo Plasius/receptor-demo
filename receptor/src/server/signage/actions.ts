@@ -18,8 +18,9 @@ import {
 } from "@/server/info/config";
 import { generateRegistrationToken } from "@/server/signage/player-auth";
 import { monthRange } from "@/lib/dates";
+import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 import {
-  getActiveBookingsForLocation,
+  getActiveCampaignsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
@@ -160,22 +161,22 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
   const asset = await prisma.mediaAsset.findUnique({
     where: { id },
     include: {
-      bookings: { where: { status: { not: "cancelled" } }, select: { id: true } },
+      campaigns: { where: { status: { in: ACTIVE_CAMPAIGN_STATUSES } }, select: { id: true } },
       fallbackForNetworks: { select: { name: true } },
-      // A media asset used inside a rotation list (Booking.bookingMedia) must
-      // block deletion the same as the single-asset case — a hole mid-rotation
-      // is a playout bug, not a graceful degradation.
-      bookingMedia: {
-        where: { booking: { status: { not: "cancelled" } } },
+      // A media asset used inside a rotation list (CampaignMedia) must block
+      // deletion the same as the single-asset case — a hole mid-rotation is a
+      // playout bug, not a graceful degradation.
+      campaignMedia: {
+        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } },
         select: { id: true },
       },
     },
   });
   if (!asset) return { ok: false, error: "Nincs ilyen médiaelem." };
 
-  const referencingBookings = asset.bookings.length + asset.bookingMedia.length;
-  if (referencingBookings > 0) {
-    return { ok: false, error: `Nem törölhető: ${referencingBookings} aktív foglaláshoz van rendelve.` };
+  const referencing = asset.campaigns.length + asset.campaignMedia.length;
+  if (referencing > 0) {
+    return { ok: false, error: `Nem törölhető: ${referencing} futó kampányhoz van rendelve.` };
   }
   if (asset.fallbackForNetworks.length > 0) {
     return {
@@ -301,7 +302,7 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     slotDurationSec: network.slotDurationSec,
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveBookingsForLocation(device.locationId, now), now);
+  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
   const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
 
@@ -333,8 +334,6 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
   for (let hour = new Date(monthStart); hour < now; hour = new Date(hour.getTime() + 3_600_000)) {
     if (hour.getTime() + 3_600_000 > now.getTime()) break; // only completed hours
     for (const slot of booked) {
-      const bookingId = slot.bookingId;
-      const booking = bookingId ? await prisma.booking.findUnique({ where: { id: bookingId } }) : null;
       await prisma.playLog.upsert({
         where: {
           deviceId_slotIndex_hourStart: { deviceId, slotIndex: slot.slotIndex, hourStart: hour },
@@ -343,8 +342,7 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
         create: {
           deviceId,
           networkId: network.id,
-          bookingId,
-          campaignId: booking?.campaignId ?? null,
+          campaignId: slot.campaignId,
           mediaAssetId: slot.media?.id ?? null,
           slotIndex: slot.slotIndex,
           slotKind: "direct",

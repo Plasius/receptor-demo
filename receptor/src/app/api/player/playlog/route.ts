@@ -58,22 +58,18 @@ export async function POST(req: Request) {
       continue;
     }
 
-    // Resolve the campaign through the booking so aggregates survive the
-    // booking later being deleted (PlayLog.campaignId is denormalised).
+    // Campaign = booking: players send the id as `bookingId` (older builds) or
+    // `campaignId`. An unknown id is tolerated rather than rejected: the
+    // campaign may have been deleted since the device cached its playlist,
+    // and the play still happened.
     let campaignId: string | null = null;
-    let bookingId: string | null = null;
-    if (entry.bookingId) {
-      const booking = await prisma.booking.findUnique({ where: { id: entry.bookingId } });
-      // An unknown booking id is tolerated rather than rejected: the booking
-      // may legitimately have been deleted since the device cached its
-      // playlist, and the play still happened.
-      if (booking && booking.networkId === device.networkId) {
-        bookingId = booking.id;
-        campaignId = booking.campaignId;
-      }
+    const reportedId = entry.campaignId ?? entry.bookingId;
+    if (reportedId) {
+      const campaign = await prisma.campaign.findUnique({ where: { id: reportedId } });
+      if (campaign && campaign.networkId === device.networkId) campaignId = campaign.id;
     }
 
-    // Same tolerance as bookingId above: a device can report a mediaAssetId
+    // Same tolerance as the campaign id above: a device can report a mediaAssetId
     // for an asset that was since replaced or deleted server-side (it only
     // knows what its own cached playlist told it). Trusting it unchecked
     // throws a foreign-key violation that fails the whole batch upload —
@@ -93,7 +89,6 @@ export async function POST(req: Request) {
 
     const data = {
       networkId: device.networkId,
-      bookingId,
       campaignId,
       mediaAssetId,
       slotKind: entry.kind,

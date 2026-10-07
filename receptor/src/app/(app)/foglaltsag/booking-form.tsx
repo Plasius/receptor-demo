@@ -23,7 +23,6 @@ export type BookingFormContext = {
   mediaAssets: MediaOption[];
 };
 
-
 /**
  * The booking dialog fills the viewport so every screen of the network is
  * visible at once in the picker (25+ tiles), next to the form fields.
@@ -204,7 +203,7 @@ export function BookingForm({
               items={{
                 tentative: hu.booking.statusTentative,
                 confirmed: hu.booking.statusConfirmed,
-                ...(initial?.id ? { cancelled: hu.booking.statusCancelled } : {}),
+                ...(initial?.id ? { closed: hu.campaign.status.closed, cancelled: hu.booking.statusCancelled } : {}),
               }}
               defaultValue={initial?.status ?? "confirmed"}
             >
@@ -214,6 +213,7 @@ export function BookingForm({
               <SelectContent>
                 <SelectItem value="tentative">{hu.booking.statusTentative}</SelectItem>
                 <SelectItem value="confirmed">{hu.booking.statusConfirmed}</SelectItem>
+                {initial?.id && <SelectItem value="closed">{hu.campaign.status.closed}</SelectItem>}
                 {initial?.id && <SelectItem value="cancelled">{hu.booking.statusCancelled}</SelectItem>}
               </SelectContent>
             </Select>
@@ -266,9 +266,8 @@ export function BookingForm({
             defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
           />
           <p className="text-xs text-muted-foreground">
-            A foglalás teljes havi díja az összes kiválasztott képernyőre együtt (nem képernyőnként), és minden naptári
-            hónapban újra számlázódik, amíg a foglalás aktív. Ha egy kampányban több foglalás is aktív ugyanabban a
-            hónapban, a kampány havi számlázott összege ezek Havi díjának összege (lásd: Kampány kiszámlázás).
+            A kampány havi díja az összes kiválasztott képernyőre együtt (nem képernyőnként). Minden hónap elején, előre
+            számlázzuk, a hónapban futó napokkal arányosan; lemondáskor csak a már lefutott napokra.
           </p>
         </div>
 
@@ -283,7 +282,7 @@ export function BookingForm({
         <Label>Képernyők</Label>
         <p className="text-xs text-muted-foreground">
           Képernyőnként egy spot hurkonként; a slotot a rendszer osztja ki úgy, hogy a teljes időszakra szabad legyen.
-          Ha bármelyik kiválasztott képernyő tele van, a foglalás nem jön létre.
+          Ha bármelyik kiválasztott képernyő tele van, a kampány nem jön létre.
         </p>
         <ScreenPicker
           availability={availability}

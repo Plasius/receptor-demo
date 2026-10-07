@@ -3,7 +3,7 @@ import { prisma } from "@/server/db/client";
 import { authenticateDevice, clientIpFrom } from "@/server/signage/player-auth";
 import { heartbeatRequestSchema } from "@/server/signage/schemas";
 import {
-  getActiveBookingsForLocation,
+  getActiveCampaignsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   pendingScreenshotRequestId,
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     slotDurationSec: device.slotDurationSec,
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveBookingsForLocation(device.locationId, now), now);
+  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now), now);
   const playlistVersion = hashPlaylist(loop, slots);
 
   // Commands ride the heartbeat the device already sends, so an operator

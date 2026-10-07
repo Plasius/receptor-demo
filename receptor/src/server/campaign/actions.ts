@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
-import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { CAMPAIGN_STATUSES } from "@/server/extraction/schemas";
-import { checkCampaignApproval } from "@/server/campaign/queries";
-import { toDateOnly } from "@/lib/dates";
+import { campaignDeleteBlockedMessage, checkCampaignApproval } from "@/server/campaign/queries";
+import { monthRange, toDateOnly } from "@/lib/dates";
+import { refreshMonthInvoice } from "@/server/invoicing/issue";
+import { ACTIVE_CAMPAIGN_STATUSES, writeCampaignScreens } from "@/server/booking/queries";
 
-export type ActionResult = { ok: true } | { ok: false; error: string };
+export type ActionResult = { ok: true; warning?: string | null } | { ok: false; error: string };
 
 /** 4-szem elv: a jóváhagyó nem lehet azonos a kampányt felvevő (createdById) felhasználóval. */
 export async function approveCampaignAction(campaignId: string): Promise<ActionResult> {
@@ -97,10 +98,28 @@ export async function updateCampaignStatusAction(campaignId: string, status: str
     return { ok: false, error: "Érvénytelen státusz." };
   }
 
-  const before = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  const before = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { screens: true } });
   if (!before) return { ok: false, error: "Nincs ilyen kampány." };
 
-  await prisma.campaign.update({ where: { id: campaignId }, data: { status } });
+  try {
+    await prisma.$transaction(async (tx) => {
+      const cancelledAt = status === "cancelled" ? (before.cancelledAt ?? new Date()) : null;
+      const updated = await tx.campaign.update({ where: { id: campaignId }, data: { status, cancelledAt } });
+      // Back on air (e.g. Lemondva → Visszaigazolt): its slots may have been sold
+      // meanwhile, so re-check them — all or nothing, as on create.
+      const wasActive = ACTIVE_CAMPAIGN_STATUSES.includes(before.status);
+      if (!wasActive && ACTIVE_CAMPAIGN_STATUSES.includes(status)) {
+        await writeCampaignScreens(
+          tx,
+          updated,
+          before.screens.map((s) => s.locationId),
+        );
+      }
+    });
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Ismeretlen hiba." };
+  }
+
   await writeAuditLog({
     userId: actor.id,
     action: "update",
@@ -109,8 +128,13 @@ export async function updateCampaignStatusAction(campaignId: string, status: str
     changes: { status: { old: before.status, new: status } },
   });
 
+  const now = new Date();
+  const { start, end } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
+  const { warning } = await refreshMonthInvoice(campaignId, start, end);
+
   revalidatePath("/kampanyok");
-  return { ok: true };
+  revalidatePath("/foglaltsag");
+  return { ok: true, warning };
 }
 
 /**
@@ -125,23 +149,18 @@ export async function deleteCampaignAction(campaignId: string): Promise<ActionRe
   const existing = await prisma.campaign.findUnique({ where: { id: campaignId } });
   if (!existing) return { ok: false, error: "Nincs ilyen kampány." };
 
-  const [bookings, invoices, financeEntries, playLogs] = await Promise.all([
-    prisma.booking.count({ where: { campaignId } }),
+  const [invoices, financeEntries, playLogs] = await Promise.all([
     prisma.invoice.count({ where: { campaignId } }),
     prisma.financeEntry.count({ where: { campaignId } }),
     prisma.playLog.count({ where: { campaignId } }),
   ]);
 
-  const blocked = describeDeleteBlockers("kampány", [
-    { label: "foglalás", count: bookings },
-    { label: "számla", count: invoices },
-    { label: "pénzügyi tétel", count: financeEntries },
-    { label: "lejátszási napló", count: playLogs },
-  ]);
+  const blocked = campaignDeleteBlockedMessage(existing.status, { invoices, financeEntries, playLogs });
   if (blocked) return { ok: false, error: blocked };
 
   await prisma.campaign.delete({ where: { id: campaignId } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Campaign", entityId: campaignId });
   revalidatePath("/kampanyok");
+  revalidatePath("/foglaltsag");
   return { ok: true };
 }

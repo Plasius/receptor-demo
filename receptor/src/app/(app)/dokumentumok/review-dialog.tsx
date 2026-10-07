@@ -190,7 +190,7 @@ export function ReviewDialog({
   const [clientName, setClientName] = useState(result.clientName.value);
   const [clientTaxId, setClientTaxId] = useState(result.clientTaxId.value ?? "");
   const [title, setTitle] = useState(result.mediaName.value);
-  const [status, setStatus] = useState<string>("order_pending_send");
+  const [status, setStatus] = useState<string>("confirmed");
   const [segments, setSegments] = useState<Segment[]>([
     {
       localId: localId(),
@@ -244,7 +244,7 @@ export function ReviewDialog({
     startTransition(async () => {
       const res = await approveExtractionAction(formData);
       if (res.ok) {
-        toast.success("Kampány és foglalás(ok) létrehozva.");
+        toast.success("Kampány(ok) létrehozva.");
         onClose();
       } else {
         toast.error(res.error);

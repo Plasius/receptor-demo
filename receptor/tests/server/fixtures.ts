@@ -106,11 +106,16 @@ export async function createTestClient() {
   return prisma.client.create({ data: { name: unique("Teszt Ügyfél Kft.") } });
 }
 
+/**
+ * A campaign's booking side (network, screens, slot, price). Campaign =
+ * booking: with `campaignId` it fills in that campaign, otherwise it creates
+ * a new one.
+ */
 export async function createTestBooking(params: {
   networkId: string;
   clientId: string;
   slotIndex: number;
-  /** Screens the booking runs on; defaults to every location in the network. */
+  /** Screens the campaign runs on; defaults to every location in the network. */
   locationIds?: string[];
   startDate: Date;
   endDate: Date;
@@ -122,23 +127,36 @@ export async function createTestBooking(params: {
   const locationIds =
     params.locationIds ??
     (await prisma.location.findMany({ where: { networkId: params.networkId }, select: { id: true } })).map((l) => l.id);
-  return prisma.booking.create({
+  const data = {
+    networkId: params.networkId,
+    clientId: params.clientId,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    status: params.status ?? "confirmed",
+    priceMinor: params.priceMinor ?? 100000,
+    screens: { create: locationIds.map((locationId) => ({ locationId, slotIndex: params.slotIndex })) },
+  };
+  if (params.campaignId) {
+    await prisma.campaignScreen.deleteMany({ where: { campaignId: params.campaignId } });
+    return prisma.campaign.update({
+      where: { id: params.campaignId },
+      data: { ...data, ...(params.mediaName ? { title: params.mediaName } : {}) },
+    });
+  }
+  return prisma.campaign.create({
     data: {
-      networkId: params.networkId,
-      clientId: params.clientId,
-      screens: { create: locationIds.map((locationId) => ({ locationId, slotIndex: params.slotIndex })) },
-      startDate: params.startDate,
-      endDate: params.endDate,
-      campaignId: params.campaignId,
-      status: params.status ?? "confirmed",
-      mediaName: params.mediaName ?? "Teszt média",
-      priceMinor: params.priceMinor ?? 100000,
+      ...data,
+      title: params.mediaName ?? unique("Teszt kampány"),
+      approvalStatus: "approved",
+      firstPublicationDate: params.startDate,
     },
   });
 }
 
 export async function createTestCampaign(params: {
   clientId: string;
+  /** Defaults to a fresh test network (no screens) — createTestBooking adds the booking side. */
+  networkId?: string;
   startDate: Date;
   endDate: Date;
   status?: string;
@@ -146,13 +164,15 @@ export async function createTestCampaign(params: {
   createdById?: string | null;
   firstPublicationDate?: Date | null;
 }) {
+  const networkId = params.networkId ?? (await createTestNetwork()).id;
   return prisma.campaign.create({
     data: {
       title: unique("Teszt kampány"),
       clientId: params.clientId,
+      networkId,
       startDate: params.startDate,
       endDate: params.endDate,
-      status: params.status ?? "fulfilling",
+      status: params.status ?? "confirmed",
       // Alapból jóváhagyott + közzétett — a meglévő tesztek (számlázás, ütemezés)
       // nem a 4-szem-elv/proof-of-play kapukat vizsgálják; azoknak saját
       // tesztjeik explicit felülírják ezeket a mezőket.

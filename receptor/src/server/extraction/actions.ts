@@ -7,7 +7,7 @@ import { writeAuditLog } from "@/server/audit/log";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { saveFile } from "@/server/storage/adapter";
 import { enqueueJob } from "@/server/jobs/queue";
-import { writeBookingScreens } from "@/server/booking/queries";
+import { writeCampaignScreens } from "@/server/booking/queries";
 import { approveExtractionSchema, approveCostInvoiceSchema } from "@/server/extraction/schemas";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -108,18 +108,11 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
         clientId = client.id;
       }
 
-      const campaign = await tx.campaign.create({
-        data: {
-          clientId,
-          documentId: data.documentId,
-          title: data.title,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          status: data.status,
-          createdById: actor.id,
-        },
-      });
-
+      // Campaign = booking: every spot of every segment is its own campaign
+      // (one spot per loop each). The first one carries the source document.
+      const total = data.segments.reduce((sum, seg) => sum + seg.spots, 0);
+      let firstCampaignId: string | null = null;
+      let n = 0;
       for (const segment of data.segments) {
         const network = await tx.network.findUnique({ where: { id: segment.networkId } });
         if (!network) throw new Error("Nincs ilyen hálózat.");
@@ -134,30 +127,34 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
                 })
               ).map((l) => l.id);
 
-        // Each spot is its own booking; later spots see the earlier ones in this
-        // transaction, so every spot lands on a different slot of each screen.
+        // Later spots see the earlier ones in this transaction, so every spot
+        // lands on a different slot of each screen.
         const perSpotPriceMinor = Math.round(segment.priceMinorTotal / segment.spots);
         for (let i = 0; i < segment.spots; i++) {
-          const booking = await tx.booking.create({
-            data: {
-              networkId: segment.networkId,
-              startDate: segment.startDate,
-              endDate: segment.endDate,
-              mediaName: data.title,
-              clientId,
-              campaignId: campaign.id,
-              priceMinor: perSpotPriceMinor,
-              status: "confirmed",
-              createdById: actor.id,
-            },
-          });
-          await writeBookingScreens(tx, booking, locationIds);
+          n++;
+          const campaign: { id: string; networkId: string; startDate: Date; endDate: Date; status: string } =
+            await tx.campaign.create({
+              data: {
+                clientId,
+                networkId: segment.networkId,
+                documentId: firstCampaignId ? null : data.documentId,
+                title: total > 1 ? `${data.title} (${n})` : data.title,
+                startDate: segment.startDate,
+                endDate: segment.endDate,
+                status: data.status,
+                priceMinor: perSpotPriceMinor,
+                createdById: actor.id,
+              },
+            });
+          firstCampaignId ??= campaign.id;
+          await writeCampaignScreens(tx, campaign, locationIds);
         }
       }
+      if (!firstCampaignId) throw new Error("Nincs egyetlen szegmens sem.");
 
       await tx.document.update({ where: { id: data.documentId }, data: { status: "approved" } });
 
-      return campaign.id;
+      return firstCampaignId;
     });
 
     await writeAuditLog({ userId: actor.id, action: "create", entityType: "Campaign", entityId: campaignId });

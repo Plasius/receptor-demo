@@ -3,14 +3,8 @@ import { toDateOnly } from "@/lib/dates";
 import { toMinor } from "@/lib/money";
 import { ADMIN_NETWORK_SENTINEL } from "@/server/finance/schemas";
 
-export const CAMPAIGN_STATUSES = [
-  "order_pending_send",
-  "order_pending_reply",
-  "contract_pending_send",
-  "contract_pending_reply",
-  "fulfilling",
-  "closed",
-] as const;
+/** Kampány (= foglalás) státuszai. Az első kettő játszik és foglal slotot. */
+export const CAMPAIGN_STATUSES = ["tentative", "confirmed", "closed", "cancelled"] as const;
 
 const campaignSegmentSchema = z
   .object({

@@ -168,11 +168,10 @@ export async function deleteUserAction(userId: string): Promise<ActionResult> {
 
   if (userId === actor.id) return { ok: false, error: "Saját fiók nem törölhető." };
 
-  const [auditLogs, documents, bookings, financeEntries, invoices, deadlines, campaigns, mediaAssets] =
+  const [auditLogs, documents, financeEntries, invoices, deadlines, campaigns, mediaAssets] =
     await Promise.all([
       prisma.auditLog.count({ where: { userId } }),
       prisma.document.count({ where: { uploadedById: userId } }),
-      prisma.booking.count({ where: { createdById: userId } }),
       prisma.financeEntry.count({ where: { createdById: userId } }),
       prisma.invoice.count({ where: { createdById: userId } }),
       prisma.deadline.count({ where: { ownerUserId: userId } }),
@@ -183,7 +182,6 @@ export async function deleteUserAction(userId: string): Promise<ActionResult> {
   const blocked = describeDeleteBlockers("felhasználó", [
     { label: "napló-bejegyzés", count: auditLogs },
     { label: "dokumentum", count: documents },
-    { label: "foglalás", count: bookings },
     { label: "pénzügyi tétel", count: financeEntries },
     { label: "számla", count: invoices },
     { label: "határidő", count: deadlines },

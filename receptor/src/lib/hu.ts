@@ -108,18 +108,16 @@ export const hu = {
     conflictError: "Ütközés: a slot már foglalt ebben az időszakban.",
     statusTentative: "Előzetes",
     statusConfirmed: "Visszaigazolt",
-    statusCancelled: "Törölve",
+    statusCancelled: "Lemondva",
   },
   campaign: {
     singular: "Kampány",
     plural: "Kampányok",
     status: {
-      order_pending_send: "Megrendelő kiküldésre vár",
-      order_pending_reply: "Megrendelő válaszra vár",
-      contract_pending_send: "Szerződés kiküldésre vár",
-      contract_pending_reply: "Szerződés válaszra vár",
-      fulfilling: "Teljesítésre vár",
+      tentative: "Előzetes",
+      confirmed: "Visszaigazolt",
       closed: "Lezárva",
+      cancelled: "Lemondva",
     } as Record<string, string>,
     approvalStatus: {
       pending_approval: "Jóváhagyásra vár",

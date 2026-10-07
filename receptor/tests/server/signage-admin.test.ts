@@ -126,7 +126,7 @@ describe("listMediaAssets", () => {
       startDate: d("2026-09-01"),
       endDate: d("2026-10-01"),
     });
-    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
     await prisma.network.update({ where: { id: network.id }, data: { fallbackMediaAssetId: media.id } });
 
     const row = (await listMediaAssets()).find((a) => a.id === media.id)!;
@@ -147,7 +147,7 @@ describe("listMediaAssets", () => {
       endDate: d("2026-10-01"),
       status: "cancelled",
     });
-    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
 
     const row = (await listMediaAssets()).find((a) => a.id === media.id)!;
     expect(row.usedBy).toHaveLength(0);

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
+import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 
 /**
  * Signage / CMS layer: loop maths, playlist resolution and device status.
@@ -336,21 +337,21 @@ export async function getDeviceNetwork(deviceId: string) {
 }
 
 /**
- * Bookings a given screen (location) plays on a given day, with its per-screen
- * slot and bound media. A booking only plays on the screens it was sold for —
- * two screens on the same network can run different loops.
+ * Campaigns a given screen (location) plays on a given day, with their
+ * per-screen slot and bound media. A campaign only plays on the screens it was
+ * sold for — two screens on the same network can run different loops.
  */
-export async function getActiveBookingsForLocation(locationId: string, date: Date): Promise<PlaylistBooking[]> {
-  const rows = await prisma.bookingScreen.findMany({
+export async function getActiveCampaignsForLocation(locationId: string, date: Date): Promise<PlaylistBooking[]> {
+  const rows = await prisma.campaignScreen.findMany({
     where: {
       locationId,
-      booking: { status: { not: "cancelled" }, startDate: { lte: date }, endDate: { gt: date } },
+      campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, startDate: { lte: date }, endDate: { gt: date } },
     },
     include: {
-      booking: {
+      campaign: {
         include: {
           mediaAsset: true,
-          bookingMedia: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
+          media: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
         },
       },
     },
@@ -377,14 +378,15 @@ export async function getActiveBookingsForLocation(locationId: string, date: Dat
     heightPx: m.heightPx,
   });
 
-  return rows.map(({ slotIndex, booking: b }) => ({
-    id: b.id,
+  return rows.map(({ slotIndex, campaign: c }) => ({
+    id: c.id,
     slotIndex,
-    startDate: b.startDate,
-    campaignId: b.campaignId,
-    mediaAsset: b.mediaAsset ? toSource(b.mediaAsset) : null,
-    mediaSequence: b.bookingMedia.map((bm) => toSource(bm.mediaAsset)),
-    mediaRotationLoops: b.mediaRotationLoops,
+    startDate: c.startDate,
+    // A campaign is its own booking: the wire contract keeps both ids, equal.
+    campaignId: c.id,
+    mediaAsset: c.mediaAsset ? toSource(c.mediaAsset) : null,
+    mediaSequence: c.media.map((m) => toSource(m.mediaAsset)),
+    mediaRotationLoops: c.mediaRotationLoops,
   }));
 }
 
@@ -421,8 +423,8 @@ export type MediaUsage = {
   bookingId: string;
   screenCount: number;
   networkName: string;
-  campaignTitle: string | null;
-  /** True when this booking references the asset via its rotation list, not the single legacy mediaAssetId. */
+  campaignTitle: string;
+  /** True when this campaign references the asset via its rotation list, not the single legacy mediaAssetId. */
   rotation: boolean;
 };
 
@@ -451,24 +453,15 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     include: {
       uploadedBy: true,
       fallbackForNetworks: { select: { name: true } },
-      bookings: {
-        where: { status: { not: "cancelled" } },
-        include: {
-          network: { select: { name: true } },
-          campaign: { select: { title: true } },
-          _count: { select: { screens: true } },
-        },
+      campaigns: {
+        where: { status: { in: ACTIVE_CAMPAIGN_STATUSES } },
+        include: { network: { select: { name: true } }, _count: { select: { screens: true } } },
       },
-      bookingMedia: {
-        where: { booking: { status: { not: "cancelled" } } },
+      campaignMedia: {
+        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } },
         include: {
-          booking: {
-            select: {
-              id: true,
-              network: { select: { name: true } },
-              _count: { select: { screens: true } },
-              campaign: { select: { title: true } },
-            },
+          campaign: {
+            select: { id: true, title: true, network: { select: { name: true } }, _count: { select: { screens: true } } },
           },
         },
       },
@@ -490,18 +483,18 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     createdAt: a.createdAt,
     uploadedByName: a.uploadedBy?.name ?? null,
     usedBy: [
-      ...a.bookings.map((b) => ({
-        bookingId: b.id,
-        screenCount: b._count.screens,
-        networkName: b.network.name,
-        campaignTitle: b.campaign?.title ?? null,
+      ...a.campaigns.map((c) => ({
+        bookingId: c.id,
+        screenCount: c._count.screens,
+        networkName: c.network.name,
+        campaignTitle: c.title,
         rotation: false,
       })),
-      ...a.bookingMedia.map((bm) => ({
-        bookingId: bm.booking.id,
-        screenCount: bm.booking._count.screens,
-        networkName: bm.booking.network.name,
-        campaignTitle: bm.booking.campaign?.title ?? null,
+      ...a.campaignMedia.map((cm) => ({
+        bookingId: cm.campaign.id,
+        screenCount: cm.campaign._count.screens,
+        networkName: cm.campaign.network.name,
+        campaignTitle: cm.campaign.title,
         rotation: true,
       })),
     ],
@@ -558,7 +551,7 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       slotDurationSec: network.slotDurationSec,
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
-    const slots = buildPlaylistSlots(loop, await getActiveBookingsForLocation(d.locationId, now), now);
+    const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(d.locationId, now), now);
     versionByLocation.set(d.locationId, hashPlaylist(loop, slots));
   }
 
@@ -622,15 +615,14 @@ export async function getCampaignDeliveryForMonth(
     if (row.campaignId) deliveredByCampaign.set(row.campaignId, row._sum.playCount ?? 0);
   }
 
-  const bookings = await prisma.booking.findMany({
-    where: {
-      campaignId: { not: null },
-      status: { not: "cancelled" },
-      startDate: { lt: monthEnd },
-      endDate: { gt: monthStart },
-    },
-    include: { network: true, screens: { select: { locationId: true } } },
-  });
+  // Not "active" but "not cancelled": a campaign closed after it ran still
+  // owes its expected plays for the months it was on air.
+  const bookings = (
+    await prisma.campaign.findMany({
+      where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
+      include: { network: true, screens: { select: { locationId: true } } },
+    })
+  ).map((c) => ({ ...c, campaignId: c.id }));
 
   const byLocation = await activeDevicesByLocation();
   const expectedByCampaign = new Map<string, number>();
@@ -695,15 +687,14 @@ export async function computeCampaignNetworkAggregates(
     _sum: { playCount: true, playedMs: true },
   });
 
-  const bookings = await prisma.booking.findMany({
-    where: {
-      campaignId: { not: null },
-      status: { not: "cancelled" },
-      startDate: { lt: monthEnd },
-      endDate: { gt: monthStart },
-    },
-    include: { network: true, screens: { select: { locationId: true } } },
-  });
+  // Not "active" but "not cancelled": a campaign closed after it ran still
+  // owes its expected plays for the months it was on air.
+  const bookings = (
+    await prisma.campaign.findMany({
+      where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
+      include: { network: true, screens: { select: { locationId: true } } },
+    })
+  ).map((c) => ({ ...c, campaignId: c.id }));
 
   const byLocation = await activeDevicesByLocation();
   const key = (campaignId: string, networkId: string) => `${campaignId}::${networkId}`;
@@ -726,7 +717,6 @@ export async function computeCampaignNetworkAggregates(
     rows.set(k, {
       campaignId: booking.campaignId,
       networkId: booking.networkId,
-      // A campaign may hold several bookings on one network; each is sold separately.
       expectedPlayCount: (existing?.expectedPlayCount ?? 0) + expected,
       playCount: existing?.playCount ?? 0,
       playedMs: existing?.playedMs ?? 0,

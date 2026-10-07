@@ -72,7 +72,10 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
   function handleCancel(id: string) {
     startTransition(async () => {
       const result = await cancelBookingAction(id);
-      if (result.ok) toast.success("Kampány lemondva.");
+      if (result.ok) {
+        toast.success("Kampány lemondva.");
+        if (result.warning) toast.warning(result.warning);
+      }
       else toast.error(result.error);
     });
   }

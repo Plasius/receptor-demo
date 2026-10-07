@@ -79,9 +79,12 @@ async function enqueueDailyInvoiceStatusCheck(): Promise<void> {
   await enqueueJob("invoice_status_check", {});
 }
 
+/**
+ * Daily, not only on the 1st: billing is in advance for the current month and
+ * idempotent per campaign-month, so the 1st bills every running campaign and a
+ * campaign started mid-month is billed the next morning.
+ */
 async function checkCampaignMonthlyInvoicing(): Promise<void> {
-  const today = new Date();
-  if (today.getUTCDate() !== 1) return;
   await enqueueJob("campaign_monthly_invoice", {});
 }
 

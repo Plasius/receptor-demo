@@ -3,27 +3,29 @@ import { prisma } from "@/server/db/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { daysInRange, daysBetween, overlapDays, toDateOnlyString } from "@/lib/dates";
 
-type Db = Pick<PrismaClient, "booking" | "bookingScreen" | "location" | "network">;
+type Db = Pick<PrismaClient, "campaign" | "campaignScreen" | "location" | "network">;
 
-const ACTIVE_BOOKING = { status: { not: "cancelled" } } as const;
+/** Campaigns that play and hold their slots: Előzetes and Visszaigazolt. Lezárva and Lemondva free them. */
+export const ACTIVE_CAMPAIGN_STATUSES = ["tentative", "confirmed"];
+const ACTIVE_BOOKING = { status: { in: ACTIVE_CAMPAIGN_STATUSES } };
 
 /**
  * Megkeresi az első képernyő-foglalást, ami blokkolná a hálózat slot-számának
  * `newSlotCount`-ra csökkentését (azaz a jelenlegi, jövőben még aktív slot-
  * indexen kívül esne). `null`, ha a csökkentés biztonságos.
  */
-export async function findBookingBlockingSlotReduction(db: Db, networkId: string, newSlotCount: number) {
-  const screen = await db.bookingScreen.findFirst({
+export async function findCampaignBlockingSlotReduction(db: Db, networkId: string, newSlotCount: number) {
+  const screen = await db.campaignScreen.findFirst({
     where: {
       slotIndex: { gte: newSlotCount },
       location: { networkId },
-      booking: { ...ACTIVE_BOOKING, endDate: { gt: new Date() } },
+      campaign: { ...ACTIVE_BOOKING, endDate: { gt: new Date() } },
     },
-    include: { booking: { include: { client: true } } },
+    include: { campaign: { include: { client: true } } },
     orderBy: { slotIndex: "desc" },
   });
   if (!screen) return null;
-  return { slotIndex: screen.slotIndex, mediaName: screen.booking.mediaName, client: screen.booking.client };
+  return { slotIndex: screen.slotIndex, mediaName: screen.campaign.title, client: screen.campaign.client };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -58,14 +60,14 @@ export function sellableSlots(slotCount: number, programmaticSlotIndex: number |
  * network's locations that are not closed; suspended ones are included (and
  * flagged by status) so an operator can see them.
  *
- * `excludeBookingId` is the booking being edited — its own slots count as free.
+ * `excludeCampaignId` is the booking being edited — its own slots count as free.
  */
 export async function getScreenAvailability(
   db: Db,
   networkId: string,
   start: Date,
   end: Date,
-  opts: { excludeBookingId?: string } = {},
+  opts: { excludeCampaignId?: string } = {},
 ): Promise<ScreenAvailability[]> {
   const network = await db.network.findUnique({ where: { id: networkId } });
   if (!network) return [];
@@ -75,17 +77,17 @@ export async function getScreenAvailability(
       where: { networkId, status: { not: "closed" } },
       include: { devices: { select: { assetId: true }, orderBy: { assetId: "asc" }, take: 1 } },
     }),
-    db.bookingScreen.findMany({
+    db.campaignScreen.findMany({
       where: {
         location: { networkId },
-        booking: {
+        campaign: {
           ...ACTIVE_BOOKING,
           startDate: { lt: end },
           endDate: { gt: start },
-          ...(opts.excludeBookingId ? { id: { not: opts.excludeBookingId } } : {}),
+          ...(opts.excludeCampaignId ? { id: { not: opts.excludeCampaignId } } : {}),
         },
       },
-      select: { locationId: true, slotIndex: true, booking: { select: { startDate: true, endDate: true } } },
+      select: { locationId: true, slotIndex: true, campaign: { select: { startDate: true, endDate: true } } },
     }),
   ]);
 
@@ -105,7 +107,7 @@ export async function getScreenAvailability(
         freeSlots: sellable.filter((i) => !occupied.has(i)),
         bookedSlotDays: mine
           .filter((t) => sellable.includes(t.slotIndex))
-          .reduce((sum, t) => sum + overlapDays(t.booking.startDate, t.booking.endDate, start, end), 0),
+          .reduce((sum, t) => sum + overlapDays(t.campaign.startDate, t.campaign.endDate, start, end), 0),
         totalSlotDays: days * sellable.length,
       };
     })
@@ -147,25 +149,25 @@ export function assignSlots(
  * the surrounding transaction rolls back) naming every screen that has no
  * slot free for the whole period.
  *
- * A cancelled booking isn't checked for conflicts — it plays nowhere — but
- * still records which screens it was for.
+ * A closed or cancelled campaign isn't checked for conflicts — it plays
+ * nowhere — but still records which screens it was for.
  */
-export async function writeBookingScreens(
+export async function writeCampaignScreens(
   db: Db,
-  booking: { id: string; networkId: string; startDate: Date; endDate: Date; status: string },
+  campaign: { id: string; networkId: string; startDate: Date; endDate: Date; status: string },
   locationIds: string[],
 ): Promise<SlotAssignment[]> {
   if (locationIds.length === 0) throw new Error("Válasszon legalább egy képernyőt.");
 
-  const existing = await db.bookingScreen.findMany({ where: { bookingId: booking.id } });
+  const existing = await db.campaignScreen.findMany({ where: { campaignId: campaign.id } });
   const keep = new Map(existing.map((s) => [s.locationId, s.slotIndex]));
 
-  const availability = await getScreenAvailability(db, booking.networkId, booking.startDate, booking.endDate, {
-    excludeBookingId: booking.id,
+  const availability = await getScreenAvailability(db, campaign.networkId, campaign.startDate, campaign.endDate, {
+    excludeCampaignId: campaign.id,
   });
 
   let assignments: SlotAssignment[];
-  if (booking.status === "cancelled") {
+  if (!ACTIVE_CAMPAIGN_STATUSES.includes(campaign.status)) {
     const byId = new Map(availability.map((a) => [a.locationId, a]));
     assignments = [...new Set(locationIds)]
       .filter((id) => byId.has(id) || keep.has(id))
@@ -182,9 +184,9 @@ export async function writeBookingScreens(
     assignments = result.assignments;
   }
 
-  await db.bookingScreen.deleteMany({ where: { bookingId: booking.id } });
+  await db.campaignScreen.deleteMany({ where: { campaignId: campaign.id } });
   for (const a of assignments) {
-    await db.bookingScreen.create({ data: { bookingId: booking.id, ...a } });
+    await db.campaignScreen.create({ data: { campaignId: campaign.id, ...a } });
   }
   return assignments;
 }
@@ -194,10 +196,9 @@ export async function writeBookingScreens(
 // ─────────────────────────────────────────────────────────────────────────
 
 export type CalendarSlotEntry = {
-  bookingId: string;
+  campaignId: string;
   clientId: string;
   clientName: string;
-  campaignId: string | null;
   mediaName: string;
   mediaAssetId: string | null;
   /** Round-robin rotation list, in play order — empty when the slot just uses mediaAssetId. */
@@ -224,16 +225,16 @@ export async function getScreenMonthCalendar(
   monthEndExclusive: Date,
   slotCount: number,
 ): Promise<CalendarDay[]> {
-  const screens = await prisma.bookingScreen.findMany({
+  const screens = await prisma.campaignScreen.findMany({
     where: {
       locationId,
-      booking: { ...ACTIVE_BOOKING, startDate: { lt: monthEndExclusive }, endDate: { gt: monthStart } },
+      campaign: { ...ACTIVE_BOOKING, startDate: { lt: monthEndExclusive }, endDate: { gt: monthStart } },
     },
     include: {
-      booking: {
+      campaign: {
         include: {
           client: true,
-          bookingMedia: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
+          media: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
           screens: { select: { locationId: true } },
         },
       },
@@ -243,16 +244,15 @@ export async function getScreenMonthCalendar(
   return daysInRange(monthStart, monthEndExclusive).map((date) => {
     const slots: (CalendarSlotEntry | null)[] = Array.from({ length: slotCount }, () => null);
     for (const s of screens) {
-      const b = s.booking;
+      const b = s.campaign;
       if (b.startDate <= date && date < b.endDate && s.slotIndex < slotCount) {
         slots[s.slotIndex] = {
-          bookingId: b.id,
+          campaignId: b.id,
           clientId: b.clientId,
           clientName: b.client.name,
-          campaignId: b.campaignId,
-          mediaName: b.mediaName,
+          mediaName: b.title,
           mediaAssetId: b.mediaAssetId,
-          mediaSequence: b.bookingMedia.map((bm) => bm.mediaAssetId),
+          mediaSequence: b.media.map((bm) => bm.mediaAssetId),
           mediaRotationLoops: b.mediaRotationLoops,
           status: b.status,
           startDate: toDateOnlyString(b.startDate),
@@ -286,12 +286,12 @@ export async function getScreenDayOccupancy(
 ): Promise<ScreenOccupancyRow[]> {
   const sellable = new Set(sellableSlots(network.slotCount, network.programmaticSlotIndex));
   const days = daysInRange(rangeStart, rangeEndExclusive);
-  const taken = await prisma.bookingScreen.findMany({
+  const taken = await prisma.campaignScreen.findMany({
     where: {
       locationId: { in: locationIds },
-      booking: { ...ACTIVE_BOOKING, startDate: { lt: rangeEndExclusive }, endDate: { gt: rangeStart } },
+      campaign: { ...ACTIVE_BOOKING, startDate: { lt: rangeEndExclusive }, endDate: { gt: rangeStart } },
     },
-    select: { locationId: true, slotIndex: true, booking: { select: { startDate: true, endDate: true } } },
+    select: { locationId: true, slotIndex: true, campaign: { select: { startDate: true, endDate: true } } },
   });
 
   return locationIds.map((locationId) => {
@@ -301,7 +301,7 @@ export async function getScreenDayOccupancy(
       days: days.map((date) => {
         if (sellable.size === 0) return 0;
         const slots = new Set(
-          mine.filter((t) => t.booking.startDate <= date && date < t.booking.endDate).map((t) => t.slotIndex),
+          mine.filter((t) => t.campaign.startDate <= date && date < t.campaign.endDate).map((t) => t.slotIndex),
         );
         return slots.size / sellable.size;
       }),
@@ -328,18 +328,18 @@ export async function getCapacity(
 ): Promise<CapacityResult> {
   const [screenCount, screens] = await Promise.all([
     prisma.location.count({ where: { networkId, status: { not: "closed" } } }),
-    prisma.bookingScreen.findMany({
+    prisma.campaignScreen.findMany({
       where: {
         location: { networkId },
-        booking: { ...ACTIVE_BOOKING, startDate: { lt: rangeEnd }, endDate: { gt: rangeStart } },
+        campaign: { ...ACTIVE_BOOKING, startDate: { lt: rangeEnd }, endDate: { gt: rangeStart } },
       },
-      select: { booking: { select: { startDate: true, endDate: true } } },
+      select: { campaign: { select: { startDate: true, endDate: true } } },
     }),
   ]);
 
   const totalSlotDays = daysBetween(rangeStart, rangeEnd) * slotCount * screenCount;
   const bookedSlotDays = screens.reduce(
-    (sum, s) => sum + overlapDays(s.booking.startDate, s.booking.endDate, rangeStart, rangeEnd),
+    (sum, s) => sum + overlapDays(s.campaign.startDate, s.campaign.endDate, rangeStart, rangeEnd),
     0,
   );
 

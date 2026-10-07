@@ -185,6 +185,10 @@ network can play different loops; the loop timing (slot count, length, start) is
 }
 ```
 
+**`bookingId` and `campaignId`** are the same value since campaigns and bookings were merged (one
+campaign = one spot on a set of screens). Both fields stay in the response so existing builds keep
+working; new code should read `campaignId`. `POST /api/player/playlog` accepts either.
+
 **Player responsibilities:**
 
 1. Compare `playlistVersion` with the locally stored one. If unchanged, do nothing until

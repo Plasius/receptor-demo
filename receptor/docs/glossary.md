@@ -48,10 +48,9 @@ refactor, and would break existing bookmarks.
 |---|---|---|
 | hálózat | network | `Network`. A group of sites sharing one loop geometry (slot count and length). |
 | foglaltság | slot availability / occupancy | The `/foglaltsag` module. |
-| foglalás | booking | `Booking`. One spot per loop on a chosen set of screens of one network for a date range. Each screen gets its own slot (`BookingScreen`); the price is one monthly total for the whole booking. |
+| foglalás / kampány | campaign (booking) | `Campaign`. One and the same: one client's spot per loop on a chosen set of screens of one network for a date range. Each screen gets its own slot (`CampaignScreen`). Two spots = two campaigns. Billed monthly in advance, pro rata by days on air. |
 | képernyő (foglalásban) | screen | `Location`, labelled by its device code (e.g. `DEMO-01-1`). The unit a booking is sold on. |
 | foglaltság (ellenőrzés) | availability | Slots free on a screen for the *whole* requested period. The Foglaltság › Foglaltság tab. |
-| kampány | campaign | `Campaign`. Groups bookings for one client. |
 | ügyfél | client / advertiser | `Client` |
 | slot | slot | Same word in both languages. |
 | hurok | loop | The full playout cycle: `slotCount × slotDurationSec`. |

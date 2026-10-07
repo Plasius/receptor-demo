@@ -170,7 +170,7 @@ export function NetworksSection({ networks }: { networks: NetworkSummary[] }) {
                   </Button>
                   <DeleteButton
                     title={`${n.name} hálózat`}
-                    description="Csak akkor törölhető, ha nincs alatta helyszín, foglalás, költség vagy lejátszási adat."
+                    description="Csak akkor törölhető, ha nincs alatta helyszín, kampány, költség vagy lejátszási adat."
                     onDelete={() => deleteNetworkAction(n.id)}
                   />
                 </TableCell>

@@ -12,7 +12,7 @@ import {
   deviceCapexSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
-import { findBookingBlockingSlotReduction } from "@/server/booking/queries";
+import { findCampaignBlockingSlotReduction } from "@/server/booking/queries";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -59,7 +59,7 @@ export async function updateNetworkAction(id: string, formData: FormData): Promi
   if (!before) return { ok: false, error: "Nincs ilyen hálózat." };
 
   if (parsed.data.slotCount < before.slotCount) {
-    const blockingBooking = await findBookingBlockingSlotReduction(prisma, id, parsed.data.slotCount);
+    const blockingBooking = await findCampaignBlockingSlotReduction(prisma, id, parsed.data.slotCount);
     if (blockingBooking) {
       return {
         ok: false,
@@ -96,7 +96,7 @@ export async function deleteNetworkAction(id: string): Promise<ActionResult> {
 
   const [locations, bookings, financeEntries, recurringCosts, paymentLines, playLogs] = await Promise.all([
     prisma.location.count({ where: { networkId: id } }),
-    prisma.booking.count({ where: { networkId: id } }),
+    prisma.campaign.count({ where: { networkId: id } }),
     prisma.financeEntry.count({ where: { networkId: id } }),
     prisma.recurringCostTemplate.count({ where: { networkId: id } }),
     prisma.landlordPaymentLine.count({ where: { networkId: id } }),
@@ -105,7 +105,7 @@ export async function deleteNetworkAction(id: string): Promise<ActionResult> {
 
   const blocked = describeDeleteBlockers("hálózat", [
     { label: "helyszín", count: locations },
-    { label: "foglalás", count: bookings },
+    { label: "kampány", count: bookings },
     { label: "pénzügyi tétel", count: financeEntries },
     { label: "ismétlődő költség", count: recurringCosts },
     { label: "bérbeadói kifizetési sor", count: paymentLines },
@@ -395,15 +395,13 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
   const existing = await prisma.client.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen ügyfél." };
 
-  const [bookings, campaigns, financeEntries, invoices] = await Promise.all([
-    prisma.booking.count({ where: { clientId: id } }),
+  const [campaigns, financeEntries, invoices] = await Promise.all([
     prisma.campaign.count({ where: { clientId: id } }),
     prisma.financeEntry.count({ where: { clientId: id } }),
     prisma.invoice.count({ where: { clientId: id } }),
   ]);
 
   const blocked = describeDeleteBlockers("ügyfél", [
-    { label: "foglalás", count: bookings },
     { label: "kampány", count: campaigns },
     { label: "pénzügyi tétel", count: financeEntries },
     { label: "számla", count: invoices },

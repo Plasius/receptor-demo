@@ -31,7 +31,6 @@ model User {
   sessions                   Session[]
   auditLogs                  AuditLog[]
   documents                  Document[]
-  bookings                   Booking[]
   financeEntries             FinanceEntry[]
   invoices                   Invoice[]
   deadlines                  Deadline[]
@@ -130,7 +129,7 @@ model Network {
   updatedAt             DateTime    @updatedAt
 
   locations              Location[]
-  bookings               Booking[]
+  campaigns              Campaign[]
   financeEntries         FinanceEntry[]
   recurringCostTemplates RecurringCostTemplate[]
   landlordPaymentLines   LandlordPaymentLine[]
@@ -178,7 +177,7 @@ model Location {
   agreements             LocationAgreement[]
   statusHistory          LocationStatusHistory[]
   landlordPaymentLines   LandlordPaymentLine[]
-  bookingScreens         BookingScreen[]
+  campaignScreens        CampaignScreen[]
 
   @@index([networkId])
 }
@@ -509,7 +508,6 @@ model Client {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  bookings       Booking[]
   campaigns      Campaign[]
   financeEntries FinanceEntry[]
   invoices       Invoice[]
@@ -521,31 +519,43 @@ model Client {
 // Kampány
 // ─────────────────────────────────────────────────────────────────────────
 
-/// Kampány: az ügyfél megrendelésétől a lezárásig tartó folyamat egy köre.
-/// Több hálózaton, több sloton is átívelhet — a hálózat/slot a Booking
-/// szintjén dől el, a Campaign csak a közös ügyfél/idősík/számlázás
-/// gyűjtője. status a szerződéskötési munkafolyamat állapota:
-/// "order_pending_send" (Megrendelő kiküldésre vár) |
-/// "order_pending_reply" (Megrendelő válaszra vár) |
-/// "contract_pending_send" (Szerződés kiküldésre vár) |
-/// "contract_pending_reply" (Szerződés válaszra vár) |
-/// "fulfilling" (Teljesítésre vár) |
-/// "closed" (Lezárva)
+/// Kampány = foglalás: egy ügyfél egy spotja hurkonként, egy hálózat
+/// kiválasztott képernyőin (CampaignScreen, képernyőnként automatikusan
+/// kiosztott slottal), fél-nyitott [startDate, endDate) időszakra. Két slot
+/// ugyanannak az ügyfélnek = két kampány.
+///
+/// status: "tentative" (Előzetes) | "confirmed" (Visszaigazolt) |
+/// "closed" (Lezárva) | "cancelled" (Lemondva). Az első kettő játszik és
+/// foglal slotot; a másik kettő felszabadítja.
 model Campaign {
   id         String    @id @default(cuid())
   clientId   String
   client     Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  networkId  String
+  network    Network   @relation(fields: [networkId], references: [id], onDelete: Restrict)
   documentId String?   @unique
   document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
   title      String
   startDate  DateTime
   endDate    DateTime
-  status     String    @default("order_pending_send")
+  status     String    @default("tentative")
+  /// Mikor mondták le (Lemondva). A lemondás hónapját eddig a napig
+  /// (azt is beleértve) arányosan számlázzuk; utána semmit.
+  cancelledAt DateTime?
   notes      String?
+
+  /// The creative served to players when there is no rotation list (CampaignMedia).
+  mediaAssetId       String?
+  mediaAsset         MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  /// How many full network-loop cycles each CampaignMedia item plays before rotating.
+  mediaRotationLoops Int         @default(1)
+  /// Fillérben, HAVI díj: minden naptári hónapban, amikor a kampány fut, ezt számlázzuk.
+  priceMinor         Int         @default(0)
+  currency           String      @default("HUF")
 
   /// 4-szem elv új kampány felvételekor: a jóváhagyó nem lehet azonos a
   /// létrehozóval (actions.ts kényszeríti ki). Jóvá nem hagyott kampányt a
-  /// havi automatikus számlázás job kihagy.
+  /// havi automatikus számlázás job kihagy — a lejátszást nem befolyásolja.
   createdById    String?
   createdBy      User?     @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   approvalStatus String    @default("pending_approval")
@@ -568,81 +578,30 @@ model Campaign {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  bookings       Booking[]
+  screens        CampaignScreen[]
+  media          CampaignMedia[]
   invoices       Invoice[]
   financeEntries FinanceEntry[]
   playLogs       PlayLog[]
   playAggregates CampaignPlayAggregate[]
 
   @@index([clientId])
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// Foglaltság — slot-alapú
-// ─────────────────────────────────────────────────────────────────────────
-
-/// status: "tentative" | "confirmed" | "cancelled"
-/// A foglalási időszak fél-nyitott: [startDate, endDate). Egy foglalás egy
-/// hálózaton belül a kiválasztott képernyőkre (BookingScreen) szól, képernyőnként
-/// egy-egy automatikusan kiosztott slottal. Ütközés azonos helyszín + slot mellett,
-/// átfedő időszakon, status != "cancelled" esetén áll fenn.
-model Booking {
-  id           String      @id @default(cuid())
-  networkId    String
-  network      Network     @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  startDate    DateTime
-  endDate      DateTime
-  mediaName    String
-  /// The actual creative file served to players. mediaName stays as the human
-  /// label; this is what playout binds to. Nullable so pre-signage bookings and
-  /// not-yet-supplied creatives remain valid.
-  mediaAssetId String?
-  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
-  clientId     String
-  client       Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  campaignId   String?
-  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  /// Fillérben. Kampányhoz kötött foglalásnál ez a HAVI díj (a kampány
-  /// minden hónapban, amikor a foglalás aktív, újra számlázza ugyanezt az
-  /// összeget) — nem a teljes időszak egyszeri ára.
-  priceMinor   Int         @default(0)
-  currency     String      @default("HUF")
-  status       String      @default("tentative")
-  notes        String?
-  createdById  String?
-  createdBy    User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-
-  /// How many full network-loop cycles each item in bookingMedia plays before
-  /// rotating to the next one. Meaningless (and unused) while bookingMedia is
-  /// empty — a booking with only the single legacy mediaAssetId always plays
-  /// that one file, same as before this field existed.
-  mediaRotationLoops Int @default(1)
-
-  financeEntries FinanceEntry[]
-  playLogs       PlayLog[]
-  bookingMedia   BookingMedia[]
-  screens        BookingScreen[]
-
   @@index([networkId, startDate, endDate])
-  @@index([clientId])
-  @@index([campaignId])
   @@index([mediaAssetId])
 }
 
-/// Egy foglalás egy képernyője (helyszíne) és az ott automatikusan kiosztott
+/// Egy kampány egy képernyője (helyszíne) és az ott automatikusan kiosztott
 /// slot. A helyszín az eladási egység — az eszköz cserélhető anélkül, hogy a
-/// foglalás változna. Restrict: foglalással rendelkező helyszín nem törölhető.
-model BookingScreen {
+/// kampány változna. Restrict: kampánnyal rendelkező helyszín nem törölhető.
+model CampaignScreen {
   id         String   @id @default(cuid())
-  bookingId  String
-  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   locationId String
   location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
   slotIndex  Int
 
-  @@unique([bookingId, locationId])
+  @@unique([campaignId, locationId])
   @@index([locationId, slotIndex])
 }
 
@@ -674,23 +633,21 @@ model MediaAsset {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookings            Booking[]
+  campaigns           Campaign[]
   playLogs            PlayLog[]
-  fallbackForNetworks Network[]      @relation("NetworkFallbackMedia")
-  bookingMedia        BookingMedia[]
+  fallbackForNetworks Network[]       @relation("NetworkFallbackMedia")
+  campaignMedia       CampaignMedia[]
 
   @@index([mediaType])
 }
 
-/// An ordered creative in a booking's round-robin rotation (REQ: a campaign
-/// slot playing several videos in turn, cycling through all of them after
-/// mediaRotationLoops network-loop repeats each). Purely additive: a booking
-/// with no rows here still plays its single Booking.mediaAssetId as always —
-/// this only exists once an operator explicitly builds a rotation list.
-model BookingMedia {
+/// An ordered creative in a campaign's round-robin rotation (several videos
+/// in one slot, cycling after mediaRotationLoops network-loop repeats each).
+/// A campaign with no rows here plays its single Campaign.mediaAssetId.
+model CampaignMedia {
   id           String     @id @default(cuid())
-  bookingId    String
-  booking      Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  campaignId   String
+  campaign     Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   mediaAssetId String
   /// Restrict, not SetNull: a hole in the middle of a rotation is a playout
   /// bug waiting to happen, so a media asset still in a rotation list cannot
@@ -700,8 +657,8 @@ model BookingMedia {
   position     Int
   createdAt    DateTime   @default(now())
 
-  @@unique([bookingId, position])
-  @@unique([bookingId, mediaAssetId])
+  @@unique([campaignId, position])
+  @@unique([campaignId, mediaAssetId])
   @@index([mediaAssetId])
 }
 
@@ -710,8 +667,8 @@ model BookingMedia {
 /// per-play rows would be ~5.2M/month against ~86k/month hourly — and hourly
 /// granularity is still sufficient evidence for the 97% delivery guarantee.
 ///
-/// networkId and campaignId are denormalised so the record survives deletion
-/// of the booking it came from: proof of play must outlive the sales record.
+/// networkId is denormalised so the record survives deletion of the campaign
+/// it came from: proof of play must outlive the sales record.
 ///
 /// slotKind: "direct" | "programmatic" | "fallback"
 model PlayLog {
@@ -722,8 +679,6 @@ model PlayLog {
   device       Device      @relation(fields: [deviceId], references: [id], onDelete: Restrict)
   networkId    String
   network      Network     @relation(fields: [networkId], references: [id], onDelete: Restrict)
-  bookingId    String?
-  booking      Booking?    @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   campaignId   String?
   campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   mediaAssetId String?
@@ -747,7 +702,6 @@ model PlayLog {
   /// resubmit its whole buffer and the endpoint upserts on this key, so counts
   /// land exactly once no matter how many times they are sent.
   @@unique([deviceId, slotIndex, hourStart])
-  @@index([bookingId, hourStart])
   @@index([campaignId, hourStart])
   @@index([networkId, hourStart])
   @@index([hourStart])
@@ -850,8 +804,6 @@ model FinanceEntry {
   network    Network?  @relation(fields: [networkId], references: [id], onDelete: SetNull)
   locationId String?
   location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  bookingId  String?
-  booking    Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   campaignId String?
   campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   clientId   String?

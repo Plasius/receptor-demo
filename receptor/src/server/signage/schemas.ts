@@ -42,7 +42,9 @@ export const playLogEntrySchema = z.object({
   /** Must be an exact UTC hour — enforced further by checkHourStart. */
   hourStart: z.string().datetime(),
   slotIndex: z.coerce.number().int().nonnegative(),
+  /** Legacy name: since campaign = booking, both carry the campaign id. Either is accepted. */
   bookingId: z.string().nullish(),
+  campaignId: z.string().nullish(),
   mediaAssetId: z.string().nullish(),
   kind: z.enum(["direct", "programmatic", "fallback"]).optional().default("direct"),
   /** Broadsign Air play id; reconciliation only, the authoritative proof is their confirm_playback. */

@@ -1,6 +1,29 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
 import { addWorkingDays } from "@/lib/dates";
+import { chargeForMonth } from "@/server/invoicing/proration";
+
+/**
+ * Why a campaign can't be deleted, in words an operator can act on — or null
+ * if it can. A campaign that was on air or billed is kept as evidence; the way
+ * to get rid of it is a status (Lemondva/Lezárva), which the list hides.
+ */
+export function campaignDeleteBlockedMessage(
+  status: string,
+  counts: { invoices: number; financeEntries: number; playLogs: number },
+): string | null {
+  const reasons = [
+    counts.playLogs > 0 && `már ment a képernyőkön (${counts.playLogs} lejátszási napló — ez a lejátszás bizonyítéka)`,
+    counts.invoices > 0 && `számlázva lett (${counts.invoices} számla)`,
+    counts.financeEntries > 0 && `pénzügyi tétel tartozik hozzá (${counts.financeEntries})`,
+  ].filter(Boolean);
+  if (reasons.length === 0) return null;
+  const next =
+    status === "cancelled" || status === "closed"
+      ? "Már le van zárva / mondva, így nem játszik és nem számlázódik — a Kampányok lista alapból elrejti."
+      : "Helyette mondja le (Lemondva) vagy zárja le (Lezárva): akkor nem játszik, nem számlázódik tovább, és a lista elrejti.";
+  return `Ez a kampány nem törölhető, mert ${reasons.join(", ")}. ${next}`;
+}
 
 export type CampaignApprovalCheck = { ok: true } | { ok: false; reason: string };
 
@@ -44,8 +67,9 @@ export type CampaignListRow = {
   clientName: string;
   startDate: Date;
   endDate: Date;
+  networkId: string;
   networkNames: string[];
-  bookingCount: number;
+  screenCount: number;
   totalMonthlyPriceMinor: number;
   documentId: string | null;
   hasInvoices: boolean;
@@ -56,14 +80,24 @@ export type CampaignListRow = {
   firstPublicationDate: Date | null;
   proofSentAt: Date | null;
   acceptanceStatus: string;
+  /** Everything the edit form needs (campaign = booking). */
+  clientId: string;
+  locationIds: string[];
+  mediaAssetId: string | null;
+  mediaSequence: string[];
+  mediaRotationLoops: number;
+  notes: string | null;
 };
 
-/** Kampányok listája, hálózat-összesítéssel és havi díj-összeggel (az aktív foglalások alapján). */
+/** Kampányok listája: hálózat, képernyőszám és havi díj. */
 export async function listCampaigns(): Promise<CampaignListRow[]> {
   const campaigns = await prisma.campaign.findMany({
     include: {
       client: true,
-      bookings: { where: { status: { not: "cancelled" } }, include: { network: true } },
+      network: true,
+      _count: { select: { screens: true } },
+      screens: { select: { locationId: true } },
+      media: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
       invoices: { select: { id: true }, take: 1 },
       createdBy: true,
       approvedBy: true,
@@ -72,7 +106,6 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
   });
 
   return campaigns.map((c) => {
-    const networkNames = [...new Set(c.bookings.map((b) => b.network.name))];
     return {
       id: c.id,
       title: c.title,
@@ -80,9 +113,10 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       clientName: c.client.name,
       startDate: c.startDate,
       endDate: c.endDate,
-      networkNames,
-      bookingCount: c.bookings.length,
-      totalMonthlyPriceMinor: c.bookings.reduce((sum, b) => sum + b.priceMinor, 0),
+      networkId: c.networkId,
+      networkNames: [c.network.name],
+      screenCount: c._count.screens,
+      totalMonthlyPriceMinor: c.priceMinor,
       documentId: c.documentId,
       hasInvoices: c.invoices.length > 0,
       approvalStatus: c.approvalStatus,
@@ -92,6 +126,12 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       firstPublicationDate: c.firstPublicationDate,
       proofSentAt: c.proofSentAt,
       acceptanceStatus: c.acceptanceStatus,
+      clientId: c.clientId,
+      locationIds: c.screens.map((s) => s.locationId),
+      mediaAssetId: c.mediaAssetId,
+      mediaSequence: c.media.map((m) => m.mediaAssetId),
+      mediaRotationLoops: c.mediaRotationLoops,
+      notes: c.notes,
     };
   });
 }
@@ -113,14 +153,10 @@ export type ClientCampaignBillingRow = {
 };
 
 /**
- * Kampány kiszámlázás nézet: egy ügyfél adott havi kampányai, sloton­ként
- * lebontva. Ugyanazt a "melyik foglalás aktív ebben a hónapban" szűrést
- * használja, mint a tényleges automatikus számlázás
- * (createMonthlyDraftInvoiceForCampaign) — ez a nézet csak megmutatja, mi
- * fog/fogott számlázódni, nem hoz létre semmit. Egy kampány Havi díja a
- * benne aktív foglalások (slotok) Havi díjának összege, mert a Havi díj
- * mezők bookingonkéntiek (ld. Booking.priceMinor doksi) — pontosan ez a
- * tétel, amit a felhasználó tisztázni kért a foglaltság táblában.
+ * Kampány kiszámlázás nézet: egy ügyfél adott hónapban futó kampányai.
+ * Ugyanazt a "fut-e ebben a hónapban" szűrést használja, mint a tényleges
+ * automatikus számlázás (createMonthlyDraftInvoiceForCampaign) — ez a nézet
+ * csak megmutatja, mi fog/fogott számlázódni, nem hoz létre semmit.
  */
 export async function getClientCampaignBillingForMonth(
   clientId: string,
@@ -132,41 +168,47 @@ export async function getClientCampaignBillingForMonth(
   const campaigns = await prisma.campaign.findMany({
     where: {
       clientId,
-      bookings: { some: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } } },
+      // Cancelled ones too: the days run before cancelling are billed.
+      startDate: { lt: monthEnd },
+      endDate: { gt: monthStart },
     },
     include: {
-      bookings: {
-        where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
-        include: { network: true, _count: { select: { screens: true } } },
-        orderBy: [{ network: { name: "asc" } }, { startDate: "asc" }],
-      },
+      network: true,
+      _count: { select: { screens: true } },
       invoices: { where: { billingPeriodStart: monthStart } },
     },
     orderBy: { title: "asc" },
   });
 
-  return campaigns.map((c) => {
-    const spots = c.bookings.map((b) => ({
-      bookingId: b.id,
-      networkName: b.network.name,
-      screenCount: b._count.screens,
-      mediaName: b.mediaName,
-      priceMinor: b.priceMinor,
-    }));
-    const invoice = c.invoices[0];
-    return {
-      campaignId: c.id,
-      campaignTitle: `${c.title} (${periodKey})`,
-      spots,
-      totalMinor: spots.reduce((sum, s) => sum + s.priceMinor, 0),
-      invoice: invoice
-        ? {
-            id: invoice.id,
-            invoiceNumber: invoice.invoiceNumber,
-            status: invoice.status,
-            grossAmountMinor: invoice.grossAmountMinor,
-          }
-        : null,
-    };
-  });
+  return (
+    campaigns
+      .map((c) => {
+        const spots = [
+          {
+            bookingId: c.id,
+            networkName: c.network.name,
+            screenCount: c._count.screens,
+            mediaName: c.title,
+            priceMinor: chargeForMonth(c, monthStart, monthEnd).amountMinor,
+          },
+        ].filter((s) => s.priceMinor > 0);
+        const invoice = c.invoices[0];
+        return {
+          campaignId: c.id,
+          campaignTitle: `${c.title} (${periodKey})`,
+          spots,
+          totalMinor: spots.reduce((sum, s) => sum + s.priceMinor, 0),
+          invoice: invoice
+            ? {
+                id: invoice.id,
+                invoiceNumber: invoice.invoiceNumber,
+                status: invoice.status,
+                grossAmountMinor: invoice.grossAmountMinor,
+              }
+            : null,
+        };
+      })
+      // Nothing to bill and nothing billed: not this client's month.
+      .filter((row) => row.spots.length > 0 || row.invoice !== null)
+  );
 }

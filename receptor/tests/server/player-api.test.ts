@@ -343,7 +343,7 @@ describe("POST /api/player/playlog", () => {
 
     expect(body.created).toBe(1);
     const row = await prisma.playLog.findFirstOrThrow({ where: { deviceId: device.id } });
-    expect(row.bookingId).toBeNull();
+    expect(row.campaignId).toBeNull();
     // The network is denormalised, so the evidence stays attributable.
     expect(row.networkId).not.toBeNull();
   });

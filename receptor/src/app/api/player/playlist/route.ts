@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
 import { authenticateDevice } from "@/server/signage/player-auth";
 import {
-  getActiveBookingsForLocation,
+  getActiveCampaignsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
 
-  const bookings = await getActiveBookingsForLocation(device.locationId, now);
+  const bookings = await getActiveCampaignsForLocation(device.locationId, now);
   const resolved = buildPlaylistSlots(loop, bookings, now);
   const playlistVersion = hashPlaylist(loop, resolved);
   // Info screens go only to builds that can draw them (see server/info/playlist.ts).

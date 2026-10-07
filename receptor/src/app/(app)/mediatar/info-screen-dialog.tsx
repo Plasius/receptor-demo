@@ -25,7 +25,7 @@ export function InfoScreenDialog() {
     startTransition(async () => {
       const result = await createInfoScreenAction(formData);
       if (result.ok) {
-        toast.success("Infó képernyő létrehozva — a foglalásoknál kreatívként választható.");
+        toast.success("Infó képernyő létrehozva — a kampányoknál kreatívként választható.");
         setOpen(false);
       } else {
         toast.error(result.error);

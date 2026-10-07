@@ -523,7 +523,7 @@ async function main() {
   //    szimuláljuk egy hozzá kötött FinanceEntry-vel).
   const quickBookingStart = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const quickBookingEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth(), 15);
-  const quickBooking = await prisma.booking.upsert({
+  const quickBooking = await prisma.campaign.upsert({
     where: { id: "seed-booking-1" },
     update: {},
     create: {
@@ -532,7 +532,7 @@ async function main() {
       screens: onScreens([locAlfa, locBeta], 0),
       startDate: quickBookingStart,
       endDate: quickBookingEnd,
-      mediaName: "minta_kavezo_kampany_v1.mp4",
+      title: "Minta Kávézó — gyors foglalás",
       clientId: clientKavezo.id,
       priceMinor: 150_000_00,
       status: "confirmed",
@@ -548,10 +548,10 @@ async function main() {
       amountMinor: quickBooking.priceMinor,
       vatRate: 27,
       date: quickBookingStart,
-      description: `Foglalás: ${quickBooking.mediaName}`,
+      description: `Kampány: ${quickBooking.title}`,
       networkId: demobox.id,
       clientId: clientKavezo.id,
-      bookingId: quickBooking.id,
+      campaignId: quickBooking.id,
       createdById: operatorUser.id,
     },
   });
@@ -565,6 +565,9 @@ async function main() {
     update: {},
     create: {
       id: "seed-campaign-paid",
+      networkId: demobox.id,
+      screens: onScreens(demoboxScreens, 2),
+      priceMinor: 240_000_00,
       clientId: clientAurora.id,
       title: "Aurora őszi kampány",
       startDate: paidPeriodStart,
@@ -577,23 +580,6 @@ async function main() {
       firstPublicationDate: paidPeriodStart,
       proofSentAt: new Date(paidPeriodStart.getTime() + 2 * DAY),
       acceptanceStatus: "accepted",
-    },
-  });
-  await prisma.booking.upsert({
-    where: { id: "seed-booking-paid" },
-    update: {},
-    create: {
-      id: "seed-booking-paid",
-      networkId: demobox.id,
-      screens: onScreens(demoboxScreens, 2),
-      startDate: paidPeriodStart,
-      endDate: paidPeriodEnd,
-      mediaName: "aurora_oszi_kampany_v2.mp4",
-      clientId: clientAurora.id,
-      campaignId: paidCampaign.id,
-      priceMinor: 240_000_00,
-      status: "confirmed",
-      createdById: operatorUser.id,
     },
   });
   const paidInvoice = await prisma.invoice.upsert({
@@ -669,31 +655,17 @@ async function main() {
     update: {},
     create: {
       id: "seed-campaign-due",
+      networkId: mallscreen.id,
+      screens: onScreens(mallscreenScreens, 1),
+      priceMinor: 180_000_00,
       clientId: clientPixel.id,
       title: "Pixel Digital — Kelet Pláza promó",
       startDate: dueStart,
       endDate: dueEnd,
-      status: "fulfilling",
+      status: "confirmed",
       // Szándékosan MÉG NEM jóváhagyott (4-szem elv demó) és nincs rögzített
       // közzétételi dátuma (számla-kiállítási kapu demó) — ez mutatja meg a
       // Kampányok oldalon mindkét Phase 3 vezérlést élesben.
-      createdById: operatorUser.id,
-    },
-  });
-  await prisma.booking.upsert({
-    where: { id: "seed-booking-due" },
-    update: {},
-    create: {
-      id: "seed-booking-due",
-      networkId: mallscreen.id,
-      screens: onScreens(mallscreenScreens, 1),
-      startDate: dueStart,
-      endDate: dueEnd,
-      mediaName: "pixel_promo_v1.mp4",
-      clientId: clientPixel.id,
-      campaignId: dueCampaign.id,
-      priceMinor: 180_000_00,
-      status: "confirmed",
       createdById: operatorUser.id,
     },
   });
@@ -755,11 +727,14 @@ async function main() {
     update: {},
     create: {
       id: "seed-campaign-receivable",
+      networkId: demobox.id,
+      screens: onScreens(demoboxScreens, 4),
+      priceMinor: 95_000_00,
       clientId: clientZoldkert.id,
       title: "Zöld Kert — tavaszi POP-UP",
       startDate: receivableStart,
       endDate: receivableEnd,
-      status: "fulfilling",
+      status: "confirmed",
       createdById: operatorUser.id,
       approvalStatus: "approved",
       approvedById: admin.id,
@@ -767,23 +742,6 @@ async function main() {
       firstPublicationDate: receivableStart,
       proofSentAt: new Date(receivableStart.getTime() + 2 * DAY),
       acceptanceStatus: "accepted",
-    },
-  });
-  await prisma.booking.upsert({
-    where: { id: "seed-booking-receivable" },
-    update: {},
-    create: {
-      id: "seed-booking-receivable",
-      networkId: demobox.id,
-      screens: onScreens(demoboxScreens, 4),
-      startDate: receivableStart,
-      endDate: receivableEnd,
-      mediaName: "zoldkert_popup_v1.mp4",
-      clientId: clientZoldkert.id,
-      campaignId: receivableCampaign.id,
-      priceMinor: 95_000_00,
-      status: "confirmed",
-      createdById: operatorUser.id,
     },
   });
   const receivableInvoice = await prisma.invoice.upsert({
@@ -845,10 +803,11 @@ async function main() {
     create: {
       id: "seed-campaign-pending",
       clientId: clientKavezo.id,
+      networkId: demobox.id,
       title: "Minta Kávézó — téli akció (tervezett)",
       startDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
       endDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 2, 1),
-      status: "contract_pending_reply",
+      status: "tentative",
       createdById: operatorUser.id,
     },
   });
@@ -857,7 +816,7 @@ async function main() {
   //    ez a naptárban sárgán jelenik meg.
   const futureStart = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 5);
   const futureEnd = utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 20);
-  await prisma.booking.upsert({
+  await prisma.campaign.upsert({
     where: { id: "seed-booking-tentative" },
     update: {},
     create: {
@@ -866,7 +825,7 @@ async function main() {
       screens: onScreens([locGamma], 3),
       startDate: futureStart,
       endDate: futureEnd,
-      mediaName: "pixel_tavaszi_terv_draft.mp4",
+      title: "Pixel Digital — tavaszi terv",
       clientId: clientPixel.id,
       priceMinor: 120_000_00,
       status: "tentative",
@@ -953,9 +912,9 @@ async function main() {
 
   // Bind creatives to the bookings that drive today's loop. Explicit updates
   // for the same `update: {}` reason as the networks above.
-  await prisma.booking.update({ where: { id: "seed-booking-due" }, data: { mediaAssetId: mediaPixel.id } });
-  await prisma.booking.update({ where: { id: "seed-booking-receivable" }, data: { mediaAssetId: mediaZoldkert.id } });
-  await prisma.booking.update({ where: { id: "seed-booking-1" }, data: { mediaAssetId: mediaKavezo.id } });
+  await prisma.campaign.update({ where: { id: "seed-campaign-due" }, data: { mediaAssetId: mediaPixel.id } });
+  await prisma.campaign.update({ where: { id: "seed-campaign-receivable" }, data: { mediaAssetId: mediaZoldkert.id } });
+  await prisma.campaign.update({ where: { id: "seed-booking-1" }, data: { mediaAssetId: mediaKavezo.id } });
 
   // One screen carries a pending registration token so the player API can be
   // exercised with curl before any Android build exists. The token is printed

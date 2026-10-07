@@ -26,7 +26,7 @@ export default async function DokumentumokPage() {
     <div className="space-y-6">
       <PageHeader
         title={hu.nav.dokumentumok}
-        description="AI-alapú adatkinyerés: Kampányfelvétel (kimenő szerződés/megrendelés jóváhagyásával kampány + foglalás jön létre) VAGY bejövő költségszámla rögzítése — a feltöltéskor választható. Fájlt csak ideiglenesen tárolunk, nem ez a rendszer médiatára."
+        description="AI-alapú adatkinyerés: Kampányfelvétel (kimenő szerződés/megrendelés jóváhagyásával kampány jön létre) VAGY bejövő költségszámla rögzítése — a feltöltéskor választható. Fájlt csak ideiglenesen tárolunk, nem ez a rendszer médiatára."
       />
       {canEdit && <UploadForm />}
       <DocumentsList

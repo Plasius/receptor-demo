@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
+import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 
 export type AuditLogRow = {
   id: string;
@@ -83,11 +84,9 @@ export async function getDataQualityReport(): Promise<DataQualityException[]> {
   }
 
   const unpublishedCampaigns = await prisma.campaign.findMany({
-    where: { approvalStatus: "approved", status: { not: "closed" }, firstPublicationDate: null },
-    include: { bookings: { where: { status: { not: "cancelled" } }, take: 1 } },
+    where: { approvalStatus: "approved", status: { in: ACTIVE_CAMPAIGN_STATUSES }, firstPublicationDate: null },
   });
   for (const c of unpublishedCampaigns) {
-    if (c.bookings.length === 0) continue; // nincs mit közzétenni
     exceptions.push({
       category: "Jóváhagyott kampány közzétételi dátum nélkül",
       description: c.title,

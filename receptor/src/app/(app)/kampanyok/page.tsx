@@ -10,7 +10,7 @@ import { monthRange } from "@/lib/dates";
 import { CampaignsList } from "./campaigns-list";
 import { ClientsSection } from "./clients-section";
 import { NewBookingButton } from "../foglaltsag/new-booking-button";
-import type { BookingFormContext } from "../foglaltsag/booking-form";
+import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { INFO_MEDIA_TYPE } from "@/server/info/config";
 
 export default async function KampanyokPage() {
@@ -53,7 +53,7 @@ export default async function KampanyokPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader
           title={hu.nav.kampanyok}
-          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és havi díj egy lépésben. A számlázás havonta, automatikusan történik minden hónapra, amikor a kampány futott."
+          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és havi díj egy lépésben. Számlázás minden hónap elején, előre, a futó napokkal arányosan; lemondáskor a már lefutott napokra."
         />
         {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
       </div>
@@ -73,7 +73,8 @@ export default async function KampanyokPage() {
               startDate: c.startDate.toISOString().slice(0, 10),
               endDate: c.endDate.toISOString().slice(0, 10),
               networkNames: c.networkNames,
-              bookingCount: c.bookingCount,
+              networkId: c.networkId,
+              screenCount: c.screenCount,
               totalMonthlyPriceMinor: c.totalMonthlyPriceMinor,
               documentId: c.documentId,
               hasInvoices: c.hasInvoices,
@@ -85,7 +86,23 @@ export default async function KampanyokPage() {
               proofSentAt: c.proofSentAt ? c.proofSentAt.toISOString().slice(0, 10) : null,
               acceptanceStatus: c.acceptanceStatus,
               delivery: delivery.get(c.id) ?? null,
+              edit: {
+                id: c.id,
+                networkId: c.networkId,
+                locationIds: c.locationIds,
+                startDate: c.startDate.toISOString().slice(0, 10),
+                endDate: new Date(c.endDate.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+                clientId: c.clientId,
+                mediaName: c.title,
+                mediaAssetId: c.mediaAssetId ?? "",
+                mediaSequence: c.mediaSequence,
+                mediaRotationLoops: c.mediaRotationLoops,
+                priceMinor: c.totalMonthlyPriceMinor,
+                notes: c.notes ?? "",
+                status: c.status as BookingFormValues["status"],
+              },
             }))}
+            bookingCtx={canBook ? bookingCtx : null}
             canEdit={canEdit}
             currentUserId={user.id}
             period={`${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}`}

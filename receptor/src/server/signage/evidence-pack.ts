@@ -69,7 +69,6 @@ export async function writeEvidencePack(monthStart: Date): Promise<EvidencePackR
       deviceAssetId: p.device.assetId,
       networkId: p.networkId,
       campaignId: p.campaignId,
-      bookingId: p.bookingId,
       slotIndex: p.slotIndex,
       slotKind: p.slotKind,
       externalRef: p.externalRef,

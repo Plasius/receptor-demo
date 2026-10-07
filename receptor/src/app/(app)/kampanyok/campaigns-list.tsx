@@ -13,6 +13,8 @@ import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
+import { EditCampaignButton } from "./edit-campaign-button";
+import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -51,7 +53,9 @@ type CampaignRow = {
   startDate: string;
   endDate: string;
   networkNames: string[];
-  bookingCount: number;
+  networkId: string;
+  screenCount: number;
+  edit: BookingFormValues;
   totalMonthlyPriceMinor: number;
   documentId: string | null;
   hasInvoices: boolean;
@@ -107,12 +111,10 @@ function DeliveryCell({
 }
 
 const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "destructive"> = {
-  order_pending_send: "outline",
-  order_pending_reply: "outline",
-  contract_pending_send: "secondary",
-  contract_pending_reply: "secondary",
-  fulfilling: "default",
+  tentative: "outline",
+  confirmed: "default",
   closed: "secondary",
+  cancelled: "destructive",
 };
 
 const ACCEPTANCE_VARIANT: Record<string, "outline" | "secondary" | "default"> = {
@@ -133,12 +135,13 @@ function StatusCell({ campaignId, status, canEdit }: { campaignId: string; statu
     startTransition(async () => {
       const result = await updateCampaignStatusAction(campaignId, value);
       if (!result.ok) toast.error(result.error);
+      else if (result.warning) toast.warning(result.warning);
     });
   }
 
   return (
     <Select items={hu.campaign.status} value={status} onValueChange={handleChange} disabled={pending}>
-      <SelectTrigger className="h-8 w-56">
+      <SelectTrigger className="h-8 w-40">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -283,19 +286,41 @@ function ProofOfPlayCell({ campaign, canEdit }: { campaign: CampaignRow; canEdit
 
 export function CampaignsList({
   campaigns,
+  bookingCtx,
   canEdit,
   currentUserId,
   period,
 }: {
   campaigns: CampaignRow[];
+  /** Null when the viewer can't edit bookings. */
+  bookingCtx: BookingFormContext | null;
   canEdit: boolean;
   currentUserId: string;
   period: string;
 }) {
+  // Lemondva / Lezárva campaigns are kept (evidence, billing history) but
+  // hidden by default — they no longer play or bill.
+  const [showFinished, setShowFinished] = useState(false);
+  const finished = campaigns.filter((c) => c.status === "cancelled" || c.status === "closed").length;
+  const visible = showFinished ? campaigns : campaigns.filter((c) => c.status !== "cancelled" && c.status !== "closed");
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{hu.campaign.plural}</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>{hu.campaign.plural}</CardTitle>
+          {finished > 0 && (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={showFinished}
+                onChange={(e) => setShowFinished(e.target.checked)}
+                className="size-4"
+              />
+              Lemondott és lezárt kampányok is ({finished})
+            </label>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         <Table>
@@ -304,7 +329,7 @@ export function CampaignsList({
               <TableHead>{hu.campaign.singular}</TableHead>
               <TableHead>{hu.client.singular}</TableHead>
               <TableHead>{hu.network.plural}</TableHead>
-              <TableHead>Slotok</TableHead>
+              <TableHead>Képernyők</TableHead>
               <TableHead>Havi díj</TableHead>
               <TableHead>Időszak</TableHead>
               <TableHead>{hu.common.status}</TableHead>
@@ -315,19 +340,19 @@ export function CampaignsList({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {campaigns.length === 0 && (
+            {visible.length === 0 && (
               <TableRow>
                 <TableCell colSpan={10} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
             )}
-            {campaigns.map((c) => (
+            {visible.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="max-w-[180px] whitespace-normal align-top font-medium">{c.title}</TableCell>
                 <TableCell className="max-w-[160px] whitespace-normal align-top">{c.clientName}</TableCell>
                 <TableCell className="max-w-[140px] whitespace-normal align-top">{c.networkNames.join(", ") || "—"}</TableCell>
-                <TableCell className="align-top">{c.bookingCount}</TableCell>
+                <TableCell className="align-top">{c.screenCount}</TableCell>
                 <TableCell className="align-top">{formatMoney(c.totalMonthlyPriceMinor)}</TableCell>
                 <TableCell className="align-top whitespace-nowrap">
                   {formatDate(c.startDate)} – {formatDate(c.endDate)}
@@ -345,18 +370,19 @@ export function CampaignsList({
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
                 </TableCell>
                 <TableCell className="space-y-1 text-right align-top">
-                  {canEdit && c.status !== "closed" && (
+                  {canEdit && (
                     <Button
                       variant="outline"
                       size="sm"
                       nativeButton={false}
-                      render={<Link href="/foglaltsag?tab=lista">Foglaltság</Link>}
+                      render={<Link href={`/foglaltsag?network=${c.networkId}&tab=lista`}>Foglaltság</Link>}
                     />
                   )}
+                  {bookingCtx && <EditCampaignButton ctx={{ ...bookingCtx, networkId: c.networkId }} initial={c.edit} />}
                   {canEdit && (
                     <DeleteButton
                       title={c.title}
-                      description="Csak akkor törölhető, ha nincs alatta foglalás, számla vagy lejátszási adat. Lefutott kampányt lezárni kell, nem törölni."
+                      description="Csak akkor törölhető, ha nincs hozzá számla, pénzügyi tétel vagy lejátszási adat. Lefutott kampányt lezárni vagy lemondani kell, nem törölni."
                       onDelete={() => deleteCampaignAction(c.id)}
                     />
                   )}

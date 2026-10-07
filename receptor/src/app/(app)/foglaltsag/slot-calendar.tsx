@@ -52,7 +52,7 @@ export function SlotCalendar({
   function handleSlotClick(date: string, slotIndex: number, entry: CalendarSlotEntry | null) {
     if (!canEdit) return;
     if (entry) {
-      setDialogState({ mode: "edit", bookingId: entry.bookingId, date, slotIndex, entry });
+      setDialogState({ mode: "edit", bookingId: entry.campaignId, date, slotIndex, entry });
     } else {
       setDialogState({ mode: "create", date, slotIndex });
     }
@@ -75,6 +75,7 @@ export function SlotCalendar({
       const result = await updateBookingAction(bookingId, formData);
       if (result.ok) {
         toast.success("Kampány frissítve.");
+        if (result.warning) toast.warning(result.warning);
         setDialogState(null);
       } else {
         toast.error(result.error);
@@ -87,6 +88,7 @@ export function SlotCalendar({
       const result = await cancelBookingAction(bookingId);
       if (result.ok) {
         toast.success("Kampány lemondva.");
+        if (result.warning) toast.warning(result.warning);
         setDialogState(null);
       } else {
         toast.error(result.error);

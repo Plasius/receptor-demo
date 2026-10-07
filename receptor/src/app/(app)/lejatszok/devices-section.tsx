@@ -699,7 +699,7 @@ export function DevicesSection({
             <p className="text-muted-foreground">
               A „Szimulált jelentés” gomb úgy viselkedik, mintha az adott képernyőn futna az Android lejátszó:
               heartbeat-et küld, és a hónap eddig eltelt óráira lejátszási adatot ír a hálózat aktív, kreatívval
-              ellátott foglalásaira. Így a háttérfeladatok és a teljesítés-nézet az Android app elkészülte előtt is
+              ellátott kampányaira. Így a háttérfeladatok és a teljesítés-nézet az Android app elkészülte előtt is
               végigpróbálhatók. A szimulált sorok tartósan meg vannak jelölve (<code>externalRef = SIMULATED</code>),
               és éles környezetben a funkció nem fut le.
             </p>

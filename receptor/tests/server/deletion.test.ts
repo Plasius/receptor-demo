@@ -38,7 +38,7 @@ describe("network deletion", () => {
     const network = await createTestNetwork();
     const counts = await Promise.all([
       prisma.location.count({ where: { networkId: network.id } }),
-      prisma.booking.count({ where: { networkId: network.id } }),
+      prisma.campaign.count({ where: { networkId: network.id } }),
       prisma.playLog.count({ where: { networkId: network.id } }),
     ]);
     expect(counts.every((c) => c === 0)).toBe(true);
@@ -87,11 +87,11 @@ describe("booking deletion", () => {
       endDate: new Date("2026-10-01T00:00:00.000Z"),
     });
 
-    const playLogs = await prisma.playLog.count({ where: { bookingId: booking.id } });
+    const playLogs = await prisma.playLog.count({ where: { campaignId: booking.id } });
     expect(describeDeleteBlockers("foglalás", [{ label: "lejátszási napló", count: playLogs }])).toBeNull();
 
-    await prisma.booking.delete({ where: { id: booking.id } });
-    expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toBeNull();
+    await prisma.campaign.delete({ where: { id: booking.id } });
+    expect(await prisma.campaign.findUnique({ where: { id: booking.id } })).toBeNull();
   });
 });
 
@@ -108,15 +108,15 @@ describe("BookingMedia (round-robin creative rotation)", () => {
     });
     const m1 = await createTestMediaAsset();
     const m2 = await createTestMediaAsset();
-    await prisma.bookingMedia.createMany({
+    await prisma.campaignMedia.createMany({
       data: [
-        { bookingId: booking.id, mediaAssetId: m1.id, position: 0 },
-        { bookingId: booking.id, mediaAssetId: m2.id, position: 1 },
+        { campaignId: booking.id, mediaAssetId: m1.id, position: 0 },
+        { campaignId: booking.id, mediaAssetId: m2.id, position: 1 },
       ],
     });
 
-    const usage = await prisma.bookingMedia.count({
-      where: { mediaAssetId: m1.id, booking: { status: { not: "cancelled" } } },
+    const usage = await prisma.campaignMedia.count({
+      where: { mediaAssetId: m1.id, campaign: { status: { not: "cancelled" } } },
     });
     expect(describeDeleteBlockers("médiaelem", [{ label: "aktív foglalás", count: usage }])).not.toBeNull();
 
@@ -135,11 +135,11 @@ describe("BookingMedia (round-robin creative rotation)", () => {
       endDate: new Date("2026-10-01T00:00:00.000Z"),
     });
     const m1 = await createTestMediaAsset();
-    await prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 0 } });
+    await prisma.campaignMedia.create({ data: { campaignId: booking.id, mediaAssetId: m1.id, position: 0 } });
 
-    await prisma.booking.delete({ where: { id: booking.id } });
+    await prisma.campaign.delete({ where: { id: booking.id } });
 
-    expect(await prisma.bookingMedia.count({ where: { bookingId: booking.id } })).toBe(0);
+    expect(await prisma.campaignMedia.count({ where: { campaignId: booking.id } })).toBe(0);
     expect(await prisma.mediaAsset.findUnique({ where: { id: m1.id } })).not.toBeNull();
   });
 
@@ -154,11 +154,11 @@ describe("BookingMedia (round-robin creative rotation)", () => {
       endDate: new Date("2026-10-01T00:00:00.000Z"),
     });
     const m1 = await createTestMediaAsset();
-    await prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 0 } });
+    await prisma.campaignMedia.create({ data: { campaignId: booking.id, mediaAssetId: m1.id, position: 0 } });
 
     // Same media asset added twice to the same booking must be rejected.
     await expect(
-      prisma.bookingMedia.create({ data: { bookingId: booking.id, mediaAssetId: m1.id, position: 1 } }),
+      prisma.campaignMedia.create({ data: { campaignId: booking.id, mediaAssetId: m1.id, position: 1 } }),
     ).rejects.toThrow();
   });
 });

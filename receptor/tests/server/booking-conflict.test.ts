@@ -2,10 +2,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db/client";
 import {
   assignSlots,
-  findBookingBlockingSlotReduction,
+  findCampaignBlockingSlotReduction,
   getCapacity,
   getScreenAvailability,
-  writeBookingScreens,
+  writeCampaignScreens,
   type ScreenAvailability,
 } from "@/server/booking/queries";
 import {
@@ -23,8 +23,8 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-const freeSlotsOf = async (networkId: string, locationId: string, start: string, end: string, excludeBookingId?: string) =>
-  (await getScreenAvailability(prisma, networkId, d(start), d(end), { excludeBookingId })).find(
+const freeSlotsOf = async (networkId: string, locationId: string, start: string, end: string, excludeCampaignId?: string) =>
+  (await getScreenAvailability(prisma, networkId, d(start), d(end), { excludeCampaignId })).find(
     (a) => a.locationId === locationId,
   )?.freeSlots;
 
@@ -159,7 +159,7 @@ describe("assignSlots", () => {
   });
 });
 
-describe("writeBookingScreens", () => {
+describe("writeCampaignScreens", () => {
   it("rejects the whole booking when one selected screen is full", async () => {
     const network = await createTestNetwork(1);
     const free = await createTestLocation(network.id);
@@ -183,17 +183,17 @@ describe("writeBookingScreens", () => {
       endDate: d("2026-03-20"),
     });
 
-    await expect(writeBookingScreens(prisma, booking, [free.id, full.id])).rejects.toThrow(
+    await expect(writeCampaignScreens(prisma, booking, [free.id, full.id])).rejects.toThrow(
       `Nincs szabad slot a teljes időszakra: ${fullDevice.assetId}.`,
     );
-    expect(await prisma.bookingScreen.count({ where: { bookingId: booking.id } })).toBe(0);
+    expect(await prisma.campaignScreen.count({ where: { campaignId: booking.id } })).toBe(0);
 
-    const assigned = await writeBookingScreens(prisma, booking, [free.id]);
+    const assigned = await writeCampaignScreens(prisma, booking, [free.id]);
     expect(assigned).toEqual([{ locationId: free.id, slotIndex: 0 }]);
   });
 });
 
-describe("findBookingBlockingSlotReduction", () => {
+describe("findCampaignBlockingSlotReduction", () => {
   it("blocks reduction when a future booking occupies a slot that would be removed", async () => {
     const network = await createTestNetwork(6);
     await createTestLocation(network.id);
@@ -206,14 +206,14 @@ describe("findBookingBlockingSlotReduction", () => {
       endDate: d("2099-02-01"),
     });
 
-    const blocker = await findBookingBlockingSlotReduction(prisma, network.id, 4);
+    const blocker = await findCampaignBlockingSlotReduction(prisma, network.id, 4);
     expect(blocker).not.toBeNull();
     expect(blocker?.slotIndex).toBe(4);
   });
 
   it("allows reduction when no booking occupies the removed slots", async () => {
     const network = await createTestNetwork(6);
-    const blocker = await findBookingBlockingSlotReduction(prisma, network.id, 4);
+    const blocker = await findCampaignBlockingSlotReduction(prisma, network.id, 4);
     expect(blocker).toBeNull();
   });
 
@@ -229,7 +229,7 @@ describe("findBookingBlockingSlotReduction", () => {
       endDate: d("2020-02-01"),
     });
 
-    const blocker = await findBookingBlockingSlotReduction(prisma, network.id, 4);
+    const blocker = await findCampaignBlockingSlotReduction(prisma, network.id, 4);
     expect(blocker).toBeNull();
   });
 
@@ -246,7 +246,7 @@ describe("findBookingBlockingSlotReduction", () => {
       status: "cancelled",
     });
 
-    const blocker = await findBookingBlockingSlotReduction(prisma, network.id, 4);
+    const blocker = await findCampaignBlockingSlotReduction(prisma, network.id, 4);
     expect(blocker).toBeNull();
   });
 });
@@ -300,5 +300,29 @@ describe("getCapacity", () => {
     const capacity = await getCapacity(network.id, 6, d("2026-05-01"), d("2026-06-01"));
     expect(capacity.bookedSlotDays).toBe(0);
     expect(capacity.occupancy).toBe(0);
+  });
+});
+
+describe("campaign status semantics", () => {
+  it("Előzetes and Visszaigazolt hold their slot; Lezárva and Lemondva free it", async () => {
+    const network = await createTestNetwork(4);
+    const screen = await createTestLocation(network.id);
+    const client = await createTestClient();
+    for (const [slotIndex, status] of [
+      [0, "tentative"],
+      [1, "confirmed"],
+      [2, "closed"],
+      [3, "cancelled"],
+    ] as const) {
+      await createTestBooking({
+        networkId: network.id,
+        clientId: client.id,
+        slotIndex,
+        status,
+        startDate: d("2026-03-01"),
+        endDate: d("2026-03-15"),
+      });
+    }
+    expect(await freeSlotsOf(network.id, screen.id, "2026-03-01", "2026-03-15")).toEqual([2, 3]);
   });
 });

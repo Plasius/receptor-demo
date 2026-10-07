@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db/client";
 import {
   getDeviceNetwork,
-  getActiveBookingsForLocation,
+  getActiveCampaignsForLocation,
   countActiveDevices,
   buildPlaylistSlots,
   hashPlaylist,
@@ -43,7 +43,7 @@ describe("getDeviceNetwork", () => {
   });
 });
 
-describe("getActiveBookingsForLocation (half-open [startDate, endDate))", () => {
+describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () => {
   it("includes a booking on its start date and excludes it on its end date", async () => {
     const { network, location } = await networkWithDevice();
     const client = await createTestClient();
@@ -55,12 +55,12 @@ describe("getActiveBookingsForLocation (half-open [startDate, endDate))", () => 
       endDate: d("2026-10-01"),
     });
 
-    expect(await getActiveBookingsForLocation(location.id, d("2026-09-01"))).toHaveLength(1);
-    expect(await getActiveBookingsForLocation(location.id, d("2026-09-30"))).toHaveLength(1);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-01"))).toHaveLength(1);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-30"))).toHaveLength(1);
     // End date is exclusive — this is the boundary that decides whether a
     // screen is still playing a finished campaign.
-    expect(await getActiveBookingsForLocation(location.id, d("2026-10-01"))).toHaveLength(0);
-    expect(await getActiveBookingsForLocation(location.id, d("2026-08-31"))).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-10-01"))).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-08-31"))).toHaveLength(0);
   });
 
   it("excludes cancelled bookings", async () => {
@@ -74,7 +74,7 @@ describe("getActiveBookingsForLocation (half-open [startDate, endDate))", () => 
       endDate: d("2026-10-01"),
       status: "cancelled",
     });
-    expect(await getActiveBookingsForLocation(location.id, d("2026-09-15"))).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-15"))).toHaveLength(0);
   });
 
   it("carries the bound media through to the playlist, with its content hash", async () => {
@@ -88,9 +88,9 @@ describe("getActiveBookingsForLocation (half-open [startDate, endDate))", () => 
       startDate: d("2026-09-01"),
       endDate: d("2026-10-01"),
     });
-    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
 
-    const bookings = await getActiveBookingsForLocation(location.id, d("2026-09-15"));
+    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"));
     const slots = buildPlaylistSlots(
       { slotCount: network.slotCount, slotDurationSec: network.slotDurationSec, programmaticSlotIndex: null },
       bookings,
@@ -128,7 +128,7 @@ describe("end-to-end playlist resolution", () => {
       startDate: d("2026-09-01"),
       endDate: d("2026-10-01"),
     });
-    await prisma.booking.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
+    await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
     await prisma.network.update({ where: { id: network.id }, data: { programmaticSlotIndex: 5 } });
 
     const resolvedNetwork = await getDeviceNetwork(device.id);
@@ -139,7 +139,7 @@ describe("end-to-end playlist resolution", () => {
       slotDurationSec: resolvedNetwork!.slotDurationSec,
       programmaticSlotIndex: resolvedNetwork!.programmaticSlotIndex,
     };
-    const bookings = await getActiveBookingsForLocation(location.id, d("2026-09-15"));
+    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"));
     const slots = buildPlaylistSlots(loop, bookings, d("2026-09-15"));
 
     expect(slots).toHaveLength(6);
@@ -151,7 +151,7 @@ describe("end-to-end playlist resolution", () => {
     // otherwise players would re-download media on every poll.
     const again = buildPlaylistSlots(
       loop,
-      await getActiveBookingsForLocation(location.id, d("2026-09-15")),
+      await getActiveCampaignsForLocation(location.id, d("2026-09-15")),
       d("2026-09-15"),
     );
     expect(hashPlaylist(loop, again)).toBe(hashPlaylist(loop, slots));
@@ -183,8 +183,8 @@ describe("per-screen playout", () => {
       endDate: d("2026-10-01"),
     });
 
-    const onA = await getActiveBookingsForLocation(a.id, d("2026-09-15"));
-    const onB = await getActiveBookingsForLocation(b.id, d("2026-09-15"));
+    const onA = await getActiveCampaignsForLocation(a.id, d("2026-09-15"));
+    const onB = await getActiveCampaignsForLocation(b.id, d("2026-09-15"));
     expect(onA.map((x) => [x.slotIndex, x.id]).sort()).toEqual([
       [0, onlyA.id],
       [1, both.id],

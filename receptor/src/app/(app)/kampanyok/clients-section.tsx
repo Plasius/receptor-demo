@@ -157,7 +157,7 @@ export function ClientsSection({ clients }: { clients: Client[] }) {
                   </Button>
                   <DeleteButton
                     title={`${c.name} ügyfél`}
-                    description="Csak akkor törölhető, ha nincs hozzá kampány, foglalás vagy számla."
+                    description="Csak akkor törölhető, ha nincs hozzá kampány vagy számla."
                     onDelete={() => deleteClientAction(c.id)}
                   />
                 </TableCell>

@@ -114,7 +114,7 @@ export default async function FoglaltsagPage({
   }
 
   const codeById = new Map(monthScreens.map((s) => [s.locationId, screenLabel(s)]));
-  const bookings = await prisma.booking.findMany({
+  const bookings = await prisma.campaign.findMany({
     where: {
       networkId: network.id,
       startDate: { lt: monthEnd },
@@ -198,7 +198,7 @@ export default async function FoglaltsagPage({
               screenCodes: b.screens.map((s) => codeById.get(s.locationId) ?? "?").sort(),
               startDate: toDateOnlyString(b.startDate),
               endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
-              mediaName: b.mediaName,
+              mediaName: b.title,
               clientName: b.client.name,
               priceMinor: b.priceMinor,
               status: b.status,
