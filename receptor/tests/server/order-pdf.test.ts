@@ -32,3 +32,12 @@ describe("generateOrderPdf (megrendelő)", () => {
     await expect(generateOrderPdf("does-not-exist")).rejects.toBeInstanceOf(OrderNotAvailableError);
   });
 });
+
+describe("generateCreativeSpecPdf (anyagleadási specifikáció)", () => {
+  it("renders a one-page PDF", async () => {
+    const { generateCreativeSpecPdf } = await import("@/server/orders/creative-spec-pdf");
+    const pdf = await generateCreativeSpecPdf();
+    expect(pdf.buffer.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.buffer.toString("latin1").match(/\/Type \/Page[^s]/g)).toHaveLength(1);
+  });
+});

@@ -129,7 +129,12 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
           </form>
           <p className="mt-3 text-xs text-muted-foreground">
             A felbontást, kodeket, képkockasebességet és videónál a hosszt a rendszer a fájlból olvassa ki (ffprobe),
-            nem kézi bevitelből.
+            nem kézi bevitelből.{" "}
+            Elvárások az ügyfélnek:{" "}
+            <a href="/api/spec/creative" target="_blank" rel="noopener" className="font-medium underline">
+              anyagleadási specifikáció (PDF)
+            </a>
+            .
           </p>
         </CardContent>
       </Card>

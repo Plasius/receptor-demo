@@ -55,7 +55,17 @@ export default async function KampanyokPage() {
           title={hu.nav.kampanyok}
           description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és havi díj egy lépésben. Számlázás minden hónap elején, előre, a futó napokkal arányosan; lemondáskor a már lefutott napokra."
         />
-        {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
+        <div className="flex items-center gap-2">
+          <a
+            href="/api/spec/creative"
+            target="_blank"
+            rel="noopener"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Anyagleadási specifikáció (PDF)
+          </a>
+          {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
+        </div>
       </div>
       <Tabs defaultValue="kampanyok" className="mt-4">
         <TabsList>

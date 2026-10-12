@@ -1,10 +1,17 @@
 import "server-only";
-import path from "node:path";
-import PDFDocument from "pdfkit";
 import { prisma } from "@/server/db/client";
-import { getSetting } from "@/server/settings/service";
 import { formatMoney } from "@/lib/money";
 import { computePlaysPerHourPerSlot } from "@/server/signage/queries";
+import {
+  CREATIVE_DEADLINE_WORKDAYS,
+  INK,
+  MUTED,
+  drawFooters,
+  drawLetterhead,
+  huDate,
+  loadCompany,
+  newBrandedPdf,
+} from "./branding";
 
 /**
  * Megrendelő (order form) for a campaign, ready for the client to sign —
@@ -16,38 +23,8 @@ import { computePlaysPerHourPerSlot } from "@/server/signage/queries";
  * The signed copy comes back as an upload on the campaign (Kampányok).
  */
 
-const FONT_DIR = path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf");
-const FONT_REGULAR = path.join(FONT_DIR, "DejaVuSans.ttf");
-const FONT_BOLD = path.join(FONT_DIR, "DejaVuSans-Bold.ttf");
-const LOGO = path.join(process.cwd(), "src", "server", "orders", "logo-mark.png");
-
-/** Defaults from example.com, used until Beállítások holds them. */
-const DEFAULT_EMAIL = "sales@example.com";
-const DEFAULT_PHONE = "+36 70 600 5009";
 /** Payment term on our invoices (see attemptIssueInvoice). */
 const PAYMENT_TERM_DAYS = 15;
-/** Creative hand-over deadline before the campaign starts. */
-const CREATIVE_DEADLINE_WORKDAYS = 3;
-
-const INK = "#0B0C14";
-const MUTED = "#5b5f6e";
-const BRAND = ["#6D3CE1", "#3E6FF0", "#1EC8D8", "#E23E9C", "#FF8A3D"];
-
-const MONTHS_HU = [
-  "január",
-  "február",
-  "március",
-  "április",
-  "május",
-  "június",
-  "július",
-  "augusztus",
-  "szeptember",
-  "október",
-  "november",
-  "december",
-];
-const huDate = (d: Date) => `${d.getUTCFullYear()}. ${MONTHS_HU[d.getUTCMonth()]} ${d.getUTCDate()}.`;
 
 export class OrderNotAvailableError extends Error {}
 
@@ -68,23 +45,7 @@ export async function generateOrderPdf(
   });
   if (!campaign) throw new OrderNotAvailableError("Nincs ilyen kampány.");
 
-  const [companyName, taxId, address, email, phone] = await Promise.all([
-    getSetting("company.name"),
-    getSetting("company.taxId"),
-    getSetting("company.address"),
-    getSetting("company.email"),
-    getSetting("company.phone"),
-  ]);
-  const legalName = companyName || "Minta Média Kft.";
-  const company = {
-    name: legalName,
-    /** For the salutation and the recipient line: "Kft." rather than the full legal form. */
-    shortName: legalName.replace(/korlátolt felelősségű társaság/i, "Kft.").trim(),
-    taxId: taxId || "",
-    address: address || "",
-    email: email || DEFAULT_EMAIL,
-    phone: phone || DEFAULT_PHONE,
-  };
+  const company = await loadCompany();
 
   const today = new Date();
   const endInclusive = new Date(campaign.endDate.getTime() - 24 * 60 * 60 * 1000);
@@ -98,40 +59,8 @@ export async function generateOrderPdf(
     .sort((a, b) => a.code.localeCompare(b.code, "hu"));
   const clientLabel = campaign.client.billingName || campaign.client.name;
 
-  const doc = new PDFDocument({
-    size: "A4",
-    margins: { top: 50, bottom: 50, left: 56, right: 56 },
-    bufferPages: true,
-    info: { Title: `Megrendelő — ${campaign.title}`, Author: company.name },
-  });
-  doc.registerFont("body", FONT_REGULAR);
-  doc.registerFont("bold", FONT_BOLD);
-  const chunks: Buffer[] = [];
-  doc.on("data", (c: Buffer) => chunks.push(c));
-  const done = new Promise<void>((resolve) => doc.on("end", () => resolve()));
-
-  const left = doc.page.margins.left;
-  const width = doc.page.width - left - doc.page.margins.right;
-
-  // ── Letterhead ────────────────────────────────────────────────────────
-  doc.image(LOGO, left, 48, { width: 26, height: 26 });
-  doc.font("bold").fontSize(15).fillColor(INK).text("DOOH", left + 34, 52, { continued: true, lineBreak: false });
-  const grad = doc.linearGradient(left + 80, 0, left + 140, 0);
-  BRAND.forEach((c, i) => grad.stop(i / (BRAND.length - 1), c));
-  doc.fillColor(grad).text("PAMIN", { lineBreak: false });
-  doc.font("body").fontSize(8).fillColor(MUTED);
-  const companyLines = [
-    company.name,
-    company.address,
-    company.taxId ? `Adószám: ${company.taxId}` : "",
-    `${company.email} · ${company.phone}`,
-  ].filter(Boolean);
-  doc.text(companyLines.join("\n"), left, 48, { width, align: "right", lineGap: 1 });
-
-  const ruleY = 98;
-  const rule = doc.linearGradient(left, 0, left + width, 0);
-  BRAND.forEach((c, i) => rule.stop(i / (BRAND.length - 1), c));
-  doc.rect(left, ruleY, width, 1.5).fill(rule);
+  const { doc, left, width, finish } = newBrandedPdf(`Megrendelő — ${campaign.title}`, company.name);
+  const ruleY = drawLetterhead(doc, company, left, width);
 
   // ── Title + memo block ───────────────────────────────────────────────
   doc.fillColor(INK).font("bold").fontSize(18).text("MEGRENDELŐ", left, ruleY + 22);
@@ -181,7 +110,8 @@ export async function generateOrderPdf(
   );
   row(
     "Kreatív:",
-    `MP4 videó vagy PNG/JPEG kép, álló 2160 × 3840 (9:16), ${campaign.network.slotDurationSec} mp. Több kreatív esetén körbeforgásban.`,
+    `MP4 (H.264) videó vagy PNG/JPEG kép, álló Full HD 1080 × 1920 (opcionálisan 4K 2160 × 3840), ${campaign.network.slotDurationSec} mp, hang nélkül. ` +
+      "Részletek: MINTA MÉDIA anyagleadási specifikáció. Több kreatív esetén körbeforgásban.",
   );
   row(
     "Média díj:",
@@ -238,22 +168,11 @@ export async function generateOrderPdf(
   }
 
   // Footer on every page: order reference, so a signed scan maps back to the campaign.
-  const range = doc.bufferedPageRange();
-  for (let i = range.start; i < range.start + range.count; i++) {
-    doc.switchToPage(i);
-    doc.font("body").fontSize(7.5).fillColor(MUTED).text(
-      `Megrendelő azonosító: ${campaign.id} · ${i - range.start + 1}/${range.count}`,
-      left,
-      doc.page.height - 38,
-      { width, align: "center", lineBreak: false },
-    );
-  }
-
-  doc.end();
-  await done;
+  drawFooters(doc, left, width, (page, pages) => `Megrendelő azonosító: ${campaign.id} · ${page}/${pages}`);
+  const buffer = await finish();
 
   const safe = campaign.title.replace(/[\\/:*?"<>|]/g, "-");
   const filename = `Megrendelő — ${safe}.pdf`;
   const asciiFilename = `megrendelo-${campaign.id}.pdf`;
-  return { buffer: Buffer.concat(chunks), filename, asciiFilename };
+  return { buffer, filename, asciiFilename };
 }
