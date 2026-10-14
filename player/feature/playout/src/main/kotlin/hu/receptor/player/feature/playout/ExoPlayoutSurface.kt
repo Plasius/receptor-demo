@@ -151,6 +151,11 @@ class ExoPlayoutSurface(
         player.pause()
     }
 
+    /** 0 = silent, the default; 1 = the panel's configured level (D46). */
+    fun setVolume(fraction: Float) {
+        player.volume = fraction.coerceIn(0f, 1f)
+    }
+
     override fun showInfo(slotIndex: Int, ref: MediaRef, config: InfoConfig) {
         val plane = infoPlane ?: run {
             showBlack()

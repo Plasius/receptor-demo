@@ -99,6 +99,7 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var infoPlane: InfoScreenView
     /** Whichever info plane is on the screen showing content: ours, or an external display's. */
     private var currentInfoPlane: InfoScreenView? = null
+    private var currentSurface: ExoPlayoutSurface? = null
     private lateinit var statusText: TextView
     private lateinit var diagnosticsPanel: View
     private lateinit var diagnosticsText: TextView
@@ -147,6 +148,7 @@ class KioskActivity : AppCompatActivity() {
         startForegroundService(Intent(this, PlayerService::class.java))
         observeStatus()
         observeInfoFeed()
+        observeAudio()
         startPlayout()
     }
 
@@ -224,6 +226,8 @@ class KioskActivity : AppCompatActivity() {
             onDecoderError = { engine?.onDecoderError(it) },
             infoPlane = info,
         )
+        currentSurface = surface
+        surface.setVolume(if (PlayoutController.audible.value) 1f else 0f)
 
         val playout = PlayoutEngine(
             surface = surface,
@@ -308,6 +312,15 @@ class KioskActivity : AppCompatActivity() {
             { diagnosticsPanel.visibility = View.GONE },
             DIAGNOSTICS_AUTO_HIDE_MS,
         )
+    }
+
+    /** Sound follows the per-screen setting live; silent unless configured (D46). */
+    private fun observeAudio() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PlayoutController.audible.collect { currentSurface?.setVolume(if (it) 1f else 0f) }
+            }
+        }
     }
 
     /** Keeps the visible info plane on the latest feed; it redraws itself on change. */

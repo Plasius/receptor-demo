@@ -114,6 +114,7 @@ class PlayerService : Service() {
         // Application.onCreate and from the device-admin receiver, so it is the earliest
         // point at which the policies can be asserted — including the persistent HOME
         // registration that brings the Activity up in the first place.
+        PlayoutController.setAudible(config.audioVolumePercent != null)
         KioskController(this).applyPolicies()
 
         startSync()

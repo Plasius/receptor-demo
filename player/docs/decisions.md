@@ -1017,3 +1017,21 @@ campaign start by decision; closing it is a self-update, not 25 site visits.
 **Provisioned Wi-Fi joins unattended on Android 9**: `SET_WIFI` connected the panel to a hotspot
 with nothing typed, and when the hotspot went away it fell back to the other saved network in
 seconds. The Android 11+ failure seen on the vivo remains open.
+
+## D46 — Sound is a per-screen setting, silent by default
+
+The player was silent in three places at once: ExoPlayer at volume 0, creatives stripped of
+audio, and the kiosk's `DISALLOW_ADJUST_VOLUME` — which stops passers-by changing the volume
+and, as a side effect Android documents, mutes the master volume.
+
+Sound is now a per-screen level, 0–100, set with `SET_AUDIO` over adb like the PIN and Wi-Fi.
+0 — the default for every unit — changes nothing: the restriction stays and the panel stays
+muted. A level above 0 drops the restriction, unmutes the master volume, sets the music stream
+to that share of the panel's own range, and unmutes the player, live. The level is re-asserted
+whenever policies are applied, so a stray press on a remote does not stick.
+
+Nothing leaks between slots: an image or info slot pauses the player, and pre-roll leaves the
+next video paused. All screens in a network play in step (D38), so neighbouring screens with
+sound play the same audio at the same moment rather than over one another.
+
+Verified on the demo panel: restriction removed, music volume at 60%, kiosk still locked.

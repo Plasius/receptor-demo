@@ -111,6 +111,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Sound on at a level, or off (the default). adb only, like the others. See D46. -->
+        <receiver
+            android:name=".provisioning.AudioReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_AUDIO" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".provisioning.EscapePinReceiver"
             android:exported="true">

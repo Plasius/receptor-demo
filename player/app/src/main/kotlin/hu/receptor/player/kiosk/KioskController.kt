@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
+import hu.receptor.player.platform.DeviceStorage
+import hu.receptor.player.config.PlayerConfigStore
 import hu.receptor.player.admin.PlayerDeviceAdminReceiver
 
 /**
@@ -89,11 +91,15 @@ class KioskController(private val context: Context) {
         // protection — while it removes the operator's simplest way to recover a unit,
         // leaving only a hardware key combo in recovery mode. On a totem screwed to a wall
         // that is a genuinely bad trade.
-        RESTRICTIONS.forEach { restriction ->
-            attempt("user restriction $restriction") {
-                dpm.addUserRestriction(admin, restriction)
+        val volume = runCatching { PlayerConfigStore(DeviceStorage.context(context)).audioVolumePercent }.getOrNull()
+        RESTRICTIONS
+            .filterNot { volume != null && it == UserManager.DISALLOW_ADJUST_VOLUME }
+            .forEach { restriction ->
+                attempt("user restriction $restriction") {
+                    dpm.addUserRestriction(admin, restriction)
+                }
             }
-        }
+        applyAudio(volume)
 
         // A screen that reboots at 03:00 must come back to advertising, not to a lock
         // screen waiting for a human who is not there. Returns false — harmlessly — if a
@@ -245,6 +251,23 @@ class KioskController(private val context: Context) {
             attempt("lock task packages") { dpm.setLockTaskPackages(admin, arrayOf(context.packageName)) }
         }
         attempt("start lock task") { activity.startLockTask() }
+    }
+
+    /**
+     * Sound (D46). Silent is the default and needs nothing here: the volume restriction stops
+     * passers-by changing the volume and, as a side effect, mutes the master volume. A screen
+     * configured for sound drops that restriction, unmutes, and sets its level — re-asserted
+     * every time policies are applied, so a stray remote press does not stick.
+     */
+    private fun applyAudio(percent: Int?) {
+        if (percent == null) return
+        attempt("allow volume") { dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME) }
+        attempt("unmute master volume") { dpm.setMasterVolumeMuted(admin, false) }
+        attempt("set volume") {
+            val audio = context.getSystemService(android.media.AudioManager::class.java)
+            val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, AudioLevel.index(percent, max), 0)
+        }
     }
 
     /**

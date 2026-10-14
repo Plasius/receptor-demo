@@ -51,6 +51,17 @@ class PlayerConfigStore(context: Context) {
         get() = prefs.getString(KEY_ESCAPE_PIN, null)
         set(value) = prefs.edit().putString(KEY_ESCAPE_PIN, value).apply()
 
+    /**
+     * Sound level, 1..100, for a screen that plays the creatives' audio (D46). Null — the
+     * default — means silent: the kiosk's volume restriction then keeps the panel muted.
+     */
+    var audioVolumePercent: Int?
+        get() = prefs.getInt(KEY_AUDIO, 0).takeIf { it in 1..100 }
+        set(value) {
+            val v = value?.coerceAtMost(100)
+            prefs.edit().apply { if (v == null || v <= 0) remove(KEY_AUDIO) else putInt(KEY_AUDIO, v) }.apply()
+        }
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -72,5 +83,6 @@ class PlayerConfigStore(context: Context) {
         const val KEY_SERVER_URL = "serverUrl"
         const val KEY_TOKEN = "registrationToken"
         const val KEY_ESCAPE_PIN = "escapePinHash"
+        const val KEY_AUDIO = "audioVolumePercent"
     }
 }

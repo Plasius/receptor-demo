@@ -43,6 +43,17 @@ object PlayoutController {
         _infoFeed.value = feed
     }
 
+    // ---- sound (D46) ------------------------------------------------------------------
+
+    private val _audible = MutableStateFlow(false)
+
+    /** Whether creatives play with sound. False — silent — unless configured per screen. */
+    val audible: StateFlow<Boolean> = _audible.asStateFlow()
+
+    fun setAudible(on: Boolean) {
+        _audible.value = on
+    }
+
     // ---- proof of play ---------------------------------------------------------------
 
     @Volatile private var recorder: PlayLogRecorder? = null

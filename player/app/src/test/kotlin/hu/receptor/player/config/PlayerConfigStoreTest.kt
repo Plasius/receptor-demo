@@ -69,4 +69,19 @@ class PlayerConfigStoreTest {
         assertThat(store.isProvisioned).isTrue()
         assertThat(store.acceptProvisioning("https://attacker.example", "token-2")).isFalse()
     }
+
+    @Test
+    fun `silent unless sound is configured`() {
+        val store = store()
+        assertThat(store.audioVolumePercent).isNull()
+
+        store.audioVolumePercent = 60
+        assertThat(store.audioVolumePercent).isEqualTo(60)
+
+        store.audioVolumePercent = 0
+        assertThat(store.audioVolumePercent).isNull()
+
+        store.audioVolumePercent = 400
+        assertThat(store.audioVolumePercent).isEqualTo(100)
+    }
 }
