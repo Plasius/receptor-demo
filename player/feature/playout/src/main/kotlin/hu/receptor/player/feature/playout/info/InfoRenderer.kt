@@ -123,9 +123,9 @@ class InfoRenderer {
             val min = weather.minC
             if (max != null && min != null) add("↑ ${max.roundToInt()}° · ↓ ${min.roundToInt()}°")
             weather.feelsLikeC?.let { add("Hőérzet ${it.roundToInt()}°") }
-            val rise = timeOf(weather.sunrise)
-            val set = timeOf(weather.sunset)
-            if (rise != null && set != null) add("Napkelte $rise · Napnyugta $set")
+            // One line each: as a pair they wrapped mid-phrase on a 1080-wide panel.
+            timeOf(weather.sunrise)?.let { add("Napkelte $it") }
+            timeOf(weather.sunset)?.let { add("Napnyugta $it") }
         }
         val right = wrapped(
             rightLines.joinToString("\n"), 4f * u, WHITE_70, REGULAR,
@@ -150,10 +150,11 @@ class InfoRenderer {
         val pillWidth = text.measureText(pillText) + 6f * u
         val pillHeight = lineHeight() + 2f * u
 
+        // Non-breaking joins: on the panel the unit broke as "µg/" and "m³" on separate lines.
         val readings = listOfNotNull(
-            air.pm25?.let { "PM2.5 ${it.roundToInt()}" },
-            air.pm10?.let { "PM10 ${it.roundToInt()}" },
-        ).joinToString(" · ").let { if (it.isEmpty()) it else "$it µg/m³" }
+            air.pm25?.let { "PM2.5\u00A0${it.roundToInt()}" },
+            air.pm10?.let { "PM10\u00A0${it.roundToInt()}" },
+        ).joinToString(" · ").let { if (it.isEmpty()) it else "$it\u00A0µg/\u2060m³" }
         val detail = wrapped(readings, 4f * u, WHITE_70, REGULAR, (width - 2 * p - pillWidth - 3f * u).coerceAtLeast(10f * u))
 
         val height = max(pillHeight, detail.height) + 2 * p

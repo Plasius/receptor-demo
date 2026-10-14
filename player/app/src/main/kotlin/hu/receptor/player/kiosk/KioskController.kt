@@ -339,6 +339,10 @@ class KioskController(private val context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
             UserManager.DISALLOW_ADJUST_VOLUME,
+            // A public screen has no use for Bluetooth, and a radio anyone in range can pair
+            // with is an open door. The restriction also switches it off — the only way to do
+            // that on Android 9, where the shell has no Bluetooth command. Lifted on release.
+            UserManager.DISALLOW_BLUETOOTH,
         )
 
         const val DEFAULT_TIMEOUT_MS = "120000"
