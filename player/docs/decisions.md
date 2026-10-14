@@ -1035,3 +1035,7 @@ next video paused. All screens in a network play in step (D38), so neighbouring 
 sound play the same audio at the same moment rather than over one another.
 
 Verified on the demo panel: restriction removed, music volume at 60%, kiosk still locked.
+
+**Operator rule: sound means full volume.** A screen either plays silent or at 100% of the
+panel's range; the fleet routine sets 100 whenever sound is wanted. The 0–100 scale stays in
+the receiver so a single loud site can be turned down without a new build.
