@@ -371,6 +371,18 @@ class KioskActivity : AppCompatActivity() {
         if (SystemClock.elapsedRealtime() >= kioskSuspendedUntilMs) kiosk.startLockTask(this)
     }
 
+    /**
+     * Brought forward again — by the device-admin receiver the moment ownership is granted,
+     * or by the service. singleInstance means no fresh resume, so lock task is entered here.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isUnderMaintenance) {
+            hideSystemBars()
+            kiosk.startLockTask(this)
+        }
+    }
+
     // ---- escape hatch (D42) ------------------------------------------------------------
 
     /**

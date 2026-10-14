@@ -982,3 +982,38 @@ window each unit waits a per-device stagger, so the fleet does not wake in one s
 while the active loop contains an info item; the last good feed is kept in memory and on disk.
 Cost: roughly 80 requests a day, about 6 MB a month. Heartbeats stay at 60 s — Receptor marks a
 screen offline after three minutes without one.
+
+## D45 — What the supplier's demo panel taught us (2026-10-14)
+
+The only signage hardware before the 25 units land is the supplier's demo panel: Amlogic T972
+(`marconi`), Huidu firmware, Android 9 `userdebug`, 1920×1080, 2 GB RAM, RTL8723DS Wi-Fi. The
+fleet will run a newer Android; the panel is a rehearsal rig. What it showed:
+
+**The kiosk now locks the moment ownership is granted.** The fleet routine installs first and
+grants device owner second, so the service has already started without ownership and applied
+nothing. The device-admin receiver now applies the policies and brings playout forward on
+grant, and `startLockTask` sets the allowlist itself if it is missing. Without the allowlist,
+Android 9 does not fail quietly: it raises a "screen pinning" prompt over the player, which a
+passer-by can answer — that is what appeared on the panel.
+
+**Settings is found, not named.** On this firmware Settings is `com.android.tv.settings`, and it
+registers as a launcher, so hiding launchers by a fixed exception would have removed the
+operator's way back in. Whatever answers the Settings intent is now spared.
+
+**The supplier's apps live in `/data`.** A factory reset would delete Huidu's player and tools,
+so this panel is never reset; its APKs and a snapshot of its state are kept in `backups/`
+(git-ignored — they are the supplier's property). The kiosk does not need to hide them: lock
+task already blocks their remote hotkey and boot start from reaching the screen.
+
+**4K portrait does not decode here.** The Amlogic decoders advertise 4K only as 3840×2160, and a
+2160×3840 stream produced flat green frames — a decoder accepting what it cannot decode. On
+this panel portrait creatives must be 1080×1920. Whether the shipping units share the limit is
+the first thing to check on unit #1, because it decides how every creative is encoded.
+
+**Network adb is open and unauthenticated by default** (`persist.adb.tcp.port=5555`, no
+`ro.adb.secure`), before Developer options are ever touched. It stays open until the November
+campaign start by decision; closing it is a self-update, not 25 site visits.
+
+**Provisioned Wi-Fi joins unattended on Android 9**: `SET_WIFI` connected the panel to a hotspot
+with nothing typed, and when the hotspot went away it fell back to the other saved network in
+seconds. The Android 11+ failure seen on the vivo remains open.

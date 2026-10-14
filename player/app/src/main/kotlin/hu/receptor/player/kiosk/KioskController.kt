@@ -140,8 +140,22 @@ class KioskController(private val context: Context) {
             .map { it.activityInfo.packageName }
             .distinct()
             .filterNot { it == context.packageName }
-            .filterNot { it in NEVER_HIDE }
+            .filterNot { it in NEVER_HIDE || it in settingsApps() }
     }
+
+    /**
+     * Whatever answers "open Settings" on this firmware.
+     *
+     * Asked rather than assumed: a phone's Settings is `com.android.settings`, but the
+     * supplier's signage panel ships `com.android.tv.settings`, which also registers as a
+     * launcher — so a fixed name would have hidden the operator's only way back into the
+     * panel's own settings.
+     */
+    private fun settingsApps(): Set<String> =
+        context.packageManager
+            .queryIntentActivities(Intent(android.provider.Settings.ACTION_SETTINGS), android.content.pm.PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }
+            .toSet()
 
     private fun hideCompetingLaunchers() {
         competingLaunchers().forEach { pkg ->
@@ -225,6 +239,11 @@ class KioskController(private val context: Context) {
     /** Called from the Activity once it is resumed; safe to call repeatedly. */
     fun startLockTask(activity: Activity) {
         if (!isDeviceOwner) return
+        // Without the allowlist, startLockTask silently degrades to screen pinning — which a
+        // passer-by can exit. Never let the order in which policies were applied decide that.
+        if (!dpm.isLockTaskPermitted(context.packageName)) {
+            attempt("lock task packages") { dpm.setLockTaskPackages(admin, arrayOf(context.packageName)) }
+        }
         attempt("start lock task") { activity.startLockTask() }
     }
 
@@ -280,7 +299,7 @@ class KioskController(private val context: Context) {
          * Never hidden. Settings registers a HOME fallback, and hiding it would take away
          * the operator's own route back into the device.
          */
-        val NEVER_HIDE = setOf("com.android.settings")
+        val NEVER_HIDE = setOf("com.android.settings", "com.android.tv.settings")
         const val MAX_TIMEOUT_MS = "2147483647"
 
         /** BATTERY_PLUGGED_AC or USB or WIRELESS. */
