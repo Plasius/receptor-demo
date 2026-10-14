@@ -1039,3 +1039,8 @@ Verified on the demo panel: restriction removed, music volume at 60%, kiosk stil
 **Operator rule: sound means full volume.** A screen either plays silent or at 100% of the
 panel's range; the fleet routine sets 100 whenever sound is wanted. The 0–100 scale stays in
 the receiver so a single loud site can be turned down without a new build.
+
+**Operator decision, 2026-10-14: every screen stays silent for at least three months** (until
+mid-January 2027 at the earliest). Silent is already the default, so this is a rule for the
+fleet routine, not a code change: provisioning never sends `SET_AUDIO`, and the demo panel was
+returned to silent after the sound test.
