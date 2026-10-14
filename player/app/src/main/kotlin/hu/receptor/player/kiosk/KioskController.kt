@@ -129,6 +129,7 @@ class KioskController(private val context: Context) {
         // Settings is never touched — it registers a HOME fallback, and hiding it would
         // remove the operator's own way back into the device.
         attempt("suppress competing launchers") { hideCompetingLaunchers() }
+        attempt("suppress supplier players") { hideSupplierPlayers() }
 
         attempt("keep uninstalled packages") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -166,6 +167,29 @@ class KioskController(private val context: Context) {
     private fun hideCompetingLaunchers() {
         competingLaunchers().forEach { pkg ->
             attempt("hide launcher $pkg") { dpm.setApplicationHidden(admin, pkg, true) }
+        }
+    }
+
+    /**
+     * Supplier players that take the screen by themselves (D47).
+     *
+     * On the supplier's demo panel the firmware itself starts Huidu's player a few seconds
+     * after boot — from a root process, into an app running with the system uid — so it lands
+     * on top of a locked kiosk for about four seconds on every power-up. Lock task cannot stop
+     * a start from that high up; hiding the app can. Hidden, never removed: it stays installed
+     * with its data and [releaseDeviceOwnership] restores it, because these panels may go back
+     * to the supplier. Only the player is hidden — their background services appear to drive
+     * the panel's controller, and the screen itself matters more than tidiness.
+     */
+    private fun hideSupplierPlayers() {
+        SUPPLIER_PLAYERS.forEach { pkg ->
+            attempt("hide supplier player $pkg") { dpm.setApplicationHidden(admin, pkg, true) }
+        }
+    }
+
+    private fun restoreSupplierPlayers() {
+        SUPPLIER_PLAYERS.forEach { pkg ->
+            attempt("unhide supplier player $pkg") { dpm.setApplicationHidden(admin, pkg, false) }
         }
     }
 
@@ -208,6 +232,7 @@ class KioskController(private val context: Context) {
         // First, and before ownership goes: a device with every launcher hidden and no
         // device owner to unhide them is a brick that needs a recovery-mode reset.
         attempt("restore launchers") { restoreCompetingLaunchers() }
+        restoreSupplierPlayers()
         attempt("clear lock task packages") { dpm.setLockTaskPackages(admin, emptyArray()) }
         attempt("re-enable status bar") { dpm.setStatusBarDisabled(admin, false) }
         attempt("allow uninstall") {
@@ -323,6 +348,9 @@ class KioskController(private val context: Context) {
          * the operator's own route back into the device.
          */
         val NEVER_HIDE = setOf("com.android.settings", "com.android.tv.settings")
+
+        /** Signage players known to take the screen on their own. Extend per supplier. */
+        val SUPPLIER_PLAYERS = listOf("cn.huidu.lcd.player")
         const val MAX_TIMEOUT_MS = "2147483647"
 
         /** BATTERY_PLUGGED_AC or USB or WIRELESS. */

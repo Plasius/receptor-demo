@@ -1044,3 +1044,21 @@ the receiver so a single loud site can be turned down without a new build.
 mid-January 2027 at the earliest). Silent is already the default, so this is a rule for the
 fleet routine, not a code change: provisioning never sends `SET_AUDIO`, and the demo panel was
 returned to silent after the sound test.
+
+## D47 — The supplier's player is hidden, because the firmware launches it over the kiosk
+
+Reboot tests on the demo panel: back to playing and `LOCKED` 82 s after the reboot command, the
+stored loop resuming with no network. But the screen sequence showed the supplier's player on top
+of ours for about four seconds on every boot — started by the firmware itself
+(`huidu: System now ready and start server`, from uid 0) into an app running with the system uid.
+Lock task cannot refuse a start from that high up.
+
+As device owner the kiosk now hides that player — the app only, by an explicit list
+(`SUPPLIER_PLAYERS`, today `cn.huidu.lcd.player`). Hidden, never removed: it stays installed with
+its data, and release restores it immediately after the launchers and before ownership is given
+up, because these panels may go back to the supplier. Their background services and toolbox are
+left alone: they appear to drive the panel's controller (`writemcu`), and a working display
+matters more than a tidy package list. After the change the panel was `LOCKED` 43 s after reboot.
+
+Release verified on the panel: lock task off, ownership cleared, every restriction removed,
+launcher and supplier player un-hidden, Settings untouched.
