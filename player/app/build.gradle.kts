@@ -34,7 +34,9 @@ android {
         // Play Store in this deployment, so targeting 31+ only inherits exact-alarm gates,
         // FGS-launch-from-background restrictions and FGS type enforcement, all of which
         // are pure cost for a device-owner kiosk.
-        minSdk = 30
+        // 30 for everything that ships. -Preceptor.demoMinSdk=28 makes a rehearsal build for
+        // the supplier's Android 9 demo panel; release tasks refuse to run with it set.
+        minSdk = (project.findProperty("receptor.demoMinSdk") as String?)?.toInt() ?: 30
         targetSdk = 30
         versionCode = appVersionCode
         versionName = "0.2.$appVersionCode"
@@ -124,4 +126,12 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+}
+
+// A demo build exists to rehearse provisioning on the supplier's Android 9 panel. It must
+// never become a release: the fleet runs Android 11+, and D2 records why 30 is the floor.
+if (project.findProperty("receptor.demoMinSdk") != null) {
+    tasks.matching { it.name.contains("Release") }.configureEach {
+        doFirst { throw GradleException("receptor.demoMinSdk is for rehearsal builds only; refusing a release build") }
+    }
 }

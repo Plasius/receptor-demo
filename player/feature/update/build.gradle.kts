@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "hu.receptor.player.feature.update"
     compileSdk = 34
-    defaultConfig { minSdk = 30 }
+    defaultConfig { minSdk = (project.findProperty("receptor.demoMinSdk") as String?)?.toInt() ?: 30 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

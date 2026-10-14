@@ -8,7 +8,7 @@ android {
     namespace = "hu.receptor.player.data.db"
     compileSdk = 34
     defaultConfig {
-        minSdk = 30
+        minSdk = (project.findProperty("receptor.demoMinSdk") as String?)?.toInt() ?: 30
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

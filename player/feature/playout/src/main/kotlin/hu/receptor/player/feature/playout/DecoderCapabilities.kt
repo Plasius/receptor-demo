@@ -170,6 +170,8 @@ object DecoderProbe {
     private fun isHardware(info: MediaCodecInfo): Boolean {
         val name = info.name.lowercase()
         if (name.startsWith("omx.google.") || name.startsWith("c2.android.")) return false
+        // Below API 29 the name prefix is the only signal there is.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return true
         return runCatching { info.isHardwareAccelerated }.getOrDefault(true)
     }
 }
