@@ -50,8 +50,10 @@ export async function POST(req: Request) {
   const secret = generateDeviceSecret();
   const now = new Date();
 
-  await prisma.device.update({
-    where: { id: device.id },
+  // Conditional on the token still being unused: two players racing with the
+  // same token must not both walk away with a valid secret.
+  const claimed = await prisma.device.updateMany({
+    where: { id: device.id, registrationToken, registrationTokenUsedAt: null },
     data: {
       playerSecretHash: hashDeviceSecret(secret),
       registeredAt: now,
@@ -64,6 +66,9 @@ export async function POST(req: Request) {
       playerAppVersion: hardware.appVersion ?? null,
     },
   });
+  if (claimed.count === 0) {
+    return NextResponse.json({ error: "Registration token already used." }, { status: 409 });
+  }
 
   // A screen whose real resolution differs from master data will fail creative
   // validation in confusing ways, so surface it rather than silently accepting.

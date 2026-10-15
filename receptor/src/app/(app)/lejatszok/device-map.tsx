@@ -2,17 +2,21 @@
 
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
+import markerIconPng from "leaflet/dist/images/marker-icon.png";
+import markerIcon2xPng from "leaflet/dist/images/marker-icon-2x.png";
+import markerShadowPng from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
 import { Badge } from "@/components/ui/badge";
 import { hu } from "@/lib/hu";
 
 // Leaflet's default marker icon resolves its image paths relative to the
-// page bundle, which breaks under Next.js's asset handling — the standard
-// fix is pointing it at the package's own published images instead.
+// page bundle, which breaks under Next.js's asset handling — so the package's
+// own images are imported as static assets and passed explicitly.
 const markerIcon = new L.Icon({
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+  // Bundled from the leaflet package rather than hot-linked from a CDN (CSP: img-src 'self').
+  iconUrl: markerIconPng.src,
+  iconRetinaUrl: markerIcon2xPng.src,
+  shadowUrl: markerShadowPng.src,
   iconSize: [25, 41],
   iconAnchor: [12, 41],
   popupAnchor: [1, -34],

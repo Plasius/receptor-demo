@@ -16,7 +16,7 @@ import {
 
 /**
  * Anyagleadási specifikáció — what a client's creative must look like, sent
- * with the megrendelő. Full HD portrait is required, 4K optional; loop and
+ * with the megrendelő. Full HD portrait is required, UHD optional; loop and
  * slot figures come from the network so the sheet never drifts from playout.
  */
 
@@ -44,6 +44,8 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
 
   const { doc, left, width, finish } = newBrandedPdf("Anyagleadási specifikáció", company.name);
   const ruleY = drawLetterhead(doc, company, left, width);
+  // One page by design: the footer sits below this, so the body may use a little more of the page.
+  doc.page.margins.bottom = 40;
 
   // ── Title ────────────────────────────────────────────────────────────
   doc.fillColor(INK).font("bold").fontSize(18).text("ANYAGLEADÁSI SPECIFIKÁCIÓ", left, ruleY + 22);
@@ -54,7 +56,7 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
     .text(`Digitális (DOOH) képernyők — ${net.name} hálózat · ${huDate(new Date())}`);
 
   // ── Screen diagram (right) ───────────────────────────────────────────
-  const dW = 118;
+  const dW = 104;
   const dH = (dW * 16) / 9;
   const dX = left + width - dW - 6;
   const dY = ruleY + 82;
@@ -69,7 +71,7 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
     .undash();
   doc.font("bold").fontSize(10).fillColor(INK).text("9:16", dX, dY + dH / 2 - 22, { width: dW, align: "center" });
   doc.font("body").fontSize(8).text(`${FHD.w} × ${FHD.h}`, dX, doc.y + 2, { width: dW, align: "center" });
-  doc.fillColor(MUTED).text(`(4K: ${UHD.w} × ${UHD.h})`, dX, doc.y, { width: dW, align: "center" });
+  doc.fillColor(MUTED).text(`(UHD: ${UHD.w} × ${UHD.h})`, dX, doc.y, { width: dW, align: "center" });
   doc.fontSize(7).fillColor(BRAND[0]).text("biztonsági zóna (5%)", dX, dY + dH * SAFE + 3, {
     width: dW,
     align: "center",
@@ -79,7 +81,7 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
   const colW = width - dW - 34;
   doc.y = ruleY + 76;
   const section = (title: string) => {
-    doc.moveDown(0.45);
+    doc.moveDown(0.35);
     const y = doc.y;
     doc.rect(left, y + 3, 3, 11).fill(gradient(doc, left, left + 3));
     doc.font("bold").fontSize(12).fillColor(INK).text(title, left + 10, y, { width: colW });
@@ -87,29 +89,29 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
   };
   const row = (label: string, value: string, w = colW) => {
     const y = doc.y;
-    doc.font("bold").fontSize(9).fillColor(INK).text(label, left, y, { width: 98 });
+    doc.font("bold").fontSize(8.6).fillColor(INK).text(label, left, y, { width: 98 });
     doc.font("body").text(value, left + 98, y, { width: w - 98 });
-    doc.moveDown(0.15);
+    doc.moveDown(0.1);
   };
 
   section("1. A felület");
-  row("Képernyő:", "Álló (portrait) digitális kijelző, 9:16 képarány, natív 4K felbontás.");
+  row("Képernyő:", "55″-os álló (portrait) kijelző totemben és falon, 9:16, natív UHD, beltéri, 500 nit.");
   row("Lejátszás:", `0–24 órában, ${net.slotCount} × ${slotSec} mp-es hurokban (${loopSec} mp).`);
   row("Megjelenés:", `Spotonként kb. ${playsPerDay.toLocaleString("hu-HU")} megjelenés / képernyő / nap.`);
-  row("Hang:", "Nincs — a kijelzők némák, az üzenetnek hang nélkül is érthetőnek kell lennie.");
+  row("Hang:", "Nincs — az üzenetnek hang nélkül is érthetőnek kell lennie.");
 
   section("2. Videó");
-  row("Formátum:", "MP4, H.264 (AVC) High profile, yuv420p, 8 bit, Rec. 709. H.265 (HEVC) anyagot jelenleg nem fogadunk.");
-  row("Felbontás:", `Kötelező: Full HD ${FHD.w} × ${FHD.h} (álló).\nOpcionális: 4K ${UHD.w} × ${UHD.h} — élesebb kép, ha rendelkezésre áll.`);
+  row("Formátum:", "MP4 — H.264 vagy H.265, Main profil, normál (nem HDR) videó.");
+  row("Felbontás:", `Kötelező: Full HD ${FHD.w} × ${FHD.h} (álló).\nOpcionális: UHD ${UHD.w} × ${UHD.h} (álló, a kijelzők natív felbontása).`);
   row("Képkocka:", "25 vagy 30 fps, állandó (CFR), progresszív.");
-  row("Bitráta:", "Full HD: 8–12 Mbit/s · 4K: 25–35 Mbit/s.");
+  row("Bitráta:", "Full HD: 8–12 Mbit/s · UHD: 25–35 Mbit/s.");
   row("Hossz:", `Pontosan ${slotSec},0 mp (egy slot). Eltérő hosszúságú anyagot nem tudunk lejátszani.`);
-  row("Hangsáv:", "Nélküle (ha van, nem játsszuk le).");
+  row("Hangsáv:", "Hangsáv nélkül.");
   row("Fájlméret:", `Legfeljebb ${MAX_VIDEO_MB} MB.`);
 
   section("3. Állókép");
   row("Formátum:", "PNG vagy JPEG, sRGB színtér.");
-  row("Felbontás:", `Full HD ${FHD.w} × ${FHD.h}, opcionálisan 4K ${UHD.w} × ${UHD.h}.`);
+  row("Felbontás:", `Full HD ${FHD.w} × ${FHD.h}, opcionálisan UHD ${UHD.w} × ${UHD.h} (álló).`);
   row("Megjelenés:", `A teljes ${slotSec} mp-es slot alatt látható.`);
   row("Fájlméret:", `Legfeljebb ${MAX_IMAGE_MB} MB.`);
 
@@ -118,16 +120,16 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
 
   section("4. Tervezési irányelvek");
   const bullet = (t: string) => {
-    doc.font("body").fontSize(9).fillColor(INK).text(`•  ${t}`, left + 6, doc.y, { width: width - 6 });
+    doc.font("body").fontSize(8.6).fillColor(INK).text(`•  ${t}`, left + 6, doc.y, { width: width - 6 });
     doc.moveDown(0.12);
   };
   bullet(
     `Biztonsági zóna: a logó, szöveg, ár és QR-kód legalább 5%-ra legyen minden széltől ` +
       `(Full HD-n oldalt ${Math.round(FHD.w * SAFE)} px, fent/lent ${Math.round(FHD.h * SAFE)} px).`,
   );
-  bullet("Olvashatóság: legkisebb betűméret Full HD-n 48 px (4K-n 96 px); főcím legfeljebb kb. 7 szó, 2–3 mp alatt befogadható.");
-  bullet("Erős kontraszt, vastagabb betűtípusok; kerülje a vékony, apró vagy alacsony kontrasztú szöveget.");
-  bullet("QR-kód: legalább 300 × 300 px Full HD-n (600 × 600 px 4K-n), csendes zónával körben.");
+  bullet("Olvashatóság: legkisebb betűméret Full HD-n 48 px (UHD-n 96 px); főcím legfeljebb kb. 7 szó, 2–3 mp alatt befogadható.");
+  bullet("Erős kontraszt, vastagabb betűtípusok; kerülje a vékony, apró vagy alacsony kontrasztú szöveget és a nagyon sötét képeket (beltéri, 500 nites kijelző).");
+  bullet("QR-kód: legalább 300 × 300 px Full HD-n (600 × 600 px UHD-n), csendes zónával körben.");
   bullet("Villódzás: másodpercenként legfeljebb 3 villanás (fényérzékeny epilepszia).");
   bullet("Egy kampányhoz több kreatív is leadható — ezek hurkonként körbeforognak, a megadott sorrendben.");
   bullet("A reklám tartalmáért és jogszerűségéért (Grt.) a Megrendelő felel.");
@@ -135,7 +137,7 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
   section("5. Leadás");
   row("Határidő:", `${CREATIVE_DEADLINE_WORKDAYS} munkanappal a kampánykezdés előtt.`, width);
   row("Hová:", `${company.email} — 25 MB felett letöltési linkkel (pl. WeTransfer).`, width);
-  row("Fájlnév:", "Ugyfel_Kampany_FHD_v1.mp4 (4K változat: …_4K_v1.mp4).", width);
+  row("Fájlnév:", "Ugyfel_Kampany_FHD_v1.mp4 (UHD változat: …_UHD_v1.mp4).", width);
   row("Ellenőrzés:", "1 munkanapon belül visszaigazoljuk az anyagot, vagy jelezzük, ha javítani kell.", width);
 
   drawFooters(doc, left, width, (page, pages) => `${company.shortName} · anyagleadási specifikáció · ${page}/${pages}`);

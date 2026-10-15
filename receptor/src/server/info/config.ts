@@ -20,9 +20,9 @@ export const INFO_CAPABILITY = "info-v1";
 /** Where the info screen's QR code always points (our own site). */
 export const INFO_QR_URL = "https://example.com";
 
-/** Info screens are drawn by the player at any resolution; these are nominal (portrait 4K) for listings. */
-export const INFO_NOMINAL_WIDTH = 2160;
-export const INFO_NOMINAL_HEIGHT = 3840;
+/** Info screens are drawn by the player at any resolution; these are nominal (portrait Full HD) for listings. */
+export const INFO_NOMINAL_WIDTH = 1080;
+export const INFO_NOMINAL_HEIGHT = 1920;
 
 export const INFO_PANELS = ["day", "weather", "airQuality", "transitAlerts", "qr"] as const;
 export type InfoPanel = (typeof INFO_PANELS)[number];

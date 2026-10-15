@@ -5,13 +5,15 @@ import { z } from "zod";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { hashPassword } from "@/server/auth/password";
+import { revokeUserSessions } from "@/server/auth/session";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { describeDeleteBlockers } from "@/lib/delete-guard";
 import { ROLES } from "@/lib/roles";
 import { setSetting, SETTING_KEYS, type SettingKey } from "@/server/settings/service";
 
 const createUserSchema = z.object({
-  email: z.string().email(),
+  // Stored lower-case: the login form lower-cases what it is given.
+  email: z.string().trim().toLowerCase().email(),
   name: z.string().min(1),
   role: z.enum(ROLES),
   password: z.string().min(8, "A jelszó legalább 8 karakter legyen."),
@@ -64,6 +66,9 @@ export async function setUserRoleAction(userId: string, role: (typeof ROLES)[num
   if (!before) return { ok: false, error: "Nincs ilyen felhasználó." };
 
   await prisma.user.update({ where: { id: userId }, data: { role } });
+  // Sessions are re-checked per request, but a role change is a security
+  // event: make the user sign in again under the new role.
+  if (before.role !== role) await revokeUserSessions(userId);
   await writeAuditLog({
     userId: actor.id,
     action: "update",
@@ -85,6 +90,7 @@ export async function setUserActiveAction(userId: string, active: boolean): Prom
   }
 
   await prisma.user.update({ where: { id: userId }, data: { active } });
+  if (!active) await revokeUserSessions(userId);
   await writeAuditLog({
     userId: actor.id,
     action: "update",
@@ -114,6 +120,8 @@ export async function resetPasswordAction(formData: FormData): Promise<ActionRes
 
   const passwordHash = await hashPassword(parsed.data.password);
   await prisma.user.update({ where: { id: parsed.data.userId }, data: { passwordHash } });
+  // A reset usually means the old password is compromised: end every session made with it.
+  await revokeUserSessions(parsed.data.userId);
   await writeAuditLog({
     userId: actor.id,
     action: "update",

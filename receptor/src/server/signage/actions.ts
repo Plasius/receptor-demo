@@ -6,7 +6,6 @@ import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { saveFile } from "@/server/storage/adapter";
-import { probeVideo } from "@/server/creative-check/ffprobe";
 import { randomUUID } from "node:crypto";
 import {
   INFO_MEDIA_TYPE,
@@ -28,83 +27,10 @@ import {
   pendingScreenshotRequestId,
 } from "@/server/signage/queries";
 
-export type ActionResult = { ok: true } | { ok: false; error: string };
+/** `notice`: saved, with something the operator should know (e.g. the video was converted). */
+export type ActionResult = { ok: true; notice?: string } | { ok: false; error: string };
 
-const ALLOWED_MIME_TYPES = new Set([
-  "video/mp4",
-  "video/quicktime",
-  "video/webm",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-]);
-const MAX_SIZE_BYTES = 200 * 1024 * 1024;
 const REGISTRATION_TOKEN_TTL_DAYS = 7;
-
-/**
- * Uploads an advertising creative into the media library.
- *
- * Unlike the creative-check flow (server/creative-check/actions.ts), which
- * probes a file and then deletes it, this stores the file permanently — it is
- * what players download. ffprobe supplies the real dimensions/codec/fps rather
- * than trusting whatever the operator types.
- */
-export async function uploadMediaAction(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const file = formData.get("file");
-  const durationOverride = Number(formData.get("durationSec") ?? 0);
-
-  if (!(file instanceof File)) return { ok: false, error: "Válasszon ki egy fájlt." };
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    return { ok: false, error: "Csak MP4, MOV, WEBM videó vagy PNG/JPEG/WEBP kép tölthető fel." };
-  }
-  if (file.size > MAX_SIZE_BYTES) return { ok: false, error: "A fájl túl nagy (max. 200 MB)." };
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-
-  let probe;
-  try {
-    probe = await probeVideo(buffer, file.name);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "A fájl nem elemezhető." };
-  }
-
-  const isImage = file.type.startsWith("image/");
-  // A still has no intrinsic duration, so the operator must say how long it
-  // should occupy its slot; video duration comes from the file itself.
-  const durationSec = isImage ? Math.trunc(durationOverride) : probe.durationSec;
-  if (isImage && (!Number.isFinite(durationSec) || durationSec <= 0)) {
-    return { ok: false, error: "Képnél adja meg a lejátszási hosszt másodpercben." };
-  }
-
-  const { storagePath, contentHash } = await saveFile("media", buffer, file.name);
-
-  // Content-addressed storage means an identical re-upload is already on disk;
-  // point the operator at the existing row rather than creating a duplicate.
-  const existing = await prisma.mediaAsset.findUnique({ where: { contentHash } });
-  if (existing) return { ok: false, error: `Ez a fájl már fel van töltve: ${existing.filename}` };
-
-  const asset = await prisma.mediaAsset.create({
-    data: {
-      filename: file.name,
-      contentHash,
-      mimeType: file.type,
-      sizeBytes: file.size,
-      storagePath,
-      mediaType: isImage ? "image" : "video",
-      durationSec,
-      widthPx: probe.widthPx,
-      heightPx: probe.heightPx,
-      codecName: probe.codecName,
-      fps: probe.fps,
-      uploadedById: actor.id,
-    },
-  });
-
-  await writeAuditLog({ userId: actor.id, action: "create", entityType: "MediaAsset", entityId: asset.id });
-  revalidatePath("/mediatar");
-  return { ok: true };
-}
 
 /**
  * Creates an info screen: a creative the player draws from its built-in

@@ -6,6 +6,10 @@ import path from "node:path";
 // @ts-expect-error -- ffprobe-static has no type definitions
 import ffprobeStatic from "ffprobe-static";
 
+// FFPROBE_PATH overrides the bundled binary, e.g. on Apple Silicon without
+// Rosetta, where ffprobe-static's "arm64" build is actually x86_64.
+const FFPROBE: string = process.env.FFPROBE_PATH || ffprobeStatic.path;
+
 export type VideoProbeResult = {
   widthPx: number;
   heightPx: number;
@@ -21,6 +25,8 @@ export type VideoProbeResult = {
   codecName: string | null;
   /** REQ-M4-06: képkocka/mp, az r_frame_rate törtből számolva (pl. "30000/1001" -> 29.97). */
   fps: number | null;
+  /** Whether the file carries an audio track (our screens play without sound, so it is stripped). */
+  hasAudio: boolean;
 };
 
 /** "30000/1001" vagy "30/1" alakú ffprobe-tört stringet decimális fps-re alakít. */
@@ -57,7 +63,7 @@ export async function probeVideo(buffer: Buffer, originalFilename: string): Prom
     ];
 
     const stdout = await new Promise<string>((resolve, reject) => {
-      const child = spawn(ffprobeStatic.path, args);
+      const child = spawn(FFPROBE, args);
       let out = "";
       let err = "";
       child.stdout.on("data", (chunk) => (out += chunk));
@@ -100,6 +106,7 @@ export async function probeVideo(buffer: Buffer, originalFilename: string): Prom
       formats,
       codecName,
       fps,
+      hasAudio: parsed.streams?.some((s) => s.codec_type === "audio") ?? false,
     };
   } finally {
     await rm(dir, { recursive: true, force: true });

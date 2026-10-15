@@ -186,6 +186,8 @@ export const hu = {
       create: "Létrehozás",
       update: "Módosítás",
       delete: "Törlés",
+      login: "Belépés",
+      login_failed: "Sikertelen belépés",
     } as Record<string, string>,
   },
   deadline: {

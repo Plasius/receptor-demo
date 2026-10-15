@@ -93,6 +93,15 @@ describe("POST /api/player/register", () => {
     expect(second.status).toBe(409);
   });
 
+  it("lets only one of two simultaneous registrations with the same token win", async () => {
+    const { token } = await provisionDevice();
+    const results = await Promise.all([
+      register(post(`${BASE}/register`, { registrationToken: token })),
+      register(post(`${BASE}/register`, { registrationToken: token })),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
   it("rejects an expired token with 410", async () => {
     const { token } = await provisionDevice({ expiresAt: new Date(Date.now() - 1000) });
     const res = await register(post(`${BASE}/register`, { registrationToken: token }));

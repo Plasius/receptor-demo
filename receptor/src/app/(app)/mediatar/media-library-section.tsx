@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Upload, Play, Info } from "lucide-react";
-import { uploadMediaAction, deleteMediaAction, setNetworkFallbackMediaAction } from "@/server/signage/actions";
+import { deleteMediaAction, setNetworkFallbackMediaAction, type ActionResult } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,9 +68,16 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
 
   function handleUpload(formData: FormData) {
     startTransition(async () => {
-      const result = await uploadMediaAction(formData);
+      let result: ActionResult;
+      try {
+        const res = await fetch("/api/media/upload", { method: "POST", body: formData });
+        result = await res.json();
+      } catch {
+        result = { ok: false, error: "A feltöltés megszakadt." };
+      }
       if (result.ok) {
         toast.success("Kreatív feltöltve.");
+        if (result.notice) toast.info(result.notice);
         formRef.current?.reset();
         setIsImage(false);
       } else {
@@ -121,7 +128,7 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
             )}
             <Button type="submit" disabled={pending}>
               <Upload className="size-4" />
-              {pending ? hu.common.loading : "Feltöltés"}
+              {pending ? "Feltöltés és ellenőrzés… (4K átkódolás akár 1–2 perc)" : "Feltöltés"}
             </Button>
             <div className="ml-auto">
               <InfoScreenDialog />

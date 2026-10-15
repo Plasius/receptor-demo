@@ -1,14 +1,14 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
 
-type AuditAction = "create" | "update" | "delete";
+type AuditAction = "create" | "update" | "delete" | "login" | "login_failed";
 
 type AuditParams = {
   userId: string | null;
   action: AuditAction;
   entityType: string;
   entityId: string;
-  /** Mezőnkénti régi/új érték-párok "update" művelethez; máskor elhagyható. */
+  /** Mezőnkénti régi/új érték-párok ("update", vagy pl. a belépés IP-címe); máskor elhagyható. */
   changes?: Record<string, { old: unknown; new: unknown }>;
 };
 
@@ -20,13 +20,13 @@ function stringifyValue(v: unknown): string | null {
 }
 
 /**
- * Audit-bejegyzés írása. "update"-nél mezőnként külön sort ír, hogy a
- * régi/új érték egyértelmű maradjon; "create"/"delete"-nél egy összegző sort.
+ * Audit-bejegyzés írása. Változásokkal mezőnként külön sort ír, hogy a
+ * régi/új érték egyértelmű maradjon; anélkül egy összegző sort.
  */
 export async function writeAuditLog(params: AuditParams): Promise<void> {
   const { userId, action, entityType, entityId, changes } = params;
 
-  if (action === "update" && changes && Object.keys(changes).length > 0) {
+  if (changes && Object.keys(changes).length > 0) {
     await prisma.auditLog.createMany({
       data: Object.entries(changes).map(([field, { old, new: next }]) => ({
         userId,
