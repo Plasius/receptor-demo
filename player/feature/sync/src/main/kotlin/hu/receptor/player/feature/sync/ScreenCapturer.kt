@@ -26,3 +26,47 @@ fun fitInside(srcWidth: Int, srcHeight: Int, maxWidth: Int, maxHeight: Int): Pai
     val applied = minOf(scale, 1.0)
     return maxOf(1, (srcWidth * applied).toInt()) to maxOf(1, (srcHeight * applied).toInt())
 }
+
+/**
+ * Where each frame of a filmstrip goes: [columns] × [rows] frames of [frameWidth] ×
+ * [frameHeight], separated by [gap] pixels, in a [width] × [height] image.
+ */
+data class FilmstripLayout(
+    val columns: Int,
+    val rows: Int,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val gap: Int,
+) {
+    val width: Int get() = columns * frameWidth + (columns - 1) * gap
+    val height: Int get() = rows * frameHeight + (rows - 1) * gap
+
+    /** Top-left corner of frame [index], filled left to right, then top to bottom. */
+    fun origin(index: Int): Pair<Int, Int> =
+        (index % columns) * (frameWidth + gap) to (index / columns) * (frameHeight + gap)
+}
+
+/**
+ * Arranges [frames] screen-shaped frames inside the requested box so each is as large as
+ * possible: a portrait screen in a landscape box comes out as a row, a landscape screen in a
+ * landscape box as a grid. Only arrangements that use every cell are considered.
+ */
+fun filmstripLayout(
+    srcWidth: Int,
+    srcHeight: Int,
+    frames: Int,
+    maxWidth: Int,
+    maxHeight: Int,
+    gap: Int = 2,
+): FilmstripLayout {
+    val n = maxOf(1, frames)
+    return (1..n).filter { n % it == 0 }
+        .map { columns ->
+            val rows = n / columns
+            val cellWidth = maxOf(1, (maxWidth - (columns - 1) * gap) / columns)
+            val cellHeight = maxOf(1, (maxHeight - (rows - 1) * gap) / rows)
+            val (w, h) = fitInside(srcWidth, srcHeight, cellWidth, cellHeight)
+            FilmstripLayout(columns, rows, w, h, gap)
+        }
+        .maxBy { it.frameWidth.toLong() * it.frameHeight }
+}

@@ -1101,3 +1101,13 @@ the PIN prompt by itself; Num Lock, four numpad digits and numpad Enter reached 
 failure was an artefact of synthetic `sendevent` injection, not the app. The window then closed
 itself: suspended at 08:33:37.2 UTC, re-locked at 08:38:37.4 — five minutes to the tenth of a
 second — with the vendor launcher hidden again and Bluetooth still off.
+
+## D49 — A screenshot is a filmstrip: four frames over two seconds
+
+A single still cannot tell a playing video from a frozen one, and the operator asked to "see
+movement". A real clip would need a new command, endpoint and player in Receptor. Instead the
+capturer takes four frames 0.67 s apart and lays them out in one JPEG — a row for a portrait
+screen in a landscape box, a 2×2 grid when that gives bigger frames (`filmstripLayout`). The
+protocol is unchanged: still one JPEG, same size box, same 128 KB cap (about 50 KB in
+practice). Verified on the demo panel across a video→info slot change. Cost: the answer comes
+two seconds later, and a re-encode at lower quality re-shoots the strip.

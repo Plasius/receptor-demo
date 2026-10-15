@@ -10,8 +10,9 @@ import android.view.SurfaceView
 import android.view.View
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.feature.sync.ScreenCapturer
-import hu.receptor.player.feature.sync.fitInside
+import hu.receptor.player.feature.sync.filmstripLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,6 +31,10 @@ import kotlin.coroutines.resume
  * live surface; only the JPEG encode, the expensive part, moves off it. A capture that fails
  * returns null: on a screen between videos, or before the surface exists, the honest answer
  * is the overlays on black, and anything worse is not worth a frame of playout.
+ *
+ * The answer is a filmstrip: [frames] captures spread over [spanMs], laid side by side in one
+ * JPEG, so the operator sees whether the screen is moving — a frozen video and a playing one
+ * look identical in a single still. It stays one JPEG so the screenshot protocol is unchanged.
  */
 class SurfaceScreenCapturer(
     private val videoPlane: SurfaceView,
@@ -42,10 +47,12 @@ class SurfaceScreenCapturer(
      */
     private val opaque: List<View> = emptyList(),
     private val log: PlayerLog = PlayerLog.NoOp,
+    private val frames: Int = FRAMES,
+    private val spanMs: Long = SPAN_MS,
 ) : ScreenCapturer {
 
     override suspend fun captureJpeg(maxWidth: Int, maxHeight: Int, quality: Int): ByteArray? {
-        val bitmap = withContext(Dispatchers.Main) { compose(maxWidth, maxHeight) } ?: return null
+        val bitmap = filmstrip(maxWidth, maxHeight) ?: return null
         return withContext(Dispatchers.Default) {
             try {
                 ByteArrayOutputStream(DEFAULT_BUFFER).use { out ->
@@ -58,14 +65,35 @@ class SurfaceScreenCapturer(
         }
     }
 
-    private suspend fun compose(maxWidth: Int, maxHeight: Int): Bitmap? {
-        val srcWidth = videoPlane.width
-        val srcHeight = videoPlane.height
+    private suspend fun filmstrip(maxWidth: Int, maxHeight: Int): Bitmap? {
+        val (srcWidth, srcHeight) = withContext(Dispatchers.Main) { videoPlane.width to videoPlane.height }
         if (srcWidth <= 0 || srcHeight <= 0) {
             log.w(TAG, "No laid-out video plane to capture")
             return null
         }
-        val (width, height) = fitInside(srcWidth, srcHeight, maxWidth, maxHeight)
+        val layout = filmstripLayout(srcWidth, srcHeight, frames, maxWidth, maxHeight)
+        val strip = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(strip)
+        canvas.drawColor(Color.BLACK)
+        val interval = if (frames > 1) spanMs / (frames - 1) else 0L
+        try {
+            for (index in 0 until frames) {
+                if (index > 0) delay(interval)
+                val frame = withContext(Dispatchers.Main) {
+                    compose(srcWidth, srcHeight, layout.frameWidth, layout.frameHeight)
+                }
+                val (x, y) = layout.origin(index)
+                canvas.drawBitmap(frame, x.toFloat(), y.toFloat(), null)
+                frame.recycle()
+            }
+        } catch (e: Throwable) {
+            strip.recycle()
+            throw e
+        }
+        return strip
+    }
+
+    private suspend fun compose(srcWidth: Int, srcHeight: Int, width: Int, height: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 
         // Black first: a failed or partial copy then reads as a dark screen rather than as
@@ -117,5 +145,7 @@ class SurfaceScreenCapturer(
         const val TAG = "ScreenCapture"
         const val COPY_TIMEOUT_MS = 2_000L
         const val DEFAULT_BUFFER = 64 * 1024
+        const val FRAMES = 4
+        const val SPAN_MS = 2_000L
     }
 }
