@@ -79,6 +79,7 @@ class WifiProvisioner(
             // platform picks whichever the router actually offers.
             accepted.forEachIndexed { i, id -> manager.enableNetwork(id, connectNow && i == 0) }
             if (connectNow) manager.reconnect()
+            ProvisionedNetworks(context).add(ssid)
             log.i(TAG, "Configured Wi-Fi '$ssid' (${accepted.size} security variant(s): netIds $accepted)")
             true
         }.getOrElse {
@@ -150,6 +151,7 @@ class WifiProvisioner(
                 .filter { it.SSID == quoted }
                 .count { manager.removeNetwork(it.networkId) }
                 .also { if (it > 0) runCatching { manager.saveConfiguration() } }
+                .also { ProvisionedNetworks(context).remove(ssid) }
                 .also { log.i(TAG, "Forgot $it network(s) named '$ssid'") }
         }.getOrElse {
             log.e(TAG, "Could not forget Wi-Fi '$ssid'", it)

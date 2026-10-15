@@ -308,6 +308,9 @@ class PlayerService : Service() {
                 // Cheap, and it is what recovers a screen that a vendor launcher, a system
                 // dialog or a crash has pushed our Activity behind.
                 ensurePlayoutVisible("liveness tick")
+                // An offline unit asks for its provisioned Wi-Fi explicitly, because some
+                // firmware gives up auto-joining a network after one failed attempt.
+                wifiKeeper.tick(System.currentTimeMillis())
                 // Populated once so a technician tapping the corner on a fresh boot still
                 // sees which device they are standing in front of.
                 if (PlayerStatus.assetId == null) {
@@ -325,6 +328,12 @@ class PlayerService : Service() {
      * The Java heap alone would miss most of it: hardware bitmaps and codec buffers live in
      * the native heap, which is where this app's pressure actually is.
      */
+    private val wifiKeeper by lazy {
+        hu.receptor.player.provisioning.WifiKeeper(
+            hu.receptor.player.platform.DeviceStorage.context(this), log,
+        )
+    }
+
     private var memorySampleCounter = 0
 
     private fun sampleMemory() {

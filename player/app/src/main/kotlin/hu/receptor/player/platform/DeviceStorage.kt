@@ -34,6 +34,7 @@ object DeviceStorage {
     private val DATABASES = listOf("player.db")
     private val PREFERENCES = listOf(
         "player_config", "device_secret", "transfer_stats", "service_liveness",
+        "provisioned_networks",
     )
 
     @Volatile private var storage: Context? = null

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import hu.receptor.player.core.common.PlayerLog
+import hu.receptor.player.platform.DeviceStorage
 
 /**
  * Applies Wi-Fi credentials to a unit that is already in service.
@@ -30,7 +31,7 @@ class WifiReceiver : BroadcastReceiver() {
                 resultCode = RESULT_INVALID
                 return
             }
-            val removed = WifiProvisioner(context, LogcatOnly).forget(ssid)
+            val removed = WifiProvisioner(DeviceStorage.context(context), LogcatOnly).forget(ssid)
             // Result data carries the count, so the handback script can verify, not hope.
             resultCode = RESULT_APPLIED
             resultData = removed.toString()
@@ -43,7 +44,7 @@ class WifiReceiver : BroadcastReceiver() {
             resultCode = RESULT_INVALID
             return
         }
-        val applied = WifiProvisioner(context, LogcatOnly)
+        val applied = WifiProvisioner(DeviceStorage.context(context), LogcatOnly)
             .connect(ssid, intent.getStringExtra(EXTRA_PASSWORD), intent.getBooleanExtra(EXTRA_CONNECT, true))
         Log.i(TAG, "Wi-Fi '$ssid': ${if (applied) "accepted" else "REFUSED"}")
         resultCode = if (applied) RESULT_APPLIED else RESULT_REFUSED

@@ -35,7 +35,7 @@ class ProvisioningReceiver : BroadcastReceiver() {
         intent.getStringExtra(EXTRA_WIFI_SSID)?.takeIf { it.isNotBlank() }?.let { ssid ->
             // A real logger, not NoOp: a Wi-Fi failure here is the difference between a
             // screen that registers and one that silently never does.
-            val ok = WifiProvisioner(context, LogcatOnly)
+            val ok = WifiProvisioner(DeviceStorage.context(context), LogcatOnly)
                 .connect(ssid, intent.getStringExtra(EXTRA_WIFI_PASSWORD))
             Log.i(TAG, "Wi-Fi provisioning for '$ssid': ${if (ok) "accepted" else "REFUSED"}")
         }
