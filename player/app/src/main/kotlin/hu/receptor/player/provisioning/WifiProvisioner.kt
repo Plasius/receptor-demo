@@ -86,5 +86,31 @@ class WifiProvisioner(
         }
     }
 
+    /**
+     * Removes every saved network named [ssid] that this app created.
+     *
+     * The other half of [connect], for handing a unit back: on Android 9 the shell has no
+     * command to forget a network, but the app that created one may remove it. Networks the
+     * operator or the supplier added by hand are untouched — the platform refuses those.
+     * Returns how many were removed.
+     */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    fun forget(ssid: String): Int {
+        val manager = context.applicationContext
+            .getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return 0
+        val quoted = "\"$ssid\""
+        return runCatching {
+            manager.configuredNetworks.orEmpty()
+                .filter { it.SSID == quoted }
+                .count { manager.removeNetwork(it.networkId) }
+                .also { if (it > 0) runCatching { manager.saveConfiguration() } }
+                .also { log.i(TAG, "Forgot $it network(s) named '$ssid'") }
+        }.getOrElse {
+            log.e(TAG, "Could not forget Wi-Fi '$ssid'", it)
+            0
+        }
+    }
+
     private companion object { const val TAG = "WifiProvisioner" }
 }

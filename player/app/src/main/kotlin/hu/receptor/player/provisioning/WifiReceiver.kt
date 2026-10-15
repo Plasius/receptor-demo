@@ -24,6 +24,18 @@ import hu.receptor.player.core.common.PlayerLog
 class WifiReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_FORGET_WIFI) {
+            val ssid = intent.getStringExtra(EXTRA_SSID)?.takeIf { it.isNotBlank() }
+            if (ssid == null) {
+                resultCode = RESULT_INVALID
+                return
+            }
+            val removed = WifiProvisioner(context, LogcatOnly).forget(ssid)
+            // Result data carries the count, so the handback script can verify, not hope.
+            resultCode = RESULT_APPLIED
+            resultData = removed.toString()
+            return
+        }
         if (intent.action != ACTION_SET_WIFI) return
         val ssid = intent.getStringExtra(EXTRA_SSID)?.takeIf { it.isNotBlank() }
         if (ssid == null) {
@@ -48,6 +60,8 @@ class WifiReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "WifiReceiver"
         const val ACTION_SET_WIFI = "hu.receptor.player.action.SET_WIFI"
+        /** Handback: removes a network this app created. `--es ssid <name>`. */
+        const val ACTION_FORGET_WIFI = "hu.receptor.player.action.FORGET_WIFI"
         const val EXTRA_SSID = "ssid"
         const val EXTRA_PASSWORD = "password"
         const val RESULT_APPLIED = 1
