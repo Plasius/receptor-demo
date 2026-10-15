@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
+import android.os.Build
 import hu.receptor.player.core.common.PlayerLog
 
 /**
@@ -50,45 +51,85 @@ class WifiProvisioner(
         // suggestions, but suggestions only *offer* a network — the user still has to
         // accept a notification, which nobody is present to do on a signage screen. Device
         // owners retain the direct API precisely for this case.
-        val config = WifiConfiguration().apply {
-            SSID = "\"$ssid\""
-            if (password.isNullOrEmpty()) {
-                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
-            } else {
-                preSharedKey = "\"$password\""
-                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
-            }
-        }
+        val configs = configsFor(ssid, password)
 
         return runCatching {
-            // Reuse an existing entry for the same SSID rather than stacking duplicates
-            // each time a unit is re-provisioned.
-            val existing = manager.configuredNetworks
-                ?.firstOrNull { it.SSID == config.SSID }
-            val netId = if (existing != null) {
-                config.networkId = existing.networkId
-                manager.updateNetwork(config)
-            } else {
-                manager.addNetwork(config)
+            val quoted = "\"$ssid\""
+            val ids = configs.map { config ->
+                // Reuse an existing entry of the same security type rather than stacking
+                // duplicates each time a unit is re-provisioned.
+                val existing = manager.configuredNetworks.orEmpty()
+                    .firstOrNull { it.SSID == quoted && sameSecurity(it, config) }
+                if (existing != null) {
+                    config.networkId = existing.networkId
+                    manager.updateNetwork(config)
+                } else {
+                    manager.addNetwork(config)
+                }
             }
-
-            if (netId == -1) {
+            val accepted = ids.filter { it != -1 }
+            if (accepted.isEmpty()) {
                 log.e(TAG, "Wi-Fi configuration for '$ssid' was refused by the platform")
                 return false
             }
             // connectNow=false saves the network and leaves the current one alone. The fleet
             // routine needs that: it provisions over the technician's hotspot and must keep
             // its adb connection to the end; the unit joins the site network by itself once
-            // the hotspot is switched off.
-            manager.enableNetwork(netId, /* attemptConnect = */ connectNow)
+            // the hotspot is switched off. With both a WPA2 and a WPA3 entry saved, the
+            // platform picks whichever the router actually offers.
+            accepted.forEachIndexed { i, id -> manager.enableNetwork(id, connectNow && i == 0) }
             if (connectNow) manager.reconnect()
-            log.i(TAG, "Configured Wi-Fi '$ssid' (netId $netId)")
+            log.i(TAG, "Configured Wi-Fi '$ssid' (${accepted.size} security variant(s): netIds $accepted)")
             true
         }.getOrElse {
             log.e(TAG, "Could not configure Wi-Fi '$ssid'", it)
             false
         }
     }
+
+    /**
+     * The entries to save for one network.
+     *
+     * A password-protected network gets **two**: WPA2 and, on Android 10+, WPA3. Saving only
+     * WPA2 is what failed on the vivo: an iPhone hotspot in its default mode offers WPA3, and
+     * Android will not use a WPA2-only entry against a WPA3-only access point. Settings avoids
+     * this by adding the WPA3 variant itself; the old API does not, so we do. Routers that
+     * default to WPA3 are increasingly common, so this matters well beyond phones.
+     */
+    internal fun configsFor(
+        ssid: String,
+        password: String?,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): List<WifiConfiguration> {
+        val quoted = "\"$ssid\""
+        if (password.isNullOrEmpty()) {
+            return listOf(WifiConfiguration().apply {
+                SSID = quoted
+                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+            })
+        }
+        val psk = WifiConfiguration().apply {
+            SSID = quoted
+            preSharedKey = "\"$password\""
+            allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
+        }
+        if (sdkInt < Build.VERSION_CODES.Q) return listOf(psk)
+        val sae = WifiConfiguration().apply {
+            SSID = quoted
+            preSharedKey = "\"$password\""
+            if (sdkInt >= Build.VERSION_CODES.R) {
+                // The public route to WPA3: also turns on the protected management frames
+                // WPA3 requires — without them the entry would never match the router.
+                setSecurityParams(WifiConfiguration.SECURITY_TYPE_SAE)
+            } else {
+                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.SAE)
+            }
+        }
+        return listOf(psk, sae)
+    }
+
+    private fun sameSecurity(a: WifiConfiguration, b: WifiConfiguration): Boolean =
+        a.allowedKeyManagement == b.allowedKeyManagement
 
     /**
      * Removes every saved network named [ssid] that this app created.
