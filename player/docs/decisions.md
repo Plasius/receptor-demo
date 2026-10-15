@@ -1094,3 +1094,8 @@ Rehearsal on the demo panel found three script bugs before any real unit did: `r
 empty tab-separated columns so the PIN slid into the Wi-Fi field; the discovery scan's expected
 failures killed the script silently under `set -e`; the first heartbeat after an install was
 sampled before it happened. All fixed; the final rehearsal ended `RENDBEN`.
+
+**D42 verified on hardware (2026-10-15).** On the demo panel, plugging in a USB keyboard raised
+the PIN prompt by itself; Num Lock, four numpad digits and numpad Enter reached the prompt
+(logged as key names and a count, never the digits) and the kiosk suspended. An earlier
+failure was an artefact of synthetic `sendevent` injection, not the app.
