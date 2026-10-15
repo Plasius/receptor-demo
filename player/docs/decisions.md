@@ -1005,10 +1005,15 @@ so this panel is never reset; its APKs and a snapshot of its state are kept in `
 (git-ignored — they are the supplier's property). The kiosk does not need to hide them: lock
 task already blocks their remote hotkey and boot start from reaching the screen.
 
-**4K portrait does not decode here.** The Amlogic decoders advertise 4K only as 3840×2160, and a
-2160×3840 stream produced flat green frames — a decoder accepting what it cannot decode. On
-this panel portrait creatives must be 1080×1920. Whether the shipping units share the limit is
-the first thing to check on unit #1, because it decides how every creative is encoded.
+**4K portrait does decode here — the "green" was a screenshot blind spot (corrected
+2026-10-15).** First recorded as "2160×3840 produces flat green frames", from screenshots and
+the decoders' advertised 3840×2160 limit. Wrong: the Amlogic decoder renders a SurfaceView's
+video through a hardware video layer that neither PixelCopy nor `screencap` can read, so every
+video screenshot came back flat green whatever was on the glass. Through a TextureView (the
+`-Preceptor.videoTextureView=true` experiment) the same 2160×3840 creatives screenshot as
+playing video. The same layer **ignores a file's rotation flag**: a 3840×2160 clip flagged
+"rotate 90" showed sideways on the glass, and upright through the TextureView. Note the panel
+itself is 1920×1080, so nothing on it is ever shown sharper than Full HD.
 
 **Network adb is open and unauthenticated by default** (`persist.adb.tcp.port=5555`, no
 `ro.adb.secure`), before Developer options are ever touched. It stays open until the November

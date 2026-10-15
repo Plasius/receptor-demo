@@ -185,6 +185,19 @@ class KioskActivity : AppCompatActivity() {
      * PlayoutController holds the anchor — so unplugging and reseating a cable resumes at
      * the slot that is due rather than restarting the cycle.
      */
+    /** Experiment: a TextureView in the SurfaceView's place, same size and z-order. */
+    private fun textureVideoPlane(): android.view.TextureView {
+        val parent = videoPlane.parent as ViewGroup
+        (0 until parent.childCount).map(parent::getChildAt)
+            .firstOrNull { it is android.view.TextureView }
+            ?.let { return it as android.view.TextureView }
+        val texture = android.view.TextureView(this)
+        parent.addView(texture, parent.indexOfChild(videoPlane) + 1, videoPlane.layoutParams)
+        videoPlane.visibility = View.GONE
+        log.i(TAG, "Video renders through a TextureView (experiment)")
+        return texture
+    }
+
     private fun routePlayoutTo(display: android.view.Display?) {
         engine?.stop()
         engine = null
@@ -224,6 +237,7 @@ class KioskActivity : AppCompatActivity() {
         val surface = ExoPlayoutSurface(
             context = this,
             videoPlane = planes.first,
+            videoTexture = if (hu.receptor.player.BuildConfig.VIDEO_TEXTURE_VIEW && display == null) textureVideoPlane() else null,
             blackPlane = planes.second,
             imagePlane = planes.third,
             log = log,

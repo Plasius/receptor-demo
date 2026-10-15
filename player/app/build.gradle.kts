@@ -68,9 +68,16 @@ android {
                 "String", "UPDATE_MANIFEST_URL",
                 "\"${updateManifestUrlOverride ?: releaseUpdateManifestUrl}\"",
             )
+            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "false")
         }
         debug {
             buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrlOverride ?: ""}\"")
+            // Experiment (demo panel): route video through a TextureView so the GPU applies the
+            // file's rotation flag, which the Amlogic hardware video layer ignores.
+            buildConfigField(
+                "boolean", "VIDEO_TEXTURE_VIEW",
+                "${project.findProperty("receptor.videoTextureView") == "true"}",
+            )
         }
     }
 
