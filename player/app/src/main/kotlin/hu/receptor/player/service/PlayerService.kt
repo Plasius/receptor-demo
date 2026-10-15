@@ -5,7 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
+import androidx.core.content.ContextCompat
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import dagger.Lazy
@@ -293,13 +297,7 @@ class PlayerService : Service() {
      *     healthy — the failure nothing else can detect.
      */
     private fun startWatchdogs() {
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            WatchdogWorker.NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<WatchdogWorker>(
-                WatchdogWorker.INTERVAL_MINUTES, TimeUnit.MINUTES,
-            ).build(),
-        )
+        scheduleWorkManagerWatchdog()
         AlarmWatchdog(this).schedule()
 
         scope.launch {
@@ -419,7 +417,49 @@ class PlayerService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    /**
+     * Enqueues the WorkManager layer of the watchdog stack — once the user is unlocked.
+     *
+     * The service starts at LOCKED_BOOT_COMPLETED, before the user is unlocked, so playout
+     * resumes as early as possible (D39). WorkManager cannot exist that early: it is set up by
+     * androidx.startup's content provider, which Android does not create until unlock, and
+     * calling it before then threw — the service crashed on every boot and recovered only
+     * through the restart seven seconds later, taking the kiosk screen down with it. The
+     * alarm watchdog covers the gap; WorkManager joins once the user is unlocked.
+     */
+    private fun scheduleWorkManagerWatchdog() {
+        val users = getSystemService(UserManager::class.java)
+        if (users != null && !users.isUserUnlocked) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    runCatching { unregisterReceiver(this) }
+                    unlockReceiver = null
+                    scheduleWorkManagerWatchdog()
+                }
+            }
+            unlockReceiver = receiver
+            ContextCompat.registerReceiver(
+                this, receiver, IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            log.i(TAG, "User still locked; WorkManager watchdog deferred until unlock")
+            return
+        }
+        runCatching {
+            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                WatchdogWorker.NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<WatchdogWorker>(
+                    WatchdogWorker.INTERVAL_MINUTES, TimeUnit.MINUTES,
+                ).build(),
+            )
+        }.onFailure { log.w(TAG, "WorkManager watchdog not scheduled", it) }
+    }
+
+    private var unlockReceiver: BroadcastReceiver? = null
+
     override fun onDestroy() {
+        unlockReceiver?.let { runCatching { unregisterReceiver(it) } }
         scope.cancel()
         super.onDestroy()
     }
