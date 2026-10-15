@@ -1098,4 +1098,6 @@ sampled before it happened. All fixed; the final rehearsal ended `RENDBEN`.
 **D42 verified on hardware (2026-10-15).** On the demo panel, plugging in a USB keyboard raised
 the PIN prompt by itself; Num Lock, four numpad digits and numpad Enter reached the prompt
 (logged as key names and a count, never the digits) and the kiosk suspended. An earlier
-failure was an artefact of synthetic `sendevent` injection, not the app.
+failure was an artefact of synthetic `sendevent` injection, not the app. The window then closed
+itself: suspended at 08:33:37.2 UTC, re-locked at 08:38:37.4 — five minutes to the tenth of a
+second — with the vendor launcher hidden again and Bluetooth still off.
