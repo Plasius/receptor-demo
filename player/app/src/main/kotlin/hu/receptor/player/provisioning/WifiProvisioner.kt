@@ -36,7 +36,7 @@ class WifiProvisioner(
     // to justify to whoever reviews this fleet.
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    fun connect(ssid: String, password: String?): Boolean {
+    fun connect(ssid: String, password: String?, connectNow: Boolean = true): Boolean {
         val manager = context.applicationContext
             .getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
 
@@ -76,8 +76,12 @@ class WifiProvisioner(
                 log.e(TAG, "Wi-Fi configuration for '$ssid' was refused by the platform")
                 return false
             }
-            manager.enableNetwork(netId, /* attemptConnect = */ true)
-            manager.reconnect()
+            // connectNow=false saves the network and leaves the current one alone. The fleet
+            // routine needs that: it provisions over the technician's hotspot and must keep
+            // its adb connection to the end; the unit joins the site network by itself once
+            // the hotspot is switched off.
+            manager.enableNetwork(netId, /* attemptConnect = */ connectNow)
+            if (connectNow) manager.reconnect()
             log.i(TAG, "Configured Wi-Fi '$ssid' (netId $netId)")
             true
         }.getOrElse {

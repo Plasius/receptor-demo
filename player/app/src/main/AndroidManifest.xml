@@ -121,6 +121,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Read-only state for the fleet script; never returns the secret. See D48. -->
+        <receiver
+            android:name=".provisioning.StatusReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.STATUS" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".provisioning.EscapePinReceiver"
             android:exported="true">

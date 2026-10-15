@@ -1062,3 +1062,35 @@ matters more than a tidy package list. After the change the panel was `LOCKED` 4
 
 Release verified on the panel: lock task off, ownership cleared, every restriction removed,
 launcher and supplier player un-hidden, Settings untouched.
+
+## D48 — The fleet script: one row per unit, every step verified
+
+`provisioning/flotta.sh` sets up one unit on site, over the technician's hotspot. Input is a
+tab-separated sheet — asset id, registration token, site Wi-Fi, password, PIN — kept out of git
+because it holds secrets (`flotta.example.tsv` shows the shape).
+
+**It finds the unit itself.** It scans the hotspot's subnet for adb, labels each device new or
+already installed, and proceeds only when exactly one *new* unit is present; otherwise it says
+which case it is and asks for `--serial`. Nobody types an IP address on site.
+
+**Every step checks before acting, so it can be re-run.** An installed, owned, registered unit
+skips those steps and is only verified — which is also how the routine is rehearsed on the demo
+panel without spending a token.
+
+**It verifies against the app's own view.** A read-only `STATUS` broadcast returns `key=value`
+lines — provisioned, registered, asset id, ownership, lock-task state, heartbeat, playlist
+loaded and up to date, PIN set, audio level, decoder, last playback error — never the secret.
+Logs roll over and are unreadable on release builds; the app's answer is neither.
+
+**The site Wi-Fi goes last, saved but not switched to** (`SET_WIFI --ez connect false`). The
+script keeps its adb connection to the end; when the technician switches the hotspot off, the
+unit joins the site network by itself (proven on the demo panel, D45).
+
+**Every run leaves a receipt**: a line in `nyugtak.tsv` (time, asset, serial, model, Android,
+version, RENDBEN or the number of deviations) and a folder with the unit's identity, a snapshot
+in the format `visszaallitas.sh` restores from, the STATUS answer and a screenshot.
+
+Rehearsal on the demo panel found three script bugs before any real unit did: `read` collapsed
+empty tab-separated columns so the PIN slid into the Wi-Fi field; the discovery scan's expected
+failures killed the script silently under `set -e`; the first heartbeat after an install was
+sampled before it happened. All fixed; the final rehearsal ended `RENDBEN`.

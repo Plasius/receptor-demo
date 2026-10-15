@@ -44,7 +44,7 @@ class WifiReceiver : BroadcastReceiver() {
             return
         }
         val applied = WifiProvisioner(context, LogcatOnly)
-            .connect(ssid, intent.getStringExtra(EXTRA_PASSWORD))
+            .connect(ssid, intent.getStringExtra(EXTRA_PASSWORD), intent.getBooleanExtra(EXTRA_CONNECT, true))
         Log.i(TAG, "Wi-Fi '$ssid': ${if (applied) "accepted" else "REFUSED"}")
         resultCode = if (applied) RESULT_APPLIED else RESULT_REFUSED
     }
@@ -64,6 +64,8 @@ class WifiReceiver : BroadcastReceiver() {
         const val ACTION_FORGET_WIFI = "hu.receptor.player.action.FORGET_WIFI"
         const val EXTRA_SSID = "ssid"
         const val EXTRA_PASSWORD = "password"
+        /** `--ez connect false`: save without switching now (see WifiProvisioner.connect). */
+        const val EXTRA_CONNECT = "connect"
         const val RESULT_APPLIED = 1
         const val RESULT_INVALID = 2
         const val RESULT_REFUSED = 3
