@@ -59,6 +59,12 @@ android {
                 storePassword = project.findProperty("receptor.signing.storePassword") as String?
                 keyAlias = project.findProperty("receptor.signing.keyAlias") as String?
                 keyPassword = project.findProperty("receptor.signing.keyPassword") as String?
+                // v3 carries a key-rotation lineage: if this key ever has to be replaced, a
+                // build signed with the new key and a lineage from the old one still updates
+                // every unit in place. Costs nothing now; impossible to retrofit onto v2-only
+                // installs without the old key, which we would still need anyway.
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
