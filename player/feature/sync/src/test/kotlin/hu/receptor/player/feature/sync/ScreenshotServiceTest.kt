@@ -51,7 +51,7 @@ class ScreenshotServiceTest {
             client = PlayerApiFactory.okHttpClient(secrets),
             wallClock = FakeClock(),
         )
-        service = ScreenshotService({ api }, capturer)
+        service = ScreenshotService({ api }, capturer, captureDelayMs = { 0L })
     }
 
     @After

@@ -24,5 +24,14 @@
                 <action android:name="hu.receptor.player.action.DEV_CHECK_UPDATE" />
             </intent-filter>
         </receiver>
+
+        <!-- Debug-only: capture the screen locally, as a screenshot command would. -->
+        <receiver
+            android:name="hu.receptor.player.devtools.DevCaptureReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.DEV_CAPTURE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

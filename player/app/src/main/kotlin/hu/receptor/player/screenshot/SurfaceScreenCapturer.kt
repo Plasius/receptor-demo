@@ -35,6 +35,12 @@ class SurfaceScreenCapturer(
     private val videoPlane: SurfaceView,
     /** Planes above the video, in z-order. Only the visible ones are drawn. */
     private val overlays: List<View>,
+    /**
+     * Planes that fully cover the video when shown — black, image, info. When one is up, the
+     * video layer is not on the glass, and copying it anyway can return a stale or garbage
+     * frame (green on the demo panel) that the overlay does not fully hide in the bitmap.
+     */
+    private val opaque: List<View> = emptyList(),
     private val log: PlayerLog = PlayerLog.NoOp,
 ) : ScreenCapturer {
 
@@ -65,7 +71,8 @@ class SurfaceScreenCapturer(
         // Black first: a failed or partial copy then reads as a dark screen rather than as
         // whatever was last in the buffer.
         Canvas(bitmap).drawColor(Color.BLACK)
-        if (!copyVideoInto(bitmap)) {
+        val covered = opaque.any { it.isShown && it.alpha >= 1f }
+        if (!covered && !copyVideoInto(bitmap)) {
             // Expected between videos, while the surface is being recreated, or with the
             // panel asleep. The overlays still go on, and the operator still learns
             // something: the house creative, the status line, or a black screen.

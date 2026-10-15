@@ -20,6 +20,13 @@ class ScreenshotService(
     private val apiSource: ApiSource,
     private val capturer: ScreenCapturer,
     private val log: PlayerLog = PlayerLog.NoOp,
+    /**
+     * How long to wait before capturing. The request arrives with the heartbeat, every 60 s —
+     * the same length as the loop — so capturing at once always lands on the same slot. On the
+     * demo panel five presses in a row all showed slot 5. A random wait within one loop shows
+     * a different slot each time; requests live for five minutes, so there is room.
+     */
+    private val captureDelayMs: () -> Long = { kotlin.random.Random.nextLong(0, CAPTURE_SPREAD_MS) },
 ) {
 
     private val lock = Mutex()
@@ -53,6 +60,7 @@ class ScreenshotService(
 
     private suspend fun answer(command: PlayerCommand.Screenshot) {
         val api = apiSource.current() ?: return
+        kotlinx.coroutines.delay(captureDelayMs())
         var quality = QUALITY_FIRST
         var jpeg = capture(command, quality) ?: run {
             log.w(TAG, "Screenshot ${command.requestId}: nothing to capture")
@@ -142,6 +150,7 @@ class ScreenshotService(
         const val QUALITY_SECOND = 40
         const val MAX_BYTES = 128 * 1024
         const val MAX_ATTEMPTS = 3
+        const val CAPTURE_SPREAD_MS = 60_000L
 
         /** Commands expire in five minutes; this is several heartbeats' worth of history. */
         const val REMEMBERED = 64

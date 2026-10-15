@@ -204,18 +204,22 @@ class KioskActivity : AppCompatActivity() {
             Triple(videoPlane, blackPlane, imagePlane)
         }
 
-        // What a screenshot command captures: the video layer plus whatever is drawn above
-        // it on the screen actually showing content.
-        ScreenCapture.current = SurfaceScreenCapturer(
-            videoPlane = planes.first,
-            overlays = listOf(planes.second, planes.third, statusText, diagnosticsPanel),
-            log = log,
-        )
-
         val info = presentation?.infoPlane ?: infoPlane
         info.clock = correctedClock::nowMs
         info.feed = PlayoutController.infoFeed.value
         currentInfoPlane = info
+
+        // What a screenshot command captures: the video layer plus whatever is drawn above
+        // it on the screen actually showing content.
+        ScreenCapture.current = SurfaceScreenCapturer(
+            videoPlane = planes.first,
+            // Every plane that can sit above the video, bottom to top. The info plane was missing
+            // here — added after screenshots were — so an info slot captured whatever lay behind it.
+            overlays = listOf(planes.second, planes.third, info, statusText, diagnosticsPanel),
+            opaque = listOf(planes.second, planes.third, info),
+            log = log,
+        )
+
 
         val surface = ExoPlayoutSurface(
             context = this,
