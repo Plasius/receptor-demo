@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.MediaRef
@@ -84,6 +85,17 @@ class ExoPlayoutSurface(
             repeatMode = Player.REPEAT_MODE_OFF
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
             volume = 0f
+            // Dropped frames are the one smoothness signal the decoder gives us; ExoPlayer
+            // reports them in batches and whenever the renderer stops (D50 measures by them).
+            addAnalyticsListener(object : AnalyticsListener {
+                override fun onDroppedVideoFrames(
+                    eventTime: AnalyticsListener.EventTime,
+                    droppedFrames: Int,
+                    elapsedMs: Long,
+                ) {
+                    log.w(TAG, "Dropped $droppedFrames video frame(s) in ${elapsedMs}ms")
+                }
+            })
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     log.e(TAG, "Playback error: ${error.errorCodeName}", error)
