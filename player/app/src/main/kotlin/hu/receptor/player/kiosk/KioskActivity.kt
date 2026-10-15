@@ -469,6 +469,12 @@ class KioskActivity : AppCompatActivity() {
     }
 
     private fun handleEscapeKey(event: KeyEvent) {
+        // Which key, from which device — never which digit: a PIN typed into a log is a PIN
+        // anyone with adb can read. Enough to tell whether keys arrive at all, and from where.
+        val name = if (event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
+            event.keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) "digit"
+            else KeyEvent.keyCodeToString(event.keyCode)
+        log.d(TAG, "Escape prompt key: $name (device ${event.deviceId}, ${entered.length} entered)")
         when (event.keyCode) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
                 onEscapeKey((event.keyCode - KeyEvent.KEYCODE_0).toString())
@@ -529,6 +535,7 @@ class KioskActivity : AppCompatActivity() {
 
     private fun submitEscapePin() {
         val pin = entered.toString()
+        log.d(TAG, "Escape PIN submitted (${pin.length} digits)")
         showEntry(clear = true)
 
         val waitMs = escapeLockedUntilMs - SystemClock.elapsedRealtime()
