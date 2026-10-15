@@ -1,5 +1,6 @@
 package hu.receptor.player.kiosk
 
+import hu.receptor.player.BuildConfig
 import hu.receptor.player.config.PlayerConfigStore
 import hu.receptor.player.feature.playout.info.InfoScreenView
 import android.widget.Button
@@ -185,7 +186,7 @@ class KioskActivity : AppCompatActivity() {
      * PlayoutController holds the anchor — so unplugging and reseating a cable resumes at
      * the slot that is due rather than restarting the cycle.
      */
-    /** Experiment: a TextureView in the SurfaceView's place, same size and z-order. */
+    /** A TextureView in the SurfaceView's place, same size and z-order; reused on re-route. */
     private fun textureVideoPlane(): android.view.TextureView {
         val parent = videoPlane.parent as ViewGroup
         (0 until parent.childCount).map(parent::getChildAt)
@@ -194,7 +195,7 @@ class KioskActivity : AppCompatActivity() {
         val texture = android.view.TextureView(this)
         parent.addView(texture, parent.indexOfChild(videoPlane) + 1, videoPlane.layoutParams)
         videoPlane.visibility = View.GONE
-        log.i(TAG, "Video renders through a TextureView (experiment)")
+        log.i(TAG, "Video renders through a TextureView")
         return texture
     }
 
@@ -222,10 +223,15 @@ class KioskActivity : AppCompatActivity() {
         info.feed = PlayoutController.infoFeed.value
         currentInfoPlane = info
 
+        // Video through a TextureView unless the build opts out (D50). External displays keep
+        // their SurfaceView: that path is untested on the GPU route.
+        val videoTexture = if (BuildConfig.VIDEO_TEXTURE_VIEW && display == null) textureVideoPlane() else null
+
         // What a screenshot command captures: the video layer plus whatever is drawn above
         // it on the screen actually showing content.
         ScreenCapture.current = SurfaceScreenCapturer(
             videoPlane = planes.first,
+            videoTexture = videoTexture,
             // Every plane that can sit above the video, bottom to top. The info plane was missing
             // here — added after screenshots were — so an info slot captured whatever lay behind it.
             overlays = listOf(planes.second, planes.third, info, statusText, diagnosticsPanel),
@@ -237,7 +243,7 @@ class KioskActivity : AppCompatActivity() {
         val surface = ExoPlayoutSurface(
             context = this,
             videoPlane = planes.first,
-            videoTexture = if (hu.receptor.player.BuildConfig.VIDEO_TEXTURE_VIEW && display == null) textureVideoPlane() else null,
+            videoTexture = videoTexture,
             blackPlane = planes.second,
             imagePlane = planes.third,
             log = log,

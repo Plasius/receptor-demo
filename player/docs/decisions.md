@@ -1116,3 +1116,18 @@ screen in a landscape box, a 2×2 grid when that gives bigger frames (`filmstrip
 protocol is unchanged: still one JPEG, same size box, same 128 KB cap (about 50 KB in
 practice). Verified on the demo panel across a video→info slot change. Cost: the answer comes
 two seconds later, and a re-encode at lower quality re-shoots the strip.
+
+## D50 — Video renders through a TextureView by default
+
+On the demo panel's Amlogic chip, a SurfaceView's video goes through a hardware video layer
+that screenshots cannot read (always flat green) and that ignores a file's rotation flag (D45).
+Screenshots are the main remote debugging tool, so video now renders through a TextureView:
+the GPU composites it into the window, `TextureView.getBitmap` feeds the filmstrip (D49), and
+rotation flags are honoured. Verified on the demo panel: a filmstrip across a slot change shows
+both videos moving, and a rotation-flagged 4K clip is upright.
+
+Cost: every frame is read and drawn by the GPU instead of going straight to a display plane
+— memory bandwidth, heat, and a little frame-pacing risk, largest at 4K. Not yet measured: a
+10-minute A/B (CPU, GPU load, temperature, dropped frames) on the demo panel, then the same at
+real 4K on unit #1. `-Preceptor.videoTextureView=false` restores the hardware layer.
+External displays keep their SurfaceView for now.

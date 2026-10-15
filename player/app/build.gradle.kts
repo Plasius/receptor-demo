@@ -22,6 +22,10 @@ val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIn
 // again without a site visit. Debug builds have none unless one is passed — they are debug-signed,
 // so they could never install a release build anyway, only fail at it three times.
 val releaseUpdateManifestUrl = "https://receptor.example.com/player-updates/manifest.json"
+// Video through a TextureView (GPU) rather than the SurfaceView's hardware layer (D50): it makes
+// video visible to screenshots and honours rotation flags. -Preceptor.videoTextureView=false
+// falls back to the hardware layer if a chip cannot composite video smoothly.
+val videoTextureView: Boolean = project.findProperty("receptor.videoTextureView") != "false"
 val updateManifestUrlOverride: String? = project.findProperty("receptor.updateManifestUrl") as String?
 
 android {
@@ -68,16 +72,11 @@ android {
                 "String", "UPDATE_MANIFEST_URL",
                 "\"${updateManifestUrlOverride ?: releaseUpdateManifestUrl}\"",
             )
-            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "false")
+            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "$videoTextureView")
         }
         debug {
             buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrlOverride ?: ""}\"")
-            // Experiment (demo panel): route video through a TextureView so the GPU applies the
-            // file's rotation flag, which the Amlogic hardware video layer ignores.
-            buildConfigField(
-                "boolean", "VIDEO_TEXTURE_VIEW",
-                "${project.findProperty("receptor.videoTextureView") == "true"}",
-            )
+            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "$videoTextureView")
         }
     }
 

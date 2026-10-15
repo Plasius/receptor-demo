@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.feature.sync.ScreenCapturer
@@ -46,6 +47,11 @@ class SurfaceScreenCapturer(
      * frame (green on the demo panel) that the overlay does not fully hide in the bitmap.
      */
     private val opaque: List<View> = emptyList(),
+    /**
+     * When video renders through a TextureView (D50) it is read from here instead: it is part
+     * of the window, so its frame can be taken directly, and [videoPlane] is not on screen.
+     */
+    private val videoTexture: TextureView? = null,
     private val log: PlayerLog = PlayerLog.NoOp,
     private val frames: Int = FRAMES,
     private val spanMs: Long = SPAN_MS,
@@ -66,7 +72,10 @@ class SurfaceScreenCapturer(
     }
 
     private suspend fun filmstrip(maxWidth: Int, maxHeight: Int): Bitmap? {
-        val (srcWidth, srcHeight) = withContext(Dispatchers.Main) { videoPlane.width to videoPlane.height }
+        val (srcWidth, srcHeight) = withContext(Dispatchers.Main) {
+            val source: View = videoTexture ?: videoPlane
+            source.width to source.height
+        }
         if (srcWidth <= 0 || srcHeight <= 0) {
             log.w(TAG, "No laid-out video plane to capture")
             return null
@@ -100,7 +109,7 @@ class SurfaceScreenCapturer(
         // whatever was last in the buffer.
         Canvas(bitmap).drawColor(Color.BLACK)
         val covered = opaque.any { it.isShown && it.alpha >= 1f }
-        if (!covered && !copyVideoInto(bitmap)) {
+        if (!covered && !copyVideoInto(bitmap, width, height)) {
             // Expected between videos, while the surface is being recreated, or with the
             // panel asleep. The overlays still go on, and the operator still learns
             // something: the house creative, the status line, or a black screen.
@@ -110,7 +119,14 @@ class SurfaceScreenCapturer(
         return bitmap
     }
 
-    private suspend fun copyVideoInto(bitmap: Bitmap): Boolean {
+    private suspend fun copyVideoInto(bitmap: Bitmap, width: Int, height: Int): Boolean {
+        videoTexture?.let { texture ->
+            if (!texture.isAvailable) return false
+            val frame = texture.getBitmap(width, height) ?: return false
+            Canvas(bitmap).drawBitmap(frame, 0f, 0f, null)
+            frame.recycle()
+            return true
+        }
         if (!videoPlane.holder.surface.isValid) return false
         val result = withTimeoutOrNull(COPY_TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
