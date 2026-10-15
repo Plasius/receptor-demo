@@ -40,6 +40,8 @@ export type AuthenticatedDevice = {
   fallbackMediaAssetId: string | null;
   locationId: string;
   locationName: string;
+  /** The screen's resolution from master data — chooses which rendition this device downloads. */
+  screen: { widthPx: number; heightPx: number };
 };
 
 export type DeviceAuthResult =
@@ -87,6 +89,7 @@ export async function authenticateDevice(req: Request): Promise<DeviceAuthResult
       fallbackMediaAssetId: device.location.network.fallbackMediaAssetId,
       locationId: device.locationId,
       locationName: device.location.name,
+      screen: { widthPx: device.resolutionWidth, heightPx: device.resolutionHeight },
     },
   };
 }

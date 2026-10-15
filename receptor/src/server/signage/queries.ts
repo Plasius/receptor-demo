@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
 import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
+import { pickForScreen, type Size } from "@/server/signage/rendition-pick";
 
 /**
  * Signage / CMS layer: loop maths, playlist resolution and device status.
@@ -341,7 +342,11 @@ export async function getDeviceNetwork(deviceId: string) {
  * per-screen slot and bound media. A campaign only plays on the screens it was
  * sold for — two screens on the same network can run different loops.
  */
-export async function getActiveCampaignsForLocation(locationId: string, date: Date): Promise<PlaylistBooking[]> {
+export async function getActiveCampaignsForLocation(
+  locationId: string,
+  date: Date,
+  screen: Size,
+): Promise<PlaylistBooking[]> {
   const rows = await prisma.campaignScreen.findMany({
     where: {
       locationId,
@@ -350,33 +355,15 @@ export async function getActiveCampaignsForLocation(locationId: string, date: Da
     include: {
       campaign: {
         include: {
-          mediaAsset: true,
-          media: { orderBy: { position: "asc" }, include: { mediaAsset: true } },
+          mediaAsset: { include: { renditions: true } },
+          media: { orderBy: { position: "asc" }, include: { mediaAsset: { include: { renditions: true } } } },
         },
       },
     },
     orderBy: { slotIndex: "asc" },
   });
 
-  const toSource = (m: {
-    id: string;
-    contentHash: string;
-    mimeType: string;
-    sizeBytes: number;
-    mediaType: string;
-    durationSec: number;
-    widthPx: number;
-    heightPx: number;
-  }): PlaylistMediaSource => ({
-    id: m.id,
-    contentHash: m.contentHash,
-    mimeType: m.mimeType,
-    sizeBytes: m.sizeBytes,
-    mediaType: m.mediaType,
-    durationSec: m.durationSec,
-    widthPx: m.widthPx,
-    heightPx: m.heightPx,
-  });
+  const toSource = (m: MediaWithRenditions) => mediaSourceForScreen(m, screen);
 
   return rows.map(({ slotIndex, campaign: c }) => ({
     id: c.id,
@@ -388,6 +375,40 @@ export async function getActiveCampaignsForLocation(locationId: string, date: Da
     mediaSequence: c.media.map((m) => toSource(m.mediaAsset)),
     mediaRotationLoops: c.mediaRotationLoops,
   }));
+}
+
+type MediaWithRenditions = PlaylistMediaSource & {
+  renditions: { id: string; contentHash: string; mimeType: string; sizeBytes: number; widthPx: number; heightPx: number }[];
+};
+
+/**
+ * The file one screen should download for a creative: the master or one of
+ * its renditions (server/signage/renditions.ts). `id` is the chosen file's
+ * own id — a rendition's id differs from its master's, so a player cache
+ * keyed by id never confuses the two.
+ */
+export function mediaSourceForScreen(m: MediaWithRenditions, screen: Size): PlaylistMediaSource {
+  const master: PlaylistMediaSource = {
+    id: m.id,
+    contentHash: m.contentHash,
+    mimeType: m.mimeType,
+    sizeBytes: m.sizeBytes,
+    mediaType: m.mediaType,
+    durationSec: m.durationSec,
+    widthPx: m.widthPx,
+    heightPx: m.heightPx,
+  };
+  const renditions = m.renditions.map((r) => ({
+    id: r.id,
+    contentHash: r.contentHash,
+    mimeType: r.mimeType,
+    sizeBytes: r.sizeBytes,
+    mediaType: m.mediaType,
+    durationSec: m.durationSec,
+    widthPx: r.widthPx,
+    heightPx: r.heightPx,
+  }));
+  return pickForScreen([master, ...renditions], screen);
 }
 
 /** Number of active devices on a network. */
@@ -444,6 +465,8 @@ export type MediaLibraryRow = {
   uploadedByName: string | null;
   usedBy: MediaUsage[];
   fallbackForNetworks: string[];
+  /** Smaller per-screen copies (e.g. "1080×1920"), largest first. */
+  renditions: string[];
 };
 
 /** Media library with usage, so an operator can see what a creative is bound to before deleting it. */
@@ -453,6 +476,7 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     include: {
       uploadedBy: true,
       fallbackForNetworks: { select: { name: true } },
+      renditions: { select: { widthPx: true, heightPx: true }, orderBy: { widthPx: "desc" } },
       campaigns: {
         where: { status: { in: ACTIVE_CAMPAIGN_STATUSES } },
         include: { network: { select: { name: true } }, _count: { select: { screens: true } } },
@@ -499,6 +523,7 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
       })),
     ],
     fallbackForNetworks: a.fallbackForNetworks.map((n) => n.name),
+    renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
   }));
 }
 
@@ -533,8 +558,9 @@ const CLOCK_DRIFT_WARNING_SEC = 60;
 /**
  * The player fleet with derived runtime state.
  *
- * The expected playlist version is resolved per screen (location): bookings
- * target individual screens, so two screens on one network can differ.
+ * The expected playlist version is resolved per screen (location) and screen
+ * size: bookings target individual screens, and each size gets its own
+ * renditions, so two devices can differ even on one network.
  */
 export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> {
   const devices = await prisma.device.findMany({
@@ -542,22 +568,24 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
     include: { location: { include: { network: true } } },
   });
 
-  const versionByLocation = new Map<string, string>();
+  const versionByScreen = new Map<string, string>();
+  const screenKey = (d: (typeof devices)[number]) => `${d.locationId}:${d.resolutionWidth}x${d.resolutionHeight}`;
   for (const d of devices) {
-    if (versionByLocation.has(d.locationId)) continue;
+    if (versionByScreen.has(screenKey(d))) continue;
     const network = d.location.network;
     const loop = {
       slotCount: network.slotCount,
       slotDurationSec: network.slotDurationSec,
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
-    const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(d.locationId, now), now);
-    versionByLocation.set(d.locationId, hashPlaylist(loop, slots));
+    const screen = { widthPx: d.resolutionWidth, heightPx: d.resolutionHeight };
+    const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(d.locationId, now, screen), now);
+    versionByScreen.set(screenKey(d), hashPlaylist(loop, slots));
   }
 
   return devices.map((d) => {
     const status = deriveDeviceStatus(d, now);
-    const currentPlaylistVersion = versionByLocation.get(d.locationId) ?? null;
+    const currentPlaylistVersion = versionByScreen.get(screenKey(d)) ?? null;
     return {
       id: d.id,
       assetId: d.assetId,
@@ -992,10 +1020,15 @@ export async function getDeviceBandwidthUsage(now: Date = new Date()): Promise<M
 
 /** A capture request the device has not picked up within this long is dropped — the screen is most likely offline. */
 export const SCREENSHOT_REQUEST_TTL_MS = 5 * 60 * 1000;
-/** A 320×180 JPEG is ~10–20 KB; anything near this cap is not what the player was asked to send. */
+/** The player keeps its JPEG under this by lowering quality; a larger body is refused. */
 export const SCREENSHOT_MAX_BYTES = 128 * 1024;
-export const SCREENSHOT_WIDTH_PX = 320;
-export const SCREENSHOT_HEIGHT_PX = 180;
+/**
+ * The box the player fits its image into. The player answers with a
+ * filmstrip — 4 frames over 2 seconds side by side — so portrait screens
+ * need a wide box for the frames to be legible.
+ */
+export const SCREENSHOT_WIDTH_PX = 960;
+export const SCREENSHOT_HEIGHT_PX = 540;
 
 /** The request id to hand to the device, or null when nothing is pending or the request has aged out. */
 export function pendingScreenshotRequestId(

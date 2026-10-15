@@ -29,6 +29,7 @@ type MediaRow = {
   durationSec: number;
   widthPx: number;
   heightPx: number;
+  renditions: string[];
   codecName: string | null;
   fps: number | null;
   contentHash: string;
@@ -263,6 +264,11 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                   </TableCell>
                   <TableCell>
                     {isInfo(a) ? "bármely" : `${a.widthPx}×${a.heightPx}`}
+                    {a.renditions.length > 0 && (
+                      <div className="text-xs text-muted-foreground" title="Kisebb képernyőknek készült változatok">
+                        + {a.renditions.join(", ")}
+                      </div>
+                    )}
                     {a.fps && <p className="text-xs text-muted-foreground">{a.fps.toFixed(0)} fps</p>}
                   </TableCell>
                   <TableCell>{a.durationSec} mp</TableCell>

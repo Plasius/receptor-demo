@@ -4,6 +4,7 @@ import { prisma } from "@/server/db/client";
 import { jobHandlers } from "@/server/jobs/handlers";
 import { enqueueJob } from "@/server/jobs/queue";
 import { logger } from "@/server/logger";
+import { enqueueRenditionJob } from "@/server/signage/renditions";
 
 const MAX_BATCH = 10;
 
@@ -183,6 +184,12 @@ export function startScheduler(): void {
 
   cron.schedule("0 7 * * *", () => {
     enqueueDeliveryRunRateCheck().catch((e) => logger.error({ err: e }, "teljesítés-vetítési hiba"));
+  });
+
+  // Hourly catch-up for per-screen renditions (uploads and device changes
+  // also enqueue it right away); a no-op when nothing is missing.
+  cron.schedule("15 * * * *", () => {
+    enqueueRenditionJob().catch((e) => logger.error({ err: e }, "rendition job hiba"));
   });
 
   // 8:00 — jóval a 2:00-s aggregálás után, hogy a purge sose előzze meg azt

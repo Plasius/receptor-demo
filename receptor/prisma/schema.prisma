@@ -607,8 +607,31 @@ model MediaAsset {
   playLogs            PlayLog[]
   fallbackForNetworks Network[]       @relation("NetworkFallbackMedia")
   campaignMedia       CampaignMedia[]
+  renditions          MediaRendition[]
 
   @@index([mediaType])
+}
+
+/// A smaller copy of a creative, encoded for screens below the master's
+/// resolution (e.g. Full HD for a 4K upload). Players download renditions
+/// by their own id, and a rendition is never modified after creation: a
+/// player cache keyed by id therefore always holds the right bytes. The
+/// playlist picks master or rendition per device from its resolution.
+model MediaRendition {
+  id           String     @id @default(cuid())
+  mediaAssetId String
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  widthPx      Int
+  heightPx     Int
+  contentHash  String
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  codecName    String?
+  fps          Float?
+  createdAt    DateTime   @default(now())
+
+  @@unique([mediaAssetId, widthPx, heightPx])
 }
 
 /// An ordered creative in a campaign's round-robin rotation (several videos

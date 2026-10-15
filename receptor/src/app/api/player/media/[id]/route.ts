@@ -18,7 +18,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const { id } = await params;
-  const asset = await prisma.mediaAsset.findUnique({ where: { id } });
+  // A playlist names either a master or one of its renditions (per-screen copies).
+  const asset =
+    (await prisma.mediaAsset.findUnique({ where: { id } })) ??
+    (await prisma.mediaRendition.findUnique({ where: { id } }));
   if (!asset) return NextResponse.json({ error: "Unknown media asset." }, { status: 404 });
 
   const response = await streamMediaAsset(req, asset);

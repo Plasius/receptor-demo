@@ -43,6 +43,8 @@ describe("getDeviceNetwork", () => {
   });
 });
 
+const UHD = { widthPx: 2160, heightPx: 3840 };
+
 describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () => {
   it("includes a booking on its start date and excludes it on its end date", async () => {
     const { network, location } = await networkWithDevice();
@@ -55,12 +57,12 @@ describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () =>
       endDate: d("2026-10-01"),
     });
 
-    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-01"))).toHaveLength(1);
-    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-30"))).toHaveLength(1);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-01"), UHD)).toHaveLength(1);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-30"), UHD)).toHaveLength(1);
     // End date is exclusive — this is the boundary that decides whether a
     // screen is still playing a finished campaign.
-    expect(await getActiveCampaignsForLocation(location.id, d("2026-10-01"))).toHaveLength(0);
-    expect(await getActiveCampaignsForLocation(location.id, d("2026-08-31"))).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-10-01"), UHD)).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-08-31"), UHD)).toHaveLength(0);
   });
 
   it("excludes cancelled bookings", async () => {
@@ -74,7 +76,7 @@ describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () =>
       endDate: d("2026-10-01"),
       status: "cancelled",
     });
-    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-15"))).toHaveLength(0);
+    expect(await getActiveCampaignsForLocation(location.id, d("2026-09-15"), UHD)).toHaveLength(0);
   });
 
   it("carries the bound media through to the playlist, with its content hash", async () => {
@@ -90,7 +92,7 @@ describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () =>
     });
     await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
 
-    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"));
+    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"), UHD);
     const slots = buildPlaylistSlots(
       { slotCount: network.slotCount, slotDurationSec: network.slotDurationSec, programmaticSlotIndex: null },
       bookings,
@@ -139,7 +141,7 @@ describe("end-to-end playlist resolution", () => {
       slotDurationSec: resolvedNetwork!.slotDurationSec,
       programmaticSlotIndex: resolvedNetwork!.programmaticSlotIndex,
     };
-    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"));
+    const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"), UHD);
     const slots = buildPlaylistSlots(loop, bookings, d("2026-09-15"));
 
     expect(slots).toHaveLength(6);
@@ -151,7 +153,7 @@ describe("end-to-end playlist resolution", () => {
     // otherwise players would re-download media on every poll.
     const again = buildPlaylistSlots(
       loop,
-      await getActiveCampaignsForLocation(location.id, d("2026-09-15")),
+      await getActiveCampaignsForLocation(location.id, d("2026-09-15"), UHD),
       d("2026-09-15"),
     );
     expect(hashPlaylist(loop, again)).toBe(hashPlaylist(loop, slots));
@@ -183,8 +185,8 @@ describe("per-screen playout", () => {
       endDate: d("2026-10-01"),
     });
 
-    const onA = await getActiveCampaignsForLocation(a.id, d("2026-09-15"));
-    const onB = await getActiveCampaignsForLocation(b.id, d("2026-09-15"));
+    const onA = await getActiveCampaignsForLocation(a.id, d("2026-09-15"), UHD);
+    const onB = await getActiveCampaignsForLocation(b.id, d("2026-09-15"), UHD);
     expect(onA.map((x) => [x.slotIndex, x.id]).sort()).toEqual([
       [0, onlyA.id],
       [1, both.id],

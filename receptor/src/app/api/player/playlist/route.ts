@@ -6,6 +6,7 @@ import {
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
+  mediaSourceForScreen,
   type PlaylistMedia,
 } from "@/server/signage/queries";
 import { hasCapability, INFO_CAPABILITY, INFO_MEDIA_TYPE } from "@/server/info/config";
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
 
-  const bookings = await getActiveCampaignsForLocation(device.locationId, now);
+  const bookings = await getActiveCampaignsForLocation(device.locationId, now, device.screen);
   const resolved = buildPlaylistSlots(loop, bookings, now);
   const playlistVersion = hashPlaylist(loop, resolved);
   // Info screens go only to builds that can draw them (see server/info/playlist.ts).
@@ -46,19 +47,13 @@ export async function GET(req: Request) {
 
   let fallbackMedia: PlaylistMedia | null = null;
   if (device.fallbackMediaAssetId) {
-    const asset = await prisma.mediaAsset.findUnique({ where: { id: device.fallbackMediaAssetId } });
+    const asset = await prisma.mediaAsset.findUnique({
+      where: { id: device.fallbackMediaAssetId },
+      include: { renditions: true },
+    });
     if (asset && (canRenderInfo || asset.mediaType !== INFO_MEDIA_TYPE)) {
-      fallbackMedia = {
-        id: asset.id,
-        url: `/api/player/media/${asset.id}`,
-        contentHash: asset.contentHash,
-        mimeType: asset.mimeType,
-        sizeBytes: asset.sizeBytes,
-        mediaType: asset.mediaType,
-        durationSec: asset.durationSec,
-        widthPx: asset.widthPx,
-        heightPx: asset.heightPx,
-      };
+      const file = mediaSourceForScreen(asset, device.screen);
+      fallbackMedia = { ...file, url: `/api/player/media/${file.id}` };
     }
   }
 

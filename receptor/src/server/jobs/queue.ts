@@ -14,7 +14,8 @@ export type JobType =
   | "scheduled_export"
   | "playlog_aggregate"
   | "delivery_runrate_check"
-  | "playlog_purge";
+  | "playlog_purge"
+  | "media_renditions";
 
 /** Job hozzáadása a sorhoz. `runAt` alapból azonnal esedékes. */
 export async function enqueueJob(

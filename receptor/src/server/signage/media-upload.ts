@@ -5,6 +5,7 @@ import { writeAuditLog } from "@/server/audit/log";
 import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
 import { normalizeVideo } from "@/server/creative-check/transcode";
+import { enqueueRenditionJob } from "@/server/signage/renditions";
 import type { ActionResult } from "@/server/signage/actions";
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -108,5 +109,8 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
   });
 
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "MediaAsset", entityId: asset.id });
+  // Smaller copies for screens below this resolution are made in the
+  // background (server/signage/renditions.ts); until then screens get the master.
+  await enqueueRenditionJob(asset.id);
   return { ok: true, notice };
 }

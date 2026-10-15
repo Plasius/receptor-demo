@@ -486,7 +486,7 @@ describe("on-demand screenshot", () => {
     await raise(device.id);
 
     const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
-    expect(hb.commands).toEqual([{ type: "screenshot", requestId: "req-1", width: 320, height: 180 }]);
+    expect(hb.commands).toEqual([{ type: "screenshot", requestId: "req-1", width: 960, height: 540 }]);
 
     const res = await screenshot(upload(secret, "req-1"));
     expect(res.status).toBe(200);
@@ -537,5 +537,116 @@ describe("on-demand screenshot", () => {
 
   it("requires a valid device credential", async () => {
     expect((await screenshot(upload("bogus", "req-1"))).status).toBe(401);
+  });
+});
+
+describe("per-screen renditions", () => {
+  /** A 2160×3840 master plus a 1080×1920 rendition, both with real files. */
+  async function masterWithRendition() {
+    const dir = mkdtempSync(path.join(tmpdir(), "receptor-rendition-test-"));
+    const file = (label: string) => {
+      const bytes = Buffer.from(`${label} ${randomUUID()}`, "utf-8");
+      const contentHash = createHash("sha256").update(bytes).digest("hex");
+      const storagePath = path.join(dir, `${contentHash}.mp4`);
+      writeFileSync(storagePath, bytes);
+      return { bytes, contentHash, storagePath, sizeBytes: bytes.length };
+    };
+    const m = file("uhd master");
+    const master = await prisma.mediaAsset.create({
+      data: {
+        filename: "master.mp4",
+        contentHash: m.contentHash,
+        mimeType: "video/mp4",
+        sizeBytes: m.sizeBytes,
+        storagePath: m.storagePath,
+        mediaType: "video",
+        durationSec: 10,
+        widthPx: 2160,
+        heightPx: 3840,
+      },
+    });
+    const r = file("fhd rendition");
+    const rendition = await prisma.mediaRendition.create({
+      data: {
+        mediaAssetId: master.id,
+        widthPx: 1080,
+        heightPx: 1920,
+        contentHash: r.contentHash,
+        mimeType: "video/mp4",
+        sizeBytes: r.sizeBytes,
+        storagePath: r.storagePath,
+      },
+    });
+    return { master, rendition, renditionBytes: r.bytes };
+  }
+
+  async function screenWithCampaign(resolution: { w: number; h: number }) {
+    const ctx = await registeredDevice();
+    await prisma.device.update({
+      where: { id: ctx.device.id },
+      data: { resolutionWidth: resolution.w, resolutionHeight: resolution.h },
+    });
+    const files = await masterWithRendition();
+    const client = await createTestClient();
+    const now = Date.now();
+    const campaign = await createTestBooking({
+      networkId: ctx.network.id,
+      clientId: client.id,
+      slotIndex: 0,
+      startDate: new Date(now - 24 * 3600_000),
+      endDate: new Date(now + 24 * 3600_000),
+    });
+    await prisma.campaign.update({ where: { id: campaign.id }, data: { mediaAssetId: files.master.id } });
+    return { ...ctx, ...files };
+  }
+
+  it("gives a Full HD screen the Full HD rendition, under the rendition's own id", async () => {
+    const { secret, rendition } = await screenWithCampaign({ w: 1080, h: 1920 });
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(body.slots[0].media).toMatchObject({
+      id: rendition.id,
+      url: `/api/player/media/${rendition.id}`,
+      contentHash: rendition.contentHash,
+      widthPx: 1080,
+      heightPx: 1920,
+    });
+  });
+
+  it("gives a UHD screen the master, and the two screens different playlist versions", async () => {
+    const uhd = await screenWithCampaign({ w: 2160, h: 3840 });
+    const body = await (await playlist(get(`${BASE}/playlist`, uhd.secret))).json();
+    expect(body.slots[0].media).toMatchObject({ id: uhd.master.id, widthPx: 2160, heightPx: 3840 });
+
+    // Same campaign data, Full HD screen size → a different file, so a different version.
+    await prisma.device.update({ where: { id: uhd.device.id }, data: { resolutionWidth: 1080, resolutionHeight: 1920 } });
+    const fhd = await (await playlist(get(`${BASE}/playlist`, uhd.secret))).json();
+    expect(fhd.playlistVersion).not.toBe(body.playlistVersion);
+  });
+
+  it("serves a rendition's bytes by its id", async () => {
+    const { secret, rendition, renditionBytes } = await screenWithCampaign({ w: 1080, h: 1920 });
+    const res = await media(get(`${BASE}/media/${rendition.id}`, secret), { params: Promise.resolve({ id: rendition.id }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe(`"${rendition.contentHash}"`);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(renditionBytes);
+  });
+
+  it("records proof of play against the creative when the player reports a rendition id", async () => {
+    const { secret, device, master, rendition } = await screenWithCampaign({ w: 1080, h: 1920 });
+    const hourStart = new Date(Date.now() - 3600_000);
+    hourStart.setUTCMinutes(0, 0, 0);
+    await playlog(
+      post(
+        `${BASE}/playlog`,
+        {
+          entries: [
+            { hourStart: hourStart.toISOString(), slotIndex: 0, playCount: 60, playedMs: 600000, mediaAssetId: rendition.id },
+          ],
+        },
+        secret,
+      ),
+    );
+    const row = await prisma.playLog.findFirstOrThrow({ where: { deviceId: device.id } });
+    expect(row.mediaAssetId).toBe(master.id);
   });
 });

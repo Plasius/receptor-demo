@@ -189,6 +189,15 @@ network can play different loops; the loop timing (slot count, length, start) is
 campaign = one spot on a set of screens). Both fields stay in the response so existing builds keep
 working; new code should read `campaignId`. `POST /api/player/playlog` accepts either.
 
+**Per-screen files (renditions).** `media` (and `mediaRotation`, `fallbackMedia`) is the file
+chosen for *this* device's screen resolution (Device master data in Receptor): a Full HD
+(1080×1920) screen gets a 1080×1920 H.264 copy, a UHD (2160×3840) screen the 2160×3840 master.
+`media.id` is that file's own id — a rendition's id differs from its creative's — and an id's
+bytes never change, so a cache keyed by `id` or by `contentHash` is always correct.
+`widthPx`/`heightPx` describe the file actually served. Report that same `id` as
+`mediaAssetId` in the play log; Receptor maps it back to the creative. Files are plain
+portrait; a landscape-plus-rotation variant is not produced by default.
+
 **Player responsibilities:**
 
 1. Compare `playlistVersion` with the locally stored one. If unchanged, do nothing until
@@ -276,7 +285,7 @@ key** — never act on the same `requestId` twice.
 
 ```jsonc
 "commands": [
-  { "type": "screenshot", "requestId": "b1c9…", "width": 320, "height": 180 }
+  { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 }
 ]
 ```
 
@@ -284,7 +293,9 @@ Unknown `type` values must be ignored (forward compatibility).
 
 #### `screenshot` → `POST /api/player/screenshot`
 
-Capture what is currently on screen, scale to `width × height`, encode as JPEG and upload:
+Capture what is currently on screen and upload one JPEG fitting `width × height`. The player
+sends a filmstrip: 4 frames taken over 2 seconds, side by side, so the operator can see whether
+the screen is moving (shown as "4 képkocka, 2 mp" on Lejátszók). Keep it under 128 KB.
 
 ```
 POST /api/player/screenshot
@@ -389,7 +400,8 @@ clock drift.
 
 ## 6. `GET /api/player/media/[id]`
 
-**Auth:** Bearer. Serves the file from `storage/media/`.
+**Auth:** Bearer. Serves the file from `storage/media/`. `id` is a creative's or a
+rendition's id, exactly as the playlist named it.
 
 - Supports `Range` (video seeking, resuming interrupted downloads) → `206 Partial Content`
 - `ETag` = the asset's `contentHash`; `If-None-Match` → `304`

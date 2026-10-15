@@ -215,30 +215,7 @@ function DeviceForm({
           </SelectContent>
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="resolutionWidth">Szélesség (px)</Label>
-          <Input
-            id="resolutionWidth"
-            name="resolutionWidth"
-            type="number"
-            min={1}
-            defaultValue={device?.resolutionWidth ?? 1920}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="resolutionHeight">Magasság (px)</Label>
-          <Input
-            id="resolutionHeight"
-            name="resolutionHeight"
-            type="number"
-            min={1}
-            defaultValue={device?.resolutionHeight ?? 1080}
-            required
-          />
-        </div>
-      </div>
+      <ResolutionFields width={device?.resolutionWidth} height={device?.resolutionHeight} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="serialNumber">Sorozatszám</Label>
@@ -530,7 +507,7 @@ function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolea
       }}
     >
       <DialogTrigger render={<Button variant="outline" size="sm">Képernyőkép</Button>} />
-      <DialogContent>
+      <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Képernyőkép — {device.assetId}</DialogTitle>
         </DialogHeader>
@@ -547,7 +524,7 @@ function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolea
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          {status?.capturedAt ? `Készült: ${formatDateTime(status.capturedAt)}` : "—"}
+          {status?.capturedAt ? `4 képkocka, 2 mp · készült: ${formatDateTime(status.capturedAt)}` : "—"}
           {status?.pendingSince &&
             ` · Kérés függőben (${formatDateTime(status.pendingSince)}) — az eszköz a következő életjelnél válaszol, utána Frissítés.`}
         </p>
@@ -901,6 +878,74 @@ export function DevicesSection({
           <code className="block break-all rounded-md bg-muted p-3 font-mono text-sm">{tokenDialog?.token}</code>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** The two screen sizes the fleet uses; each gets its own renditions of every creative. */
+const SCREEN_PRESETS = [
+  { label: "Full HD álló", widthPx: 1080, heightPx: 1920 },
+  { label: "UHD álló", widthPx: 2160, heightPx: 3840 },
+];
+
+/**
+ * Screen resolution: decides which copy of each creative this screen
+ * downloads (a Full HD screen never gets the 4K file).
+ */
+function ResolutionFields({ width, height }: { width?: number; height?: number }) {
+  const [w, setW] = useState(String(width ?? 1080));
+  const [h, setH] = useState(String(height ?? 1920));
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label>Képernyő felbontása</Label>
+        {SCREEN_PRESETS.map((p) => {
+          const active = w === String(p.widthPx) && h === String(p.heightPx);
+          return (
+            <Button
+              key={p.label}
+              type="button"
+              size="sm"
+              variant={active ? "default" : "outline"}
+              onClick={() => {
+                setW(String(p.widthPx));
+                setH(String(p.heightPx));
+              }}
+            >
+              {p.label} ({p.widthPx}×{p.heightPx})
+            </Button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="resolutionWidth">Szélesség (px)</Label>
+          <Input
+            id="resolutionWidth"
+            name="resolutionWidth"
+            type="number"
+            min={1}
+            value={w}
+            onChange={(e) => setW(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="resolutionHeight">Magasság (px)</Label>
+          <Input
+            id="resolutionHeight"
+            name="resolutionHeight"
+            type="number"
+            min={1}
+            value={h}
+            onChange={(e) => setH(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Ehhez igazítjuk a letöltött kreatívot: Full HD képernyő a Full HD változatot kapja, nem a 4K-t.
+      </p>
     </div>
   );
 }

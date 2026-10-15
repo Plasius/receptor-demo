@@ -228,7 +228,10 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     slotDurationSec: network.slotDurationSec,
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now), now);
+  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now, {
+      widthPx: device.resolutionWidth,
+      heightPx: device.resolutionHeight,
+    }), now);
   const playlistVersion = hashPlaylist(loop, slots);
   const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
 

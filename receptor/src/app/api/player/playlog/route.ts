@@ -78,6 +78,12 @@ export async function POST(req: Request) {
     if (entry.mediaAssetId) {
       const mediaAsset = await prisma.mediaAsset.findUnique({ where: { id: entry.mediaAssetId } });
       if (mediaAsset) mediaAssetId = mediaAsset.id;
+      else {
+        // The playlist's media id is a rendition's id when the screen got a
+        // smaller copy; proof of play is recorded against the creative itself.
+        const rendition = await prisma.mediaRendition.findUnique({ where: { id: entry.mediaAssetId } });
+        if (rendition) mediaAssetId = rendition.mediaAssetId;
+      }
     }
 
     const existing = await prisma.playLog.findUnique({
