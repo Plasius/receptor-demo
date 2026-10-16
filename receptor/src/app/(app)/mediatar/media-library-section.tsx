@@ -4,14 +4,13 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Upload, Play, Info } from "lucide-react";
-import { deleteMediaAction, setNetworkFallbackMediaAction, type ActionResult } from "@/server/signage/actions";
+import { deleteMediaAction, type ActionResult } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
@@ -43,10 +42,8 @@ type MediaRow = {
     campaignTitle: string | null;
     rotation: boolean;
   }[];
-  fallbackForNetworks: string[];
 };
 
-type NetworkRow = { id: string; name: string; fallbackMediaAssetId: string | null };
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -62,7 +59,7 @@ function previewUrl(id: string): string {
   return `/api/media/${id}`;
 }
 
-export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; networks: NetworkRow[] }) {
+export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
   const [pending, startTransition] = useTransition();
   const [isImage, setIsImage] = useState(false);
   const [preview, setPreview] = useState<MediaRow | null>(null);
@@ -96,14 +93,6 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
     startTransition(async () => {
       const result = await deleteMediaAction(id);
       if (result.ok) toast.success("Kreatív törölve.");
-      else toast.error(result.error);
-    });
-  }
-
-  function handleFallback(networkId: string, mediaAssetId: string) {
-    startTransition(async () => {
-      const result = await setNetworkFallbackMediaAction(networkId, mediaAssetId);
-      if (result.ok) toast.success("Tartalék kreatív beállítva.");
       else toast.error(result.error);
     });
   }
@@ -152,40 +141,6 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Hálózatonkénti tartalék kreatív</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Ez megy az eladatlan slotokon és a fel nem töltött programmatic sloton. Enélkül fekete képernyő megy, ami
-            egy üzletben elromlott kijelzőnek látszik, nem üres inventárnak.
-          </p>
-          {networks.map((n) => (
-            <div key={n.id} className="flex items-center gap-3">
-              <span className="w-40 text-sm font-medium">{n.name}</span>
-              <Select
-                items={{ "": "— nincs —", ...Object.fromEntries(assets.map((a) => [a.id, a.filename])) }}
-                value={n.fallbackMediaAssetId ?? ""}
-                onValueChange={(v) => handleFallback(n.id, String(v ?? ""))}
-                disabled={pending}
-              >
-                <SelectTrigger className="w-80">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">— nincs —</SelectItem>
-                  {assets.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.filename}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>
@@ -296,21 +251,13 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                         Archivált
                       </Badge>
                     ) : (
-                      a.usedBy.length === 0 &&
-                      a.fallbackForNetworks.length === 0 && (
-                        <span className="text-muted-foreground">— nincs használatban —</span>
-                      )
+                      a.usedBy.length === 0 && <span className="text-muted-foreground">— nincs használatban —</span>
                     )}
                     {a.usedBy.map((u) => (
                       <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
                         {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} · {u.screenCount}{" "}
                         képernyő
                         {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
-                      </p>
-                    ))}
-                    {a.fallbackForNetworks.map((n) => (
-                      <p key={n} className="text-xs">
-                        <Badge variant="secondary">tartalék</Badge> {n}
                       </p>
                     ))}
                   </TableCell>

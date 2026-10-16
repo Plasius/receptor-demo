@@ -95,11 +95,13 @@ describe("withoutInfoScreens (players without info-v1)", () => {
     ...over,
   });
 
-  it("turns a slot that only has the info screen into an empty slot (house creative plays)", () => {
-    const [s] = withoutInfoScreens([slot({ media: media("i", "info") })]);
-    expect(s.kind).toBe("empty");
-    expect(s.bookingId).toBeNull();
-    expect(s.media).toBeNull();
+  it("leaves out a slot that only has the info screen and packs the rest", () => {
+    const out = withoutInfoScreens([
+      slot({ media: media("i", "info") }),
+      { ...slot({ media: media("v", "video") }), slotIndex: 1, startOffsetSec: 10 },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ slotIndex: 1, startOffsetSec: 0 });
   });
 
   it("drops the info item from a rotation and keeps the rest", () => {
@@ -116,7 +118,7 @@ describe("withoutInfoScreens (players without info-v1)", () => {
 
   it("leaves ordinary slots untouched", () => {
     const original = slot({ media: media("v", "video") });
-    expect(withoutInfoScreens([original])[0]).toBe(original);
+    expect(withoutInfoScreens([original])[0]).toEqual(original);
   });
 });
 

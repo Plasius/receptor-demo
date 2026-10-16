@@ -4,6 +4,7 @@ import {
   computeExpectedPlayCount,
   computeDeliveryRatio,
   buildPlaylistSlots,
+  loopDurationOf,
   hashPlaylist,
   checkHourStart,
   deriveDeviceStatus,
@@ -87,48 +88,65 @@ describe("computeDeliveryRatio", () => {
 });
 
 describe("buildPlaylistSlots", () => {
-  const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: 5 };
+  const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: null };
+  const at = (slots: ReturnType<typeof buildPlaylistSlots>, slotIndex: number) =>
+    slots.find((s) => s.slotIndex === slotIndex);
 
-  it("produces one entry per slot with cumulative offsets covering the loop", () => {
-    const slots = buildPlaylistSlots(loop, [], NOW);
-    expect(slots).toHaveLength(6);
-    expect(slots.map((s) => s.startOffsetSec)).toEqual([0, 10, 20, 30, 40, 50]);
-    expect(slots.every((s) => s.durationSec === 10)).toBe(true);
+  it("leaves out unbooked slots and packs the rest back to back", () => {
+    const bookings: PlaylistBooking[] = [
+      booking({ id: "bk0", slotIndex: 0, campaignId: null, mediaAsset: media("m0", "sha256:000") }),
+      booking({ id: "bk4", slotIndex: 4, campaignId: null, mediaAsset: media("m4", "sha256:444") }),
+      booking({ id: "bk5", slotIndex: 5, campaignId: null, mediaAsset: media("m5", "sha256:555") }),
+    ];
+    const slots = buildPlaylistSlots(loop, bookings, NOW);
+    expect(slots.map((s) => s.slotIndex)).toEqual([0, 4, 5]); // network slot numbers kept for proof of play
+    expect(slots.map((s) => s.startOffsetSec)).toEqual([0, 10, 20]);
+    expect(slots.some((s) => s.kind === "empty")).toBe(false);
+    expect(loopDurationOf(slots)).toBe(30);
   });
 
-  it("marks the reserved index programmatic and other unsold slots empty", () => {
+  it("with nothing booked, sends no slots — nothing is filled in automatically", () => {
     const slots = buildPlaylistSlots(loop, [], NOW);
-    expect(slots[5].kind).toBe("programmatic");
-    expect(slots[0].kind).toBe("empty");
-    expect(slots[5].media).toBeNull();
+    expect(slots).toEqual([]);
+    expect(loopDurationOf(slots)).toBe(0);
+  });
+
+  it("keeps the reserved programmatic slot even when unsold", () => {
+    const withSsp: NetworkLoop = { ...loop, programmaticSlotIndex: 5 };
+    const slots = buildPlaylistSlots(withSsp, [booking({ id: "bk1", slotIndex: 1, campaignId: null, mediaAsset: null })], NOW);
+    expect(slots.map((s) => [s.slotIndex, s.kind])).toEqual([
+      [1, "direct"],
+      [5, "programmatic"],
+    ]);
   });
 
   it("marks booked slots direct and attaches the bound media with a player URL", () => {
     const bookings: PlaylistBooking[] = [
       booking({ id: "bk1", slotIndex: 1, campaignId: "cmp1", mediaAsset: media("m1", "sha256:aaa") }),
     ];
-    const slots = buildPlaylistSlots(loop, bookings, NOW);
-    expect(slots[1].kind).toBe("direct");
-    expect(slots[1].bookingId).toBe("bk1");
-    expect(slots[1].campaignId).toBe("cmp1");
-    expect(slots[1].media?.url).toBe("/api/player/media/m1");
-    expect(slots[1].media?.contentHash).toBe("sha256:aaa");
+    const slot = at(buildPlaylistSlots(loop, bookings, NOW), 1)!;
+    expect(slot.kind).toBe("direct");
+    expect(slot.bookingId).toBe("bk1");
+    expect(slot.campaignId).toBe("cmp1");
+    expect(slot.media?.url).toBe("/api/player/media/m1");
+    expect(slot.media?.contentHash).toBe("sha256:aaa");
   });
 
   it("serves a booked slot even on the programmatic index — sold revenue must still play", () => {
+    const withSsp: NetworkLoop = { ...loop, programmaticSlotIndex: 5 };
     const bookings: PlaylistBooking[] = [
       booking({ id: "bk5", slotIndex: 5, campaignId: null, mediaAsset: media("m5", "sha256:eee") }),
     ];
-    const slots = buildPlaylistSlots(loop, bookings, NOW);
-    expect(slots[5].kind).toBe("direct");
-    expect(slots[5].bookingId).toBe("bk5");
+    const slot = at(buildPlaylistSlots(withSsp, bookings, NOW), 5)!;
+    expect(slot.kind).toBe("direct");
+    expect(slot.bookingId).toBe("bk5");
   });
 
   it("keeps a booking without media as a direct slot with null media, so the player can fall back", () => {
     const bookings: PlaylistBooking[] = [booking({ id: "bk2", slotIndex: 2, campaignId: null, mediaAsset: null })];
-    const slots = buildPlaylistSlots(loop, bookings, NOW);
-    expect(slots[2].kind).toBe("direct");
-    expect(slots[2].media).toBeNull();
+    const slot = at(buildPlaylistSlots(loop, bookings, NOW), 2)!;
+    expect(slot.kind).toBe("direct");
+    expect(slot.media).toBeNull();
   });
 
   it("ignores bookings pointing outside the configured slot range", () => {
@@ -136,7 +154,6 @@ describe("buildPlaylistSlots", () => {
       booking({ id: "stale", slotIndex: 9, campaignId: null, mediaAsset: media("m9", "sha256:zzz") }),
     ];
     const slots = buildPlaylistSlots(loop, bookings, NOW);
-    expect(slots).toHaveLength(6);
     expect(slots.some((s) => s.bookingId === "stale")).toBe(false);
   });
 });
@@ -170,6 +187,12 @@ describe("hashPlaylist", () => {
       buildPlaylistSlots(loop, [{ ...bookings[0], mediaAsset: media("m1", "sha256:CHANGED") }], NOW),
     );
     expect(after).not.toBe(before);
+  });
+
+  it("changes when the loop is re-packed (a slot sold or freed elsewhere)", () => {
+    const one = hashPlaylist(loop, buildPlaylistSlots(loop, bookings, NOW));
+    const extra = booking({ id: "bk0", slotIndex: 0, campaignId: null, mediaAsset: media("m0", "sha256:000") });
+    expect(hashPlaylist(loop, buildPlaylistSlots(loop, [extra, ...bookings], NOW))).not.toBe(one);
   });
 
   it("changes when a slot is sold or freed", () => {
@@ -289,7 +312,7 @@ describe("selectRotatingMediaIndex (round-robin creatives in one slot)", () => {
 });
 
 describe("buildPlaylistSlots with a rotation list", () => {
-  const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: 5 };
+  const loop: NetworkLoop = { slotCount: 6, slotDurationSec: 10, programmaticSlotIndex: null };
   const rotationStart = d("2026-09-01T00:00:00.000Z");
 
   it("serves the rotation's current item instead of the legacy single mediaAsset", () => {
@@ -302,11 +325,11 @@ describe("buildPlaylistSlots with a rotation list", () => {
       mediaSequence: [media("m1", "sha256:aaa"), media("m2", "sha256:bbb")],
       mediaRotationLoops: 1,
     };
-    // Loop is 60s (6x10), so item 0 for the first 60s.
-    const first = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:30.000Z"));
+    // Only slot 0 is booked, so the packed loop is 10 s: item 0 for the first 10 s.
+    const first = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:05.000Z"));
     expect(first[0].media?.contentHash).toBe("sha256:aaa");
 
-    const second = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:01:30.000Z"));
+    const second = buildPlaylistSlots(loop, [rotating], d("2026-09-01T00:00:15.000Z"));
     expect(second[0].media?.contentHash).toBe("sha256:bbb");
   });
 

@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/server/db/client";
 import { authenticateDevice } from "@/server/signage/player-auth";
 import {
   getActiveCampaignsForLocation,
   buildPlaylistSlots,
   hashPlaylist,
   computePlaysPerHourPerSlot,
-  mediaSourceForScreen,
-  type PlaylistMedia,
+  loopDurationOf,
 } from "@/server/signage/queries";
-import { hasCapability, INFO_CAPABILITY, INFO_MEDIA_TYPE } from "@/server/info/config";
+import { hasCapability, INFO_CAPABILITY } from "@/server/info/config";
 import { withoutInfoScreens } from "@/server/info/playlist";
 
 /** How often a player should re-poll. Server-controlled so the cadence can be tuned without an app release. */
@@ -45,34 +43,22 @@ export async function GET(req: Request) {
   const canRenderInfo = hasCapability(req.headers.get("x-player-capabilities"), INFO_CAPABILITY);
   const slots = canRenderInfo ? resolved : withoutInfoScreens(resolved);
 
-  let fallbackMedia: PlaylistMedia | null = null;
-  if (device.fallbackMediaAssetId) {
-    const asset = await prisma.mediaAsset.findUnique({
-      where: { id: device.fallbackMediaAssetId },
-      include: { renditions: true },
-    });
-    if (asset && (canRenderInfo || asset.mediaType !== INFO_MEDIA_TYPE)) {
-      const file = mediaSourceForScreen(asset, device.screen);
-      fallbackMedia = { ...file, url: `/api/player/media/${file.id}` };
-    }
-  }
-
   return NextResponse.json({
     playlistVersion,
     generatedAt: now.toISOString(),
     serverTime: now.toISOString(),
     nextPollSeconds: NEXT_POLL_SECONDS,
+    // The packed loop: unbooked slots are left out (buildPlaylistSlots), so
+    // these describe what the screen actually plays, not the network's grid.
+    // Nothing booked → no slots at all; nothing is filled in automatically.
     loop: {
-      slotCount: loop.slotCount,
+      slotCount: slots.length,
       slotDurationSec: loop.slotDurationSec,
-      loopDurationSec: loop.slotCount * loop.slotDurationSec,
-      playsPerHourPerSlot: computePlaysPerHourPerSlot(loop.slotCount, loop.slotDurationSec),
+      loopDurationSec: loopDurationOf(slots),
+      playsPerHourPerSlot: computePlaysPerHourPerSlot(slots.length, loop.slotDurationSec),
     },
-    // A slot with no media of its own carries the network's fallback so the
-    // player never has to decide what to show on empty inventory.
-    slots: slots.map((slot) => ({
-      ...slot,
-      fallbackMedia: slot.media ? null : fallbackMedia,
-    })),
+    // fallbackMedia stays in the wire format for older builds but is always
+    // null: there is no house creative; a placeholder is booked explicitly.
+    slots: slots.map((slot) => ({ ...slot, fallbackMedia: null })),
   });
 }

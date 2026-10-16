@@ -119,11 +119,6 @@ model Network {
   /// "5 direct + 1 programmatic" rule so slotCount stays configurable per
   /// network (REQ-M13-02) — Demobox is 6x10s, Mallscreen is 4x15s.
   programmaticSlotIndex Int?
-  /// House/filler creative played on unsold slots and on the programmatic slot
-  /// when the SSP returns nothing. Without it those slots go black, which in a
-  /// retail venue reads as a broken screen rather than as empty inventory.
-  fallbackMediaAssetId  String?
-  fallbackMediaAsset    MediaAsset? @relation("NetworkFallbackMedia", fields: [fallbackMediaAssetId], references: [id], onDelete: SetNull)
   active                Boolean     @default(true)
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
@@ -612,7 +607,6 @@ model MediaAsset {
 
   campaigns           Campaign[]
   playLogs            PlayLog[]
-  fallbackForNetworks Network[]       @relation("NetworkFallbackMedia")
   campaignMedia       CampaignMedia[]
   renditions          MediaRendition[]
 

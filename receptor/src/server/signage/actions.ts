@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
-import { revalidateMasterData } from "@/lib/revalidate-masterdata";
 import { saveFile } from "@/server/storage/adapter";
 import { randomUUID } from "node:crypto";
 import {
@@ -89,7 +88,6 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
     include: {
       // Archived (ended) campaigns no longer download anything: they don't block.
       campaigns: { where: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } }, select: { id: true } },
-      fallbackForNetworks: { select: { name: true } },
       // A media asset used inside a rotation list (CampaignMedia) must block
       // deletion the same as the single-asset case — a hole mid-rotation is a
       // playout bug, not a graceful degradation.
@@ -105,36 +103,12 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
   if (referencing > 0) {
     return { ok: false, error: `Nem törölhető: ${referencing} futó kampányhoz van rendelve.` };
   }
-  if (asset.fallbackForNetworks.length > 0) {
-    return {
-      ok: false,
-      error: `Nem törölhető: tartalék kreatív a(z) ${asset.fallbackForNetworks.map((n) => n.name).join(", ")} hálózaton.`,
-    };
-  }
 
   // The row goes; the file stays on disk. Play logs may still reference this
   // asset id as evidence, and the file is small and content-addressed.
   await prisma.mediaAsset.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "MediaAsset", entityId: id });
   revalidatePath("/mediatar");
-  return { ok: true };
-}
-
-/** Sets (or clears, with an empty value) the house creative played on a network's unsold slots. */
-export async function setNetworkFallbackMediaAction(networkId: string, mediaAssetId: string): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const network = await prisma.network.findUnique({ where: { id: networkId } });
-  if (!network) return { ok: false, error: "Nincs ilyen hálózat." };
-
-  const value = mediaAssetId || null;
-  if (value && !(await prisma.mediaAsset.findUnique({ where: { id: value } }))) {
-    return { ok: false, error: "Nincs ilyen médiaelem." };
-  }
-
-  await prisma.network.update({ where: { id: networkId }, data: { fallbackMediaAssetId: value } });
-  await writeAuditLog({ userId: actor.id, action: "update", entityType: "Network", entityId: networkId });
-  revalidatePath("/mediatar");
-  revalidateMasterData();
   return { ok: true };
 }
 
@@ -234,7 +208,8 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
       heightPx: device.resolutionHeight,
     }), now);
   const playlistVersion = hashPlaylist(loop, slots);
-  const perHour = Math.round(computePlaysPerHourPerSlot(network.slotCount, network.slotDurationSec));
+  // Plays per hour of the loop this screen really runs (empty slots dropped).
+  const perHour = Math.round(computePlaysPerHourPerSlot(slots.length, network.slotDurationSec));
 
   // Present as a registered, healthy player so the fleet view is coherent —
   // otherwise the row reads "not registered" while reporting telemetry.

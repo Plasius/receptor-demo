@@ -99,9 +99,10 @@ describe("getActiveCampaignsForLocation (half-open [startDate, endDate))", () =>
       d("2026-09-15"),
     );
 
-    expect(slots[2].kind).toBe("direct");
-    expect(slots[2].media?.contentHash).toBe(media.contentHash);
-    expect(slots[2].media?.url).toBe(`/api/player/media/${media.id}`);
+    const slot = slots.find((s) => s.slotIndex === 2)!;
+    expect(slot.kind).toBe("direct");
+    expect(slot.media?.contentHash).toBe(media.contentHash);
+    expect(slot.media?.url).toBe(`/api/player/media/${media.id}`);
   });
 });
 
@@ -119,7 +120,7 @@ describe("countActiveDevices", () => {
 });
 
 describe("end-to-end playlist resolution", () => {
-  it("resolves a mixed loop: sold slots, an empty slot and the reserved programmatic slot", async () => {
+  it("resolves a mixed loop: sold slot plus the reserved programmatic slot, unsold slots left out", async () => {
     const { network, location, device } = await networkWithDevice();
     const client = await createTestClient();
     const media = await createTestMediaAsset();
@@ -144,10 +145,11 @@ describe("end-to-end playlist resolution", () => {
     const bookings = await getActiveCampaignsForLocation(location.id, d("2026-09-15"), UHD);
     const slots = buildPlaylistSlots(loop, bookings, d("2026-09-15"));
 
-    expect(slots).toHaveLength(6);
-    expect(slots[0].kind).toBe("direct");
-    expect(slots[1].kind).toBe("empty");
-    expect(slots[5].kind).toBe("programmatic");
+    // Unsold slots 1–4 are left out; the programmatic reservation stays.
+    expect(slots.map((s) => [s.slotIndex, s.kind, s.startOffsetSec])).toEqual([
+      [0, "direct", 0],
+      [5, "programmatic", 10],
+    ]);
 
     // The hash must be reproducible from a second independent resolution,
     // otherwise players would re-download media on every poll.

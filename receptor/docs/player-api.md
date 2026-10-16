@@ -118,7 +118,17 @@ The server resolves the loop geometry from the device's network (`Device → Loc
 then builds the slot list from the bookings **on the device's own screen** (`BookingScreen` rows
 for its location, whose `Booking` is valid for the current day: `status != cancelled`,
 `startDate <= today < endDate`). Bookings are sold per screen, so two screens in the same
-network can play different loops; the loop timing (slot count, length, start) is still shared.
+network can play different loops.
+
+**Only booked slots are sent.** Unbooked slots are left out and the remaining ones are packed
+back to back: `startOffsetSec` runs 0, 10, 20… and `loopDurationSec` = slot length × slots
+sent. A screen with three campaigns loops every 30 s, so every advertiser plays more often;
+the network's slot count (6) is only the maximum. `slotIndex` keeps the network slot number
+(play logs are keyed on it), so indexes may have gaps. Nothing is filled in automatically —
+there is no house creative; a placeholder such as the infotainment screen plays only where it
+is booked as a campaign. **With nothing booked, `slots` is an empty list** (`slotCount` 0,
+`loopDurationSec` 0): show nothing / keep the screen dark until the next poll. A configured
+programmatic slot is the one exception — it is kept even when unsold (section 7).
 
 ```jsonc
 // 200 response
@@ -128,10 +138,10 @@ network can play different loops; the loop timing (slot count, length, start) is
   "serverTime": "2026-09-01T10:00:00.000Z",
   "nextPollSeconds": 300,
   "loop": {
-    "slotCount": 6,
+    "slotCount": 6,                     // slots sent (booked), not the network maximum
     "slotDurationSec": 10,
-    "loopDurationSec": 60,
-    "playsPerHourPerSlot": 60           // 3600 / loopDurationSec
+    "loopDurationSec": 60,              // 10 × slotCount
+    "playsPerHourPerSlot": 60           // 3600 / loopDurationSec (0 when nothing is booked)
   },
   "slots": [
     {
@@ -169,18 +179,11 @@ network can play different loops; the loop timing (slot count, length, start) is
       "bookingId": null,
       "campaignId": null,
       "media": null,
-      // Per-network house creative (Network.fallbackMediaAssetId), returned on
-      // every slot that has no media of its own. null when unconfigured.
-      "fallbackMedia": { /* same shape as "media" */ }
-    },
-    {
-      "slotIndex": 2,
-      "startOffsetSec": 20,
-      "durationSec": 10,
-      "kind": "empty",                  // unsold slot
-      "media": null,
-      "fallbackMedia": { /* … */ }
+      // Always null: the house creative was removed (no automatic fill).
+      // Kept in the format so existing builds parse unchanged.
+      "fallbackMedia": null
     }
+    // No "empty" slots: unbooked slots are left out of the list.
   ]
 }
 ```
@@ -189,7 +192,7 @@ network can play different loops; the loop timing (slot count, length, start) is
 campaign = one spot on a set of screens). Both fields stay in the response so existing builds keep
 working; new code should read `campaignId`. `POST /api/player/playlog` accepts either.
 
-**Per-screen files (renditions).** `media` (and `mediaRotation`, `fallbackMedia`) is the file
+**Per-screen files (renditions).** `media` (and `mediaRotation`) is the file
 chosen for *this* device's screen resolution (Device master data in Receptor): a Full HD
 (1080×1920) screen gets a 1080×1920 H.264 copy, a UHD (2160×3840) screen the 2160×3840 master.
 `media.id` is that file's own id — a rendition's id differs from its creative's — and an id's
@@ -204,10 +207,10 @@ portrait; a landscape-plus-rotation variant is not produced by default.
    the next poll.
 2. On change: download every missing asset, verify `contentHash`, and switch to the new loop
    **only after all downloads succeed**. Never switch to a partially downloaded playlist.
-3. Play the loop continuously and cyclically in `slotIndex` order.
-4. On `empty` slots and on `programmatic` slots the SSP did not fill, play `fallbackMedia`
-   if present, otherwise show black for the slot duration. **Loop timing must not drift** —
-   play accounting depends on it.
+3. Play the loop continuously and cyclically in the order sent (`startOffsetSec`).
+4. A `programmatic` slot the SSP did not fill shows black for the slot duration (there is no
+   `fallbackMedia`). An empty slot list means nothing is booked: show nothing. **Loop timing
+   must not drift** — play accounting depends on it.
 
 `nextPollSeconds` is server-controlled (default 300). The player must honour it rather than
 a hardcoded interval.
@@ -415,14 +418,14 @@ never enter the loop with corrupted media.
 
 ## 6a. Info screen (`mediaType: "info"`) and `GET /api/player/info`
 
-An info screen is a house creative the **player draws itself** — date and name day, weather,
+An info screen is our own creative the **player draws itself** — date and name day, weather,
 air quality, BKK disruptions near the screen, an optional QR band — instead of playing a file.
 It is booked, rotated, hashed and play-logged exactly like any creative; only `mediaType` differs.
 
 **Capability gate.** A player that can render it sends `X-Player-Capabilities: info-v1` on
 `GET /api/player/playlist` (comma-separated list; future capabilities append). Without it, the
-server removes info items from the loop: a slot left with nothing becomes `empty` (the player
-shows `fallbackMedia`), a rotation keeps its other items. `playlistVersion` is the same either way.
+server removes info items from the loop: a slot left with nothing is left out (the rest is
+packed), a rotation keeps its other items. `playlistVersion` is the same either way.
 
 **The media item.** `mediaType: "info"`, `mimeType: "application/vnd.receptor.info+json"`.
 Download and verify it like any asset (`/api/player/media/[id]`, `contentHash`); the body is the
@@ -496,7 +499,7 @@ Consequences for this design:
    which later supports revenue reconciliation.
 3. **Known gap:** Broadsign's exact `confirm_playback` field names and timing requirements
    are not public — they require a Broadsign account and API key. Until then slot 6 exists in
-   the schema via `programmaticSlotIndex` and the player shows `fallbackMedia`.
+   the schema via `programmaticSlotIndex` and the player shows black in it.
    **Obtain the Broadsign Air API documentation before starting this integration.**
 
 ---

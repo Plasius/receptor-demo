@@ -127,12 +127,10 @@ describe("listMediaAssets", () => {
       endDate: d("2099-10-01"), // still running: an ended (archived) campaign no longer counts
     });
     await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
-    await prisma.network.update({ where: { id: network.id }, data: { fallbackMediaAssetId: media.id } });
 
     const row = (await listMediaAssets()).find((a) => a.id === media.id)!;
     expect(row.usedBy).toHaveLength(1);
     expect(row.usedBy[0].bookingId).toBe(booking.id);
-    expect(row.fallbackForNetworks).toContain(network.name);
   });
 
   it("archives a creative once all its campaigns are over, but not a never-used one", async () => {

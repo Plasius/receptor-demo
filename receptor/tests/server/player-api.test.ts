@@ -152,14 +152,35 @@ describe("player authentication", () => {
 });
 
 describe("GET /api/player/playlist", () => {
-  it("returns one slot per configured slot with contiguous offsets", async () => {
+  it("with nothing booked, returns no slots and an empty loop — no automatic fill", async () => {
     const { secret } = await registeredDevice();
     const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
 
-    expect(body.slots).toHaveLength(6);
-    expect(body.loop).toMatchObject({ slotCount: 6, slotDurationSec: 10, loopDurationSec: 60, playsPerHourPerSlot: 60 });
-    expect(body.slots.map((s: { startOffsetSec: number }) => s.startOffsetSec)).toEqual([0, 10, 20, 30, 40, 50]);
+    expect(body.slots).toEqual([]);
+    expect(body.loop).toMatchObject({ slotCount: 0, slotDurationSec: 10, loopDurationSec: 0, playsPerHourPerSlot: 0 });
     expect(typeof body.nextPollSeconds).toBe("number");
+  });
+
+  it("leaves unbooked slots out: two bookings make a 20 s loop, each played 180 times an hour", async () => {
+    const { secret, network } = await registeredDevice();
+    const client = await createTestClient();
+    for (const slotIndex of [1, 4]) {
+      await createTestBooking({
+        networkId: network.id,
+        clientId: client.id,
+        slotIndex,
+        startDate: new Date(Date.now() - 86_400_000),
+        endDate: new Date(Date.now() + 86_400_000),
+      });
+    }
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+
+    expect(body.slots.map((s: { slotIndex: number; startOffsetSec: number; kind: string }) => [s.slotIndex, s.startOffsetSec, s.kind])).toEqual([
+      [1, 0, "direct"],
+      [4, 10, "direct"],
+    ]);
+    expect(body.loop).toMatchObject({ slotCount: 2, loopDurationSec: 20, playsPerHourPerSlot: 180 });
+    expect(body.slots.every((s: { fallbackMedia: unknown }) => s.fallbackMedia === null)).toBe(true);
   });
 
   it("keeps playlistVersion stable while nothing changes, and moves when a booking appears", async () => {

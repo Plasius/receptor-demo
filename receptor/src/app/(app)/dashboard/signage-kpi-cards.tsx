@@ -103,12 +103,6 @@ export function SignageKpiCards({ kpis, monthLabel }: { kpis: SignageKpis; month
             <p className="text-3xl font-semibold">{formatCount(kpis.mediaAssetCount)}</p>
             <p className="text-xs text-muted-foreground">
               {formatBytes(kpis.mediaBytes)}
-              {kpis.networksWithoutFallback > 0 && (
-                <span className="text-destructive">
-                  {" · "}
-                  {formatCount(kpis.networksWithoutFallback)} hálózat tartalék kreatív nélkül
-                </span>
-              )}
             </p>
             <Link href="/mediatar" className="text-xs underline underline-offset-2">
               Médiatár

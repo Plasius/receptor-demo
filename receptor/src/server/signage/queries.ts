@@ -183,13 +183,22 @@ function toPlaylistMedia(source: PlaylistMediaSource): PlaylistMedia {
 }
 
 /**
- * Builds the ordered loop for one network from its already-filtered bookings.
+ * Builds the loop one screen plays from its already-filtered bookings.
  *
  * Slot kind resolution: a booking always wins. If a booking exists on the
  * network's programmatic index the slot is served as "direct" — that booking
  * is real sold revenue, and refusing to play it would be worse than the
  * reservation being violated. Preventing such a booking is the job of the
  * booking form (Phase 3), not of playout.
+ *
+ * Unbooked slots are left out: the loop is only as long as what is actually
+ * sold (plus the programmatic slot), so a screen with three campaigns loops
+ * every 30 s and each advertiser plays more often. The network's slotCount
+ * stays the maximum and the basis of the guaranteed (sold) plays. Slots keep their
+ * network slotIndex (proof of play is keyed on it); start offsets are packed.
+ * Nothing is filled in automatically: with nothing booked (and no
+ * programmatic slot) the loop is empty — a placeholder such as the
+ * infotainment screen plays only where it is booked as a campaign.
  *
  * `now` decides which rotation item is current for a booking with a
  * mediaSequence — a required parameter, not read from the clock internally,
@@ -201,16 +210,21 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
     if (b.slotIndex >= 0 && b.slotIndex < loop.slotCount) bySlot.set(b.slotIndex, b);
   }
 
-  return Array.from({ length: loop.slotCount }, (_, slotIndex) => {
+  const kept = Array.from({ length: loop.slotCount }, (_, i) => i).filter(
+    (i) => bySlot.has(i) || i === loop.programmaticSlotIndex,
+  );
+  // Rotation advances per loop the player actually plays — the packed one.
+  const loopDurationSec = Math.max(kept.length, 1) * loop.slotDurationSec;
+
+  return kept.map((slotIndex, position) => {
     const booking = bySlot.get(slotIndex);
     const base = {
       slotIndex,
-      startOffsetSec: slotIndex * loop.slotDurationSec,
+      startOffsetSec: position * loop.slotDurationSec,
       durationSec: loop.slotDurationSec,
     };
 
     if (booking) {
-      const loopDurationSec = loop.slotCount * loop.slotDurationSec;
       const current =
         booking.mediaSequence.length > 0
           ? booking.mediaSequence[
@@ -247,6 +261,11 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
   });
 }
 
+/** Seconds one pass of a built loop takes (packed: only the slots that remain). */
+export function loopDurationOf(slots: PlaylistSlot[]): number {
+  return slots.reduce((sum, s) => sum + s.durationSec, 0);
+}
+
 /**
  * Stable content hash of a resolved playlist, used by the player to detect
  * change without re-downloading media.
@@ -275,6 +294,7 @@ export function hashPlaylist(loop: NetworkLoop, slots: PlaylistSlot[]): string {
         s.mediaRotation.length > 0 ? s.mediaRotation.map((m) => m.contentHash) : (s.media?.contentHash ?? ""),
         s.mediaRotationLoops,
         s.durationSec,
+        s.startOffsetSec,
       ]),
   };
   return `sha256:${createHash("sha256").update(JSON.stringify(canonical)).digest("hex")}`;
@@ -464,12 +484,10 @@ export type MediaLibraryRow = {
   createdAt: Date;
   uploadedByName: string | null;
   usedBy: MediaUsage[];
-  fallbackForNetworks: string[];
   /** Smaller per-screen copies (e.g. "1080×1920"), largest first. */
   renditions: string[];
   /**
-   * Every campaign that used it has ended or was cancelled, and no network
-   * falls back to it. Derived, like a campaign's Archivált: putting it in a
+   * Every campaign that used it has ended or was cancelled. Derived, like a campaign's Archivált: putting it in a
    * new campaign brings it back. A creative never used yet is not archived.
    */
   archived: boolean;
@@ -481,7 +499,6 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     orderBy: { createdAt: "desc" },
     include: {
       uploadedBy: true,
-      fallbackForNetworks: { select: { name: true } },
       renditions: { select: { widthPx: true, heightPx: true }, orderBy: { widthPx: "desc" } },
       _count: { select: { campaigns: true, campaignMedia: true } },
       campaigns: {
@@ -529,13 +546,11 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
         rotation: true,
       })),
     ],
-    fallbackForNetworks: a.fallbackForNetworks.map((n) => n.name),
     renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
     archived:
       a._count.campaigns + a._count.campaignMedia > 0 &&
       a.campaigns.length === 0 &&
-      a.campaignMedia.length === 0 &&
-      a.fallbackForNetworks.length === 0,
+      a.campaignMedia.length === 0,
   }));
 }
 
@@ -921,8 +936,6 @@ export type SignageKpis = {
   activeCampaignCount: number;
   mediaAssetCount: number;
   mediaBytes: number;
-  /** Networks with no fallback creative: an unsold slot there shows a black screen. */
-  networksWithoutFallback: number;
 };
 
 /**
@@ -936,11 +949,10 @@ export type SignageKpis = {
 export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpis> {
   const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
 
-  const [players, delivery, media, networks, activeCampaignCount] = await Promise.all([
+  const [players, delivery, media, activeCampaignCount] = await Promise.all([
     listPlayers(now),
     getCampaignDelivery(monthStart, monthEnd, now),
     prisma.mediaAsset.aggregate({ _count: { _all: true }, _sum: { sizeBytes: true } }),
-    prisma.network.count({ where: { fallbackMediaAssetId: null } }),
     prisma.campaign.count({
       where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
     }),
@@ -964,7 +976,6 @@ export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpi
     activeCampaignCount,
     mediaAssetCount: media._count._all,
     mediaBytes: media._sum.sizeBytes ?? 0,
-    networksWithoutFallback: networks,
   };
 }
 

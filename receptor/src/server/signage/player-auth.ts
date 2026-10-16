@@ -37,7 +37,6 @@ export type AuthenticatedDevice = {
   slotCount: number;
   slotDurationSec: number;
   programmaticSlotIndex: number | null;
-  fallbackMediaAssetId: string | null;
   locationId: string;
   locationName: string;
   /** The screen's resolution from master data — chooses which rendition this device downloads. */
@@ -86,7 +85,6 @@ export async function authenticateDevice(req: Request): Promise<DeviceAuthResult
       slotCount: device.location.network.slotCount,
       slotDurationSec: device.location.network.slotDurationSec,
       programmaticSlotIndex: device.location.network.programmaticSlotIndex,
-      fallbackMediaAssetId: device.location.network.fallbackMediaAssetId,
       locationId: device.locationId,
       locationName: device.location.name,
       screen: { widthPx: device.resolutionWidth, heightPx: device.resolutionHeight },
