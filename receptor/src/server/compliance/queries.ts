@@ -1,6 +1,5 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
-import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 
 export type AuditLogRow = {
   id: string;
@@ -52,16 +51,6 @@ export async function getDataQualityReport(): Promise<DataQualityException[]> {
   const ownerName = defaultOwner?.name ?? "Nincs felelős";
   const exceptions: DataQualityException[] = [];
 
-  const unpublishedCampaigns = await prisma.campaign.findMany({
-    where: { approvalStatus: "approved", status: { in: ACTIVE_CAMPAIGN_STATUSES }, firstPublicationDate: null },
-  });
-  for (const c of unpublishedCampaigns) {
-    exceptions.push({
-      category: "Jóváhagyott kampány közzétételi dátum nélkül",
-      description: c.title,
-      ownerName,
-    });
-  }
 
   const incompleteDevices = await prisma.device.findMany({
     where: { active: true, OR: [{ serialNumber: null }, { model: null }, { installDate: null }] },

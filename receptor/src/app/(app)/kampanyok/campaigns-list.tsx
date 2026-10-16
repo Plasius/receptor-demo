@@ -2,14 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  updateCampaignStatusAction,
-  approveCampaignAction,
-  setFirstPublicationDateAction,
-  recordProofSentAction,
-  recordAcceptanceAction, deleteCampaignAction } from "@/server/campaign/actions";
-import Link from "next/link";
-import { Download } from "lucide-react";
+import { updateCampaignStatusAction, setProofSentAction, deleteCampaignAction } from "@/server/campaign/actions";
+import { Download, ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
@@ -69,13 +63,9 @@ type CampaignRow = {
   feeBasis: "period" | "month";
   documentId: string | null;
   hasInvoices: boolean;
-  approvalStatus: string;
-  createdById: string | null;
-  createdByName: string | null;
-  approvedByName: string | null;
-  firstPublicationDate: string | null;
+  clientIsAgency: boolean;
   proofSentAt: string | null;
-  acceptanceStatus: string;
+  hasProofImage: boolean;
   delivery: {
     deliveredPlays: number;
     expectedPlays: number;
@@ -126,12 +116,6 @@ const PHASE_VARIANT: Record<CampaignPhase, "default" | "outline" | "secondary" |
   running: "default",
   archived: "secondary",
   cancelled: "destructive",
-};
-
-const ACCEPTANCE_VARIANT: Record<string, "outline" | "secondary" | "default"> = {
-  pending: "outline",
-  accepted: "default",
-  objected: "secondary",
 };
 
 /**
@@ -191,130 +175,84 @@ function StatusCell({
   );
 }
 
-function ApprovalCell({ campaign, canEdit, currentUserId }: { campaign: CampaignRow; canEdit: boolean; currentUserId: string }) {
-  const [pending, startTransition] = useTransition();
-  const isApproved = campaign.approvalStatus === "approved";
-  const isSelfCreated = campaign.createdById !== null && campaign.createdById === currentUserId;
-
-  function handleApprove() {
-    startTransition(async () => {
-      const result = await approveCampaignAction(campaign.id);
-      if (result.ok) toast.success("Kampány jóváhagyva.");
-      else toast.error(result.error);
-    });
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <Badge variant={isApproved ? "default" : "outline"}>{hu.campaign.approvalStatus[campaign.approvalStatus]}</Badge>
-      {campaign.createdByName && <span className="text-xs text-muted-foreground">Felvette: {campaign.createdByName}</span>}
-      {isApproved && campaign.approvedByName && (
-        <span className="text-xs text-muted-foreground">Jóváhagyta: {campaign.approvedByName}</span>
-      )}
-      {canEdit && !isApproved && (
-        <>
-          <Button size="sm" variant="outline" onClick={handleApprove} disabled={pending || isSelfCreated}>
-            {hu.campaign.approve}
-          </Button>
-          {isSelfCreated && <span className="text-xs text-muted-foreground">{hu.campaign.selfApprovalError}</span>}
-        </>
-      )}
-    </div>
-  );
-}
-
+/**
+ * Proof of play: the day the confirmation image went to the client, and the
+ * image itself if it was uploaded. One small dialog sets, changes or clears both.
+ */
 function ProofOfPlayCell({ campaign, canEdit }: { campaign: CampaignRow; canEdit: boolean }) {
   const [pending, startTransition] = useTransition();
-  const [dateOpen, setDateOpen] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  function handleSetDate(formData: FormData) {
+  function handleSave(formData: FormData) {
     startTransition(async () => {
-      const result = await setFirstPublicationDateAction(formData);
+      const result = await setProofSentAction(formData);
       if (result.ok) {
-        toast.success("Közzététel rögzítve.");
-        setDateOpen(false);
+        toast.success("Visszaigazolás rögzítve.");
+        setOpen(false);
       } else {
         toast.error(result.error);
       }
     });
   }
 
-  function handleProofSent() {
-    startTransition(async () => {
-      const result = await recordProofSentAction(campaign.id);
-      if (result.ok) toast.success("Igazoló kép elküldése rögzítve.");
-      else toast.error(result.error);
-    });
-  }
-
-  function handleAcceptance(acceptanceStatus: "accepted" | "objected") {
-    startTransition(async () => {
-      const formData = new FormData();
-      formData.set("campaignId", campaign.id);
-      formData.set("acceptanceStatus", acceptanceStatus);
-      const result = await recordAcceptanceAction(formData);
-      if (result.ok) toast.success("Rögzítve.");
-      else toast.error(result.error);
-    });
-  }
-
   return (
-    <div className="flex flex-col gap-1 text-xs">
-      {campaign.firstPublicationDate ? (
-        <span>{hu.campaign.firstPublicationDate}: {formatDate(campaign.firstPublicationDate)}</span>
-      ) : canEdit ? (
-        <Dialog open={dateOpen} onOpenChange={setDateOpen}>
-          <DialogTrigger render={<Button size="sm" variant="outline">{hu.campaign.setFirstPublicationDate}</Button>} />
+    <div className="flex flex-col items-start gap-1 text-xs">
+      {campaign.proofSentAt ? (
+        <span>Visszaigazoló kép elküldve: {formatDate(campaign.proofSentAt)}</span>
+      ) : (
+        <span className="text-muted-foreground">Nincs elküldve</span>
+      )}
+      {campaign.hasProofImage && (
+        <a
+          href={`/api/campaigns/${campaign.id}/proof`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1 font-medium hover:underline"
+        >
+          <ImageIcon className="size-3.5" />
+          Kép megnyitása
+        </a>
+      )}
+      {canEdit && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger
+            render={
+              <Button size="sm" variant="ghost" className="h-6 px-1 text-xs">
+                {campaign.proofSentAt ? "Módosítás" : "Rögzítés"}
+              </Button>
+            }
+          />
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{hu.campaign.setFirstPublicationDate} — {campaign.title}</DialogTitle>
+              <DialogTitle>Visszaigazoló kép — {campaign.title}</DialogTitle>
             </DialogHeader>
-            <form action={handleSetDate} className="space-y-4">
+            <form action={handleSave} className="space-y-4">
               <input type="hidden" name="campaignId" value={campaign.id} />
               <div className="space-y-2">
-                <Label htmlFor={`fpd-${campaign.id}`}>{hu.campaign.firstPublicationDate}</Label>
-                <Input id={`fpd-${campaign.id}`} name="firstPublicationDate" type="date" required />
+                <Label htmlFor={`proof-date-${campaign.id}`}>Elküldés dátuma</Label>
+                <Input
+                  id={`proof-date-${campaign.id}`}
+                  name="proofSentAt"
+                  type="date"
+                  defaultValue={campaign.proofSentAt ?? new Date().toISOString().slice(0, 10)}
+                />
+                <p className="text-xs text-muted-foreground">Üresen hagyva törli a rögzítést.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`proof-image-${campaign.id}`}>Kép (opcionális)</Label>
+                <Input id={`proof-image-${campaign.id}`} name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+                {campaign.hasProofImage && (
+                  <p className="text-xs text-muted-foreground">Új kép feltöltése lecseréli a mostanit.</p>
+                )}
               </div>
               <DialogFooter>
-                <Button type="submit" disabled={pending}>{hu.common.save}</Button>
+                <Button type="submit" disabled={pending}>
+                  {hu.common.save}
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      )}
-
-      {campaign.firstPublicationDate && (
-        <>
-          {campaign.proofSentAt ? (
-            <span>{hu.campaign.proofSentAt}: {formatDate(campaign.proofSentAt)}</span>
-          ) : (
-            canEdit && (
-              <Button size="sm" variant="outline" onClick={handleProofSent} disabled={pending}>
-                {hu.campaign.recordProofSent}
-              </Button>
-            )
-          )}
-
-          {campaign.proofSentAt && (
-            <div className="flex items-center gap-2">
-              <Badge variant={ACCEPTANCE_VARIANT[campaign.acceptanceStatus]}>
-                {hu.campaign.acceptanceStatus[campaign.acceptanceStatus]}
-              </Badge>
-              {canEdit && campaign.acceptanceStatus === "pending" && (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => handleAcceptance("accepted")} disabled={pending}>
-                    {hu.campaign.acceptCampaign}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => handleAcceptance("objected")} disabled={pending}>
-                    {hu.campaign.objectCampaign}
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-        </>
       )}
     </div>
   );
@@ -324,14 +262,12 @@ export function CampaignsList({
   campaigns,
   bookingCtx,
   canEdit,
-  currentUserId,
   period,
 }: {
   campaigns: CampaignRow[];
   /** Null when the viewer can't edit bookings. */
   bookingCtx: BookingFormContext | null;
   canEdit: boolean;
-  currentUserId: string;
   period: string;
 }) {
   // Lemondva / Archivált campaigns are kept (evidence, billing history) but
@@ -369,9 +305,8 @@ export function CampaignsList({
               <TableHead>Hirdetési díj</TableHead>
               <TableHead>Időszak</TableHead>
               <TableHead>{hu.common.status}</TableHead>
-              <TableHead>Jóváhagyás</TableHead>
               <TableHead>Teljesítés (e hó)</TableHead>
-              <TableHead>Proof-of-play</TableHead>
+              <TableHead>Visszaigazolás</TableHead>
               <TableHead>Megrendelő</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
@@ -407,9 +342,6 @@ export function CampaignsList({
                 <TableCell className="whitespace-normal align-top">
                   <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
                 </TableCell>
-                <TableCell className="max-w-[200px] whitespace-normal align-top">
-                  <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />
-                </TableCell>
                 <TableCell className="max-w-[180px] whitespace-normal align-top">
                   <DeliveryCell delivery={c.delivery} campaignId={c.id} period={period} />
                 </TableCell>
@@ -417,17 +349,14 @@ export function CampaignsList({
                   <ProofOfPlayCell campaign={c} canEdit={canEdit} />
                 </TableCell>
                 <TableCell className="align-top">
-                  <OrderCell campaignId={c.id} hasSigned={c.documentId !== null} canEdit={canEdit} />
+                  <OrderCell
+                    campaignId={c.id}
+                    hasSigned={c.documentId !== null}
+                    isAgency={c.clientIsAgency}
+                    canEdit={canEdit}
+                  />
                 </TableCell>
                 <TableCell className="space-y-1 text-right align-top">
-                  {canEdit && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={<Link href={`/kampanyok?tab=foglaltsag&network=${c.networkId}`}>Foglaltság</Link>}
-                    />
-                  )}
                   {bookingCtx && <EditCampaignButton ctx={{ ...bookingCtx, networkId: c.networkId }} initial={c.edit} />}
                   {canEdit && (
                     <DeleteButton

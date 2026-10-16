@@ -38,7 +38,6 @@ model User {
   landlordPaymentsCreated    LandlordPayment[]       @relation("LandlordPaymentCreatedBy")
   landlordPaymentsApproved   LandlordPayment[]       @relation("LandlordPaymentApprovedBy")
   campaignsCreated           Campaign[]              @relation("CampaignCreatedBy")
-  campaignsApproved          Campaign[]              @relation("CampaignApprovedBy")
   mediaAssets                MediaAsset[]
   playLogCorrectionsMade     PlayLogCorrection[]     @relation("PlayLogCorrectionRequestedBy")
   playLogCorrectionsApproved PlayLogCorrection[]     @relation("PlayLogCorrectionApprovedBy")
@@ -525,27 +524,15 @@ model Campaign {
   agencyFeeMinor     Int         @default(0)
   currency           String      @default("HUF")
 
-  /// 4-szem elv új kampány felvételekor: a jóváhagyó nem lehet azonos a
-  /// létrehozóval (actions.ts kényszeríti ki). Jóvá nem hagyott kampányt a
-  /// havi automatikus számlázás job kihagy — a lejátszást nem befolyásolja.
+  /// Who recorded the campaign (shown in the audit trail; no approval step).
   createdById    String?
   createdBy      User?     @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  approvalStatus String    @default("pending_approval")
-  approvedById   String?
-  approvedBy     User?     @relation("CampaignApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
-  approvedAt     DateTime?
 
-  /// REQ-M4-08: az első tényleges közzététel dátuma — ez a számla
-  /// teljesítési dátuma, és REQ-M7-01 szerint eddig nem állítható ki számla
-  /// (attemptIssueInvoice kapuja).
-  firstPublicationDate DateTime?
-  /// Igazoló kép elküldésének időpontja — SZÁNDÉKOSAN nem tárolja, ki
-  /// küldte. proofSentAt + 2 munkanap az elfogadási ablak határideje.
-  proofSentAt          DateTime?
-  /// "pending" | "accepted" | "objected" — 2 munkanap után a napi
-  /// határidő-seprés automatikusan "accepted"-re zárja, ha addig nem történt
-  /// kifejezett válasz.
-  acceptanceStatus     String    @default("pending")
+  /// Proof of play: when the confirmation image went to the client, and
+  /// optionally the image itself (stored file, served to signed-in users).
+  proofSentAt    DateTime?
+  proofImagePath String?
+  proofImageMime String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

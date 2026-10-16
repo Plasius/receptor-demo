@@ -7,16 +7,19 @@ import { uploadSignedOrderAction } from "@/server/campaign/actions";
 import { Button } from "@/components/ui/button";
 
 /**
- * Order form (megrendelő) for one campaign: generate the PDF to send, then
- * keep the client's signed copy on the campaign.
+ * Order form (megrendelő) for one campaign. A direct client gets our PDF to
+ * sign; an agency sends its own order, so there is nothing to generate. The
+ * signed copy — ours or the agency's — is always uploaded here.
  */
 export function OrderCell({
   campaignId,
   hasSigned,
+  isAgency,
   canEdit,
 }: {
   campaignId: string;
   hasSigned: boolean;
+  isAgency: boolean;
   canEdit: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,15 +38,17 @@ export function OrderCell({
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <a
-        href={`/api/campaigns/${campaignId}/order/pdf`}
-        target="_blank"
-        rel="noopener"
-        className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
-      >
-        <FileDown className="size-3.5" />
-        Megrendelő (PDF)
-      </a>
+      {!isAgency && (
+        <a
+          href={`/api/campaigns/${campaignId}/order/pdf`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+        >
+          <FileDown className="size-3.5" />
+          Megrendelő (PDF)
+        </a>
+      )}
       {hasSigned && (
         <a
           href={`/api/campaigns/${campaignId}/order/signed`}
@@ -52,7 +57,7 @@ export function OrderCell({
           className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400"
         >
           <FileCheck2 className="size-3.5" />
-          Aláírt megrendelő
+          {isAgency ? "Ügynökségi megrendelő" : "Aláírt megrendelő"}
         </a>
       )}
       {canEdit && (
@@ -75,7 +80,11 @@ export function OrderCell({
             onClick={() => inputRef.current?.click()}
           >
             <Upload className="size-3.5" />
-            {hasSigned ? "Aláírt csere" : "Aláírt feltöltése"}
+            {hasSigned
+              ? "Csere"
+              : isAgency
+                ? "Megrendelő feltöltése"
+                : "Aláírt feltöltése"}
           </Button>
         </>
       )}

@@ -143,8 +143,6 @@ export async function createTestBooking(params: {
     data: {
       ...data,
       title: params.mediaName ?? unique("Teszt kampány"),
-      approvalStatus: "approved",
-      firstPublicationDate: params.startDate,
     },
   });
 }
@@ -156,9 +154,7 @@ export async function createTestCampaign(params: {
   startDate: Date;
   endDate: Date;
   status?: string;
-  approvalStatus?: string;
   createdById?: string | null;
-  firstPublicationDate?: Date | null;
 }) {
   const networkId = params.networkId ?? (await createTestNetwork()).id;
   return prisma.campaign.create({
@@ -169,13 +165,7 @@ export async function createTestCampaign(params: {
       startDate: params.startDate,
       endDate: params.endDate,
       status: params.status ?? "ordered",
-      // Alapból jóváhagyott + közzétett — a meglévő tesztek (számlázás, ütemezés)
-      // nem a 4-szem-elv/proof-of-play kapukat vizsgálják; azoknak saját
-      // tesztjeik explicit felülírják ezeket a mezőket.
-      approvalStatus: params.approvalStatus ?? "approved",
       createdById: params.createdById ?? null,
-      firstPublicationDate:
-        params.firstPublicationDate === undefined ? params.startDate : params.firstPublicationDate,
     },
   });
 }

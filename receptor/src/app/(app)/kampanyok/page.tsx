@@ -103,13 +103,9 @@ export default async function KampanyokPage({
               feeBasis: c.feeBasis,
               documentId: c.documentId,
               hasInvoices: c.hasInvoices,
-              approvalStatus: c.approvalStatus,
-              createdById: c.createdById,
-              createdByName: c.createdByName,
-              approvedByName: c.approvedByName,
-              firstPublicationDate: c.firstPublicationDate ? c.firstPublicationDate.toISOString().slice(0, 10) : null,
+              clientIsAgency: c.clientIsAgency,
               proofSentAt: c.proofSentAt ? c.proofSentAt.toISOString().slice(0, 10) : null,
-              acceptanceStatus: c.acceptanceStatus,
+              hasProofImage: c.hasProofImage,
               delivery: delivery.get(c.id) ?? null,
               edit: {
                 id: c.id,
@@ -130,7 +126,6 @@ export default async function KampanyokPage({
             }))}
             bookingCtx={canBook ? bookingCtx : null}
             canEdit={canEdit}
-            currentUserId={user.id}
             period={`${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}`}
           />
         </TabsContent>

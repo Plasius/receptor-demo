@@ -548,12 +548,7 @@ async function main() {
       endDate: paidPeriodEnd,
       status: "ordered", // ended → Archivált
       createdById: operatorUser.id,
-      approvalStatus: "approved",
-      approvedById: admin.id,
-      approvedAt: paidPeriodStart,
-      firstPublicationDate: paidPeriodStart,
       proofSentAt: new Date(paidPeriodStart.getTime() + 2 * DAY),
-      acceptanceStatus: "accepted",
     },
   });
   const paidInvoice = await prisma.invoice.upsert({
@@ -710,12 +705,7 @@ async function main() {
       endDate: receivableEnd,
       status: "ordered",
       createdById: operatorUser.id,
-      approvalStatus: "approved",
-      approvedById: admin.id,
-      approvedAt: receivableStart,
-      firstPublicationDate: receivableStart,
       proofSentAt: new Date(receivableStart.getTime() + 2 * DAY),
-      acceptanceStatus: "accepted",
     },
   });
   const receivableInvoice = await prisma.invoice.upsert({

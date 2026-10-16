@@ -45,6 +45,10 @@ export async function generateOrderPdf(
     },
   });
   if (!campaign) throw new OrderNotAvailableError("Nincs ilyen kampány.");
+  // An agency sends its own order (uploaded on the campaign); ours is for direct clients only.
+  if (campaign.client.isAgency) {
+    throw new OrderNotAvailableError("Ügynökségi ügyfélnél nincs saját megrendelő: az ügynökségét töltse fel.");
+  }
 
   const company = await loadCompany();
 

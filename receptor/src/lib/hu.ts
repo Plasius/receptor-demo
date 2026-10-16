@@ -113,23 +113,6 @@ export const hu = {
     singular: "Kampány",
     plural: "Kampányok",
     status: CAMPAIGN_PHASE_LABELS as Record<string, string>,
-    approvalStatus: {
-      pending_approval: "Jóváhagyásra vár",
-      approved: "Jóváhagyva",
-    } as Record<string, string>,
-    approve: "Jóváhagyás",
-    selfApprovalError: "A jóváhagyó nem lehet azonos a létrehozóval.",
-    firstPublicationDate: "Első közzététel dátuma",
-    setFirstPublicationDate: "Közzététel rögzítése",
-    proofSentAt: "Igazoló kép elküldve",
-    recordProofSent: "Igazoló kép elküldve",
-    acceptanceStatus: {
-      pending: "Elfogadásra vár",
-      accepted: "Elfogadva",
-      objected: "Kifogásolva",
-    } as Record<string, string>,
-    acceptCampaign: "Elfogadás rögzítése",
-    objectCampaign: "Kifogás rögzítése",
   },
   finance: {
     income: "Bevétel",

@@ -200,10 +200,6 @@ export async function generateProofOfPlayReport(
   doc.font("bold").text("Időszak: ", { continued: true }).font("body").text(period);
   doc.font("bold").text("Kampány futása: ", { continued: true }).font("body")
     .text(`${formatDate(campaign.startDate)} – ${formatDate(campaign.endDate)}`);
-  if (campaign.firstPublicationDate) {
-    doc.font("bold").text("Első közzététel: ", { continued: true }).font("body")
-      .text(formatDate(campaign.firstPublicationDate));
-  }
   doc.moveDown(1);
 
   // ── Per-network table ────────────────────────────────────────────────
