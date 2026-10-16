@@ -425,7 +425,7 @@ export function CampaignsList({
                       variant="outline"
                       size="sm"
                       nativeButton={false}
-                      render={<Link href={`/foglaltsag?network=${c.networkId}&tab=lista`}>Foglaltság</Link>}
+                      render={<Link href={`/kampanyok?tab=foglaltsag&network=${c.networkId}`}>Foglaltság</Link>}
                     />
                   )}
                   {bookingCtx && <EditCampaignButton ctx={{ ...bookingCtx, networkId: c.networkId }} initial={c.edit} />}

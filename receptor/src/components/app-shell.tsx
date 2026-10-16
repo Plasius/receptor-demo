@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, CircleAlert, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, CircleAlert, Percent } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -59,9 +59,9 @@ const NAV_SECTIONS = [
   {
     label: "Üzletmenet",
     items: [
-      { href: "/foglaltsag", label: hu.nav.foglaltsag, icon: CalendarDays, permission: null },
-      // Kampányok also carries the Ügyfelek tab; Helyszínek also carries
-      // Bérbeadók — both are folded in as tabs, not separate nav entries.
+      { href: "/ugyfelek", label: hu.nav.ugyfelek, icon: Users, permission: null },
+      // Kampányok also carries Foglaltság (calendar) as a tab; Helyszínek also
+      // carries Bérbeadók — folded in as tabs, not separate nav entries.
       { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
       { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "manageMasterData" },
     ],

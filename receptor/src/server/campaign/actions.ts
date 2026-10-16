@@ -134,7 +134,7 @@ export async function updateCampaignStatusAction(campaignId: string, status: str
   const { warning } = await refreshMonthInvoice(campaignId, start, end);
 
   revalidatePath("/kampanyok");
-  revalidatePath("/foglaltsag");
+  revalidatePath("/kampanyok");
   return { ok: true, warning };
 }
 
@@ -162,7 +162,7 @@ export async function deleteCampaignAction(campaignId: string): Promise<ActionRe
   await prisma.campaign.delete({ where: { id: campaignId } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Campaign", entityId: campaignId });
   revalidatePath("/kampanyok");
-  revalidatePath("/foglaltsag");
+  revalidatePath("/kampanyok");
   return { ok: true };
 }
 

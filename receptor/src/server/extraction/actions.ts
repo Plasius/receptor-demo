@@ -161,7 +161,7 @@ export async function approveExtractionAction(formData: FormData): Promise<Actio
 
     revalidatePath("/dokumentumok");
     revalidatePath("/kampanyok");
-    revalidatePath("/foglaltsag");
+    revalidatePath("/kampanyok");
     revalidatePath("/dashboard");
     return { ok: true };
   } catch (e) {

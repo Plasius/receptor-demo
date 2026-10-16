@@ -8,14 +8,24 @@ import { listCampaigns } from "@/server/campaign/queries";
 import { getCampaignDelivery } from "@/server/signage/queries";
 import { monthRange } from "@/lib/dates";
 import { CampaignsList } from "./campaigns-list";
-import { ClientsSection } from "./clients-section";
 import { NewBookingButton } from "../foglaltsag/new-booking-button";
 import { AvailabilityCheckButton } from "../foglaltsag/availability-check-button";
+import { OccupancySection } from "../foglaltsag/occupancy-section";
 import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { INFO_MEDIA_TYPE } from "@/server/info/config";
 
-export default async function KampanyokPage() {
+export default async function KampanyokPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await requireUser();
+  const raw = await searchParams;
+  const one = (k: string) => {
+    const v = raw[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const tab = one("tab") === "foglaltsag" ? "foglaltsag" : "kampanyok";
   const canEdit = can(user.role, "manageCampaigns");
 
   // Delivery is measured against the calendar month because the 97% guarantee
@@ -65,14 +75,14 @@ export default async function KampanyokPage() {
           >
             Anyagleadási specifikáció (PDF)
           </a>
-          <AvailabilityCheckButton />
+          {bookingCtx && <AvailabilityCheckButton ctx={bookingCtx} canBook={canBook} />}
           {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
         </div>
       </div>
-      <Tabs defaultValue="kampanyok" className="mt-4">
+      <Tabs key={tab} defaultValue={tab} className="mt-4">
         <TabsList>
           <TabsTrigger value="kampanyok">{hu.nav.kampanyok}</TabsTrigger>
-          <TabsTrigger value="ugyfelek">{hu.nav.ugyfelek}</TabsTrigger>
+          <TabsTrigger value="foglaltsag">{hu.nav.foglaltsag}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="kampanyok" className="pt-4">
@@ -125,8 +135,14 @@ export default async function KampanyokPage() {
           />
         </TabsContent>
 
-        <TabsContent value="ugyfelek" className="pt-4">
-          <ClientsSection clients={clients} />
+        <TabsContent value="foglaltsag" className="pt-4">
+          {bookingCtx && (
+            <OccupancySection
+              params={{ network: one("network"), screen: one("screen"), year: one("year"), month: one("month") }}
+              ctx={bookingCtx}
+              canEdit={canBook}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </div>

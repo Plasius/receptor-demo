@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
-import { requirePermission } from "@/server/auth/guard";
+import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { getScreenAvailability, writeCampaignScreens, type ScreenAvailability } from "@/server/booking/queries";
 import { monthRange, toDateOnly } from "@/lib/dates";
@@ -70,7 +70,7 @@ async function refreshCurrentMonthInvoice(campaignId: string): Promise<string | 
 }
 
 function revalidateCampaignPages() {
-  revalidatePath("/foglaltsag");
+  revalidatePath("/kampanyok");
   revalidatePath("/kampanyok");
   revalidatePath("/dashboard");
 }
@@ -209,7 +209,8 @@ export async function getScreenAvailabilityAction(
   endDateInclusive: string,
   excludeCampaignId?: string,
 ): Promise<AvailabilityResult> {
-  await requirePermission("manageBookings");
+  // Read-only: anyone signed in may check free slots (Szabad helyek ellenőrzése).
+  await requireUser();
   if (!startDate || !endDateInclusive) return { ok: false, error: "Adja meg az időszakot." };
   const start = toDateOnly(startDate);
   const end = new Date(toDateOnly(endDateInclusive).getTime() + 24 * 60 * 60 * 1000);

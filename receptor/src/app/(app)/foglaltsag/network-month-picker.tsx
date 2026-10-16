@@ -46,6 +46,7 @@ export function NetworkMonthPicker({
 
   function buildHref(params: { network?: string; screen?: string | null; year?: number; month0?: number }) {
     const search = new URLSearchParams({
+      tab: "foglaltsag",
       network: params.network ?? selectedNetworkId,
       year: String(params.year ?? year),
       month: String((params.month0 ?? month0) + 1),
@@ -53,7 +54,7 @@ export function NetworkMonthPicker({
     // Switching network drops the screen; otherwise keep the current one unless overridden.
     const screen = params.network ? null : params.screen !== undefined ? params.screen : selectedScreenId;
     if (screen) search.set("screen", screen);
-    return `/foglaltsag?${search.toString()}`;
+    return `/kampanyok?${search.toString()}`;
   }
 
   return (

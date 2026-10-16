@@ -831,7 +831,7 @@ export function DevicesSection({
                           variant="outline"
                           size="sm"
                           nativeButton={false}
-                          render={<Link href={`/foglaltsag?network=${d.networkId}&screen=${d.locationId}`}>Naptár</Link>}
+                          render={<Link href={`/kampanyok?tab=foglaltsag&network=${d.networkId}&screen=${d.locationId}`}>Naptár</Link>}
                         />
                         <CapexDialog device={d} documents={documents} />
                         <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
