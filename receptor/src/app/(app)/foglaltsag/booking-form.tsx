@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -272,27 +273,21 @@ export function BookingForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="priceMajor">Hirdetési díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft)</Label>
-            <Input
+            <Label htmlFor="priceMajor">Hirdetési díj / {feeBasis === "month" ? "hónap" : "időszak"}</Label>
+            <MoneyInput
               id="priceMajor"
               name="priceMajor"
-              type="number"
-              min={0}
-              step={1}
               defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
             />
           </div>
           {isAgencyClient && (
             <div className="space-y-2">
               <Label htmlFor="agencyFeeMajor">
-                Ügynökségi megbízási díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft, opcionális)
+                Ügynökségi megbízási díj / {feeBasis === "month" ? "hónap" : "időszak"} (opcionális)
               </Label>
-              <Input
+              <MoneyInput
                 id="agencyFeeMajor"
                 name="agencyFeeMajor"
-                type="number"
-                min={0}
-                step={1}
                 defaultValue={initial?.agencyFeeMinor ? toMajor(initial.agencyFeeMinor) : undefined}
               />
             </div>

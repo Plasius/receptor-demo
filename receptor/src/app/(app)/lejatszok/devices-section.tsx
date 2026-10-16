@@ -24,6 +24,7 @@ import {
 } from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -280,45 +281,37 @@ function CapexForm({ deviceId, capex, documents, onSubmit, pending }: {
       <input type="hidden" name="deviceId" value={deviceId} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor={`purchase-${deviceId}`}>Vételár (Ft)</Label>
-          <Input
+          <Label htmlFor={`purchase-${deviceId}`}>Vételár</Label>
+          <MoneyInput
             id={`purchase-${deviceId}`}
             name="purchaseMajor"
-            type="number"
-            min={0}
             defaultValue={capex ? toMajor(capex.purchaseMinor) : undefined}
             required
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`install-${deviceId}`}>Telepítés (Ft)</Label>
-          <Input
+          <Label htmlFor={`install-${deviceId}`}>Telepítés</Label>
+          <MoneyInput
             id={`install-${deviceId}`}
             name="installationMajor"
-            type="number"
-            min={0}
             defaultValue={capex ? toMajor(capex.installationMinor) : 0}
           />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor={`cabling-${deviceId}`}>Kábelezés (Ft)</Label>
-          <Input
+          <Label htmlFor={`cabling-${deviceId}`}>Kábelezés</Label>
+          <MoneyInput
             id={`cabling-${deviceId}`}
             name="cablingMajor"
-            type="number"
-            min={0}
             defaultValue={capex ? toMajor(capex.cablingMinor) : 0}
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`ancillary-${deviceId}`}>Egyéb (Ft)</Label>
-          <Input
+          <Label htmlFor={`ancillary-${deviceId}`}>Egyéb</Label>
+          <MoneyInput
             id={`ancillary-${deviceId}`}
             name="ancillaryMajor"
-            type="number"
-            min={0}
             defaultValue={capex ? toMajor(capex.ancillaryMinor) : 0}
           />
         </div>

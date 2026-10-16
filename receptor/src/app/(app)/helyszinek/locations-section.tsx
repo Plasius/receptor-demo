@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -154,12 +155,10 @@ function LocationForm({
         <Input id="note" name="note" defaultValue={location?.note ?? ""} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="depositPaidMajor">Befizetett kaució (Ft)</Label>
-        <Input
+        <Label htmlFor="depositPaidMajor">Befizetett kaució</Label>
+        <MoneyInput
           id="depositPaidMajor"
           name="depositPaidMajor"
-          type="number"
-          min={0}
           defaultValue={location?.depositPaidMinor != null ? toMajor(location.depositPaidMinor) : undefined}
         />
       </div>

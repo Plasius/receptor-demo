@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { approveExtractionAction } from "@/server/extraction/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -155,12 +156,10 @@ function SegmentEditor({
           />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">Havi díj (Ft)</Label>
-          <Input
-            type="number"
-            min={0}
+          <Label className="text-xs text-muted-foreground">Hirdetési díj</Label>
+          <MoneyInput
             value={segment.priceMajor}
-            onChange={(e) => onChange({ ...segment, priceMajor: Number(e.target.value) })}
+            onValueChange={(v) => onChange({ ...segment, priceMajor: v ?? 0 })}
             required
           />
         </div>
