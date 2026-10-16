@@ -133,6 +133,27 @@ describe("listMediaAssets", () => {
     expect(row.usedBy[0].bookingId).toBe(booking.id);
   });
 
+  it("calls a creative rotating only when its campaign has two or more creatives", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const live = { startDate: d("2026-01-01"), endDate: d("2099-01-01") };
+    const [solo, a, b] = [await createTestMediaAsset(), await createTestMediaAsset(), await createTestMediaAsset()];
+    const one = await createTestBooking({ networkId: network.id, clientId: client.id, slotIndex: 0, ...live });
+    const two = await createTestBooking({ networkId: network.id, clientId: client.id, slotIndex: 1, ...live });
+    await prisma.campaignMedia.create({ data: { campaignId: one.id, mediaAssetId: solo.id, position: 0 } });
+    await prisma.campaignMedia.createMany({
+      data: [
+        { campaignId: two.id, mediaAssetId: a.id, position: 0 },
+        { campaignId: two.id, mediaAssetId: b.id, position: 1 },
+      ],
+    });
+
+    const rows = await listMediaAssets();
+    const usage = (m: { id: string }) => rows.find((r) => r.id === m.id)!.usedBy;
+    expect(usage(solo).map((u) => u.rotation)).toEqual([false]);
+    expect(usage(a).map((u) => u.rotation)).toEqual([true]);
+  });
+
   it("archives a creative once all its campaigns are over, but not a never-used one", async () => {
     const network = await createTestNetwork();
     const client = await createTestClient();

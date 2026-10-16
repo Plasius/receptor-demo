@@ -465,7 +465,7 @@ export type MediaUsage = {
   screenCount: number;
   networkName: string;
   campaignTitle: string;
-  /** True when this campaign references the asset via its rotation list, not the single legacy mediaAssetId. */
+  /** True when the asset is one of two or more creatives rotating in the campaign. */
   rotation: boolean;
 };
 
@@ -509,7 +509,12 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
         where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } } },
         include: {
           campaign: {
-            select: { id: true, title: true, network: { select: { name: true } }, _count: { select: { screens: true } } },
+            select: {
+              id: true,
+              title: true,
+              network: { select: { name: true } },
+              _count: { select: { screens: true, media: true } },
+            },
           },
         },
       },
@@ -543,7 +548,9 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
         screenCount: cm.campaign._count.screens,
         networkName: cm.campaign.network.name,
         campaignTitle: cm.campaign.title,
-        rotation: true,
+        // The form keeps even a single creative in the rotation list; only two
+        // or more actually rotate.
+        rotation: cm.campaign._count.media > 1,
       })),
     ],
     renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
