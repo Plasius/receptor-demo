@@ -35,12 +35,20 @@ class PlayLogRecorderTest {
         media: MediaRef? = ref("asset-$index"),
         fallback: MediaRef? = null,
         bookingId: String? = "booking-$index",
+        campaignId: String? = null,
     ) = LoopSlot(
         slotIndex = index, startOffsetSec = index * 10, durationSec = 10, kind = kind,
-        bookingId = bookingId, campaignId = null, media = media, fallbackMedia = fallback,
+        bookingId = bookingId, campaignId = campaignId, media = media, fallbackMedia = fallback,
     )
 
     private fun at(iso: String) = HourBoundaries.parseUtc(iso)
+
+    @Test fun `the campaign is reported when the playlist names only a campaign`() = runTest {
+        // Receptor since 2026-10-16: slots carry campaignId and no bookingId.
+        recorder.record(slot(bookingId = null, campaignId = "camp-7"), at("2026-09-01T09:14:00.000Z"), 10_000, 0, atMs = 0)
+
+        assertThat(store.all().single().campaignId).isEqualTo("camp-7")
+    }
 
     @Test fun `a booked slot playing its creative is recorded`() = runTest {
         recorder.record(slot(), at("2026-09-01T09:14:00.000Z"), 10_000, 0, atMs = 0)
@@ -49,7 +57,7 @@ class PlayLogRecorderTest {
         assertThat(HourBoundaries.formatUtc(row.hourStartMs)).isEqualTo("2026-09-01T09:00:00.000Z")
         assertThat(row.slotIndex).isEqualTo(0)
         assertThat(row.kind).isEqualTo(PlayLogKind.DIRECT)
-        assertThat(row.bookingId).isEqualTo("booking-0")
+        assertThat(row.campaignId).isEqualTo("booking-0")
         assertThat(row.mediaAssetId).isEqualTo("asset-0")
         assertThat(row.playCount).isEqualTo(1)
         assertThat(row.playedMs).isEqualTo(10_000)

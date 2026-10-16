@@ -7,7 +7,8 @@ data class PlayLogEntryDto(
     /** `yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, exactly on the hour. Any offset form 422s the batch. */
     val hourStart: String,
     val slotIndex: Int,
-    val bookingId: String? = null,
+    /** The sold spot. The server still accepts the old name `bookingId` as an alias. */
+    val campaignId: String? = null,
     /** Verbatim from the playlist. The server does not validate it. */
     val mediaAssetId: String? = null,
     /**

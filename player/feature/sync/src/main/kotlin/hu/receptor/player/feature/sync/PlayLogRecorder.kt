@@ -54,7 +54,7 @@ class PlayLogRecorder(
                 // nothing is a commercial problem, not a quiet one.
                 log.w(
                     TAG,
-                    "Slot ${slot.slotIndex} (booking ${slot.bookingId}) has no creative; " +
+                    "Slot ${slot.slotIndex} (campaign ${slot.campaignId ?: slot.bookingId}) has no creative; " +
                         "no play-log row written",
                 )
             }
@@ -67,7 +67,8 @@ class PlayLogRecorder(
             // Only DIRECT is ever emitted in v1. PlayLogKind has no EMPTY member at all,
             // because that value 422s an entire batch.
             kind = PlayLogKind.DIRECT,
-            bookingId = slot.bookingId,
+            // Playlists since 2026-10-16 send only campaignId; bookingId covers older servers.
+            campaignId = slot.campaignId ?: slot.bookingId,
             mediaAssetId = (playedMedia ?: slot.media)?.assetId,
             playedMs = playedMs,
             errorCount = errorCount,

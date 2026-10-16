@@ -459,7 +459,7 @@ class FakeReceptorServer {
             // Full field overwrite: a replay omitting a field NULLS it. Reproducing this
             // is what makes "always replay complete entries" a testable rule.
             playLogRows[key] = mapOf(
-                "bookingId" to field(e, "bookingId"),
+                "campaignId" to (field(e, "campaignId") ?: field(e, "bookingId")),
                 "mediaAssetId" to field(e, "mediaAssetId"),
                 "kind" to (field(e, "kind") ?: "direct"),
                 "externalRef" to field(e, "externalRef"),

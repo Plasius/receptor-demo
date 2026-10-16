@@ -70,7 +70,11 @@ object LoopBuilder {
      * counts in a way nobody would notice until a client disputed an invoice.
      */
     fun geometryAnomaly(loop: Loop): String? {
-        if (loop.slots.isEmpty()) return "no slots"
+        // An empty loop is valid since 2026-10-16: nothing booked. Only inconsistent counts are odd.
+        if (loop.slots.isEmpty()) {
+            return if (loop.slotCount == 0 && loop.loopDurationSec == 0) null
+            else "no slots but slotCount ${loop.slotCount}, loopDurationSec ${loop.loopDurationSec}"
+        }
         if (loop.slots.size != loop.slotCount) {
             return "slotCount ${loop.slotCount} but ${loop.slots.size} slots"
         }

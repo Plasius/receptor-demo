@@ -184,7 +184,7 @@ class PlayLogUploader(
     private fun PlayLogEntry.toDto() = PlayLogEntryDto(
         hourStart = HourBoundaries.formatUtc(hourStartMs),
         slotIndex = slotIndex,
-        bookingId = bookingId,
+        campaignId = campaignId,
         mediaAssetId = mediaAssetId,
         // Sent on every entry. The documented example omits it on direct rows; the server
         // accepts it either way, and being explicit costs nothing.

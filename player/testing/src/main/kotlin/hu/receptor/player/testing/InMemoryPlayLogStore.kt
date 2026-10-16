@@ -22,7 +22,7 @@ class InMemoryPlayLogStore : PlayLogStore {
         hourStartMs: Long,
         slotIndex: Int,
         kind: PlayLogKind,
-        bookingId: String?,
+        campaignId: String?,
         mediaAssetId: String?,
         playedMs: Long,
         errorCount: Int,
@@ -47,7 +47,7 @@ class InMemoryPlayLogStore : PlayLogStore {
             hourStartMs = hourStartMs,
             slotIndex = slotIndex,
             kind = kind,
-            bookingId = bookingId,
+            campaignId = campaignId,
             mediaAssetId = dominant?.mediaAssetId?.takeIf { it.isNotEmpty() },
             externalRef = null,
             // Absolute totals, restated from the tallies — never incremented.

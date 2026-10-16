@@ -52,7 +52,7 @@ class PlayLogUploaderTest {
         repeat(plays) {
             store.recordSlot(
                 hourStartMs = HourBoundaries.parseUtc(hour), slotIndex = slot,
-                kind = PlayLogKind.DIRECT, bookingId = "booking-$slot",
+                kind = PlayLogKind.DIRECT, campaignId = "booking-$slot",
                 mediaAssetId = "asset-$slot", playedMs = 10_000, errorCount = 0,
                 atMs = clock.nowMs(),
             )
@@ -111,7 +111,7 @@ class PlayLogUploaderTest {
         uploader.uploadPending()
 
         val body = server.receivedPlayLogs.single()
-        assertThat(body).contains("\"bookingId\":\"booking-0\"")
+        assertThat(body).contains("\"campaignId\":\"booking-0\"")
         assertThat(body).contains("\"mediaAssetId\":\"asset-0\"")
         assertThat(body).contains("\"playCount\":")
         assertThat(body).contains("\"playedMs\":")
@@ -139,7 +139,7 @@ class PlayLogUploaderTest {
             for (slot in 0..5) {
                 store.recordSlot(
                     hourStartMs = base + h * 3_600_000L, slotIndex = slot,
-                    kind = PlayLogKind.DIRECT, bookingId = "b$slot", mediaAssetId = "a$slot",
+                    kind = PlayLogKind.DIRECT, campaignId = "b$slot", mediaAssetId = "a$slot",
                     playedMs = 10_000, errorCount = 0, atMs = clock.nowMs(),
                 )
             }
@@ -212,7 +212,7 @@ class PlayLogUploaderTest {
         for (slot in 0..5) record("2026-09-01T09:00:00.000Z", slot)
         store.recordSlot(
             hourStartMs = HourBoundaries.parseUtc("2026-09-01T10:00:00.000Z"), slotIndex = 0,
-            kind = PlayLogKind.DIRECT, bookingId = "POISON", mediaAssetId = "a",
+            kind = PlayLogKind.DIRECT, campaignId = "POISON", mediaAssetId = "a",
             playedMs = 10_000, errorCount = 0, atMs = clock.nowMs(),
         )
         server.playLogPoison = "POISON"
@@ -220,11 +220,11 @@ class PlayLogUploaderTest {
         uploader.uploadPending()
 
         // Every clean row landed...
-        val clean = store.all().filter { it.bookingId != "POISON" }
+        val clean = store.all().filter { it.campaignId != "POISON" }
         assertThat(clean.all { it.uploadState == UploadState.UPLOADED }).isTrue()
         assertThat(clean).hasSize(6)
         // ...and only the offender was abandoned, loudly.
-        val poisoned = store.all().single { it.bookingId == "POISON" }
+        val poisoned = store.all().single { it.campaignId == "POISON" }
         assertThat(poisoned.uploadState).isEqualTo(UploadState.REJECTED_PERMANENT)
         assertThat(poisoned.rejectionReason).isEqualTo(PlayLogUploader.SCHEMA_REJECTED)
     }

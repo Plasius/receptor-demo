@@ -255,10 +255,10 @@ class FakeReceptorServerTest {
         server.slots = listOf(FakeSlot.empty(0))
         post("api/player/playlog",
             """{"entries":[${entry("2026-09-01T09:00:00.000Z", 0, extra = ""","bookingId":"bk-1"""")}]}""").close()
-        assertThat(server.playLogRows.values.first()["bookingId"]).isEqualTo("bk-1")
+        assertThat(server.playLogRows.values.first()["campaignId"]).isEqualTo("bk-1")
 
         post("api/player/playlog", """{"entries":[${entry("2026-09-01T09:00:00.000Z", 0)}]}""").close()
-        assertThat(server.playLogRows.values.first()["bookingId"]).isNull()
+        assertThat(server.playLogRows.values.first()["campaignId"]).isNull()
     }
 
     @Test fun `per-entry rejections do not stop the valid entries`() {

@@ -332,4 +332,58 @@ class PlayoutEngineTest {
         assertThat(surface.shownSlotIndices()).hasSize(shown)
         assertThat(engine.isRunning).isFalse()
     }
+
+    // ---- packed loops and nothing booked (player-api 2026-10-16) -----------------------
+
+    /** A slot keeping its network number [slotIndex] but packed at [position] in the loop. */
+    private fun packed(slotIndex: Int, position: Int) = LoopSlot(
+        slotIndex = slotIndex, startOffsetSec = position * 10, durationSec = 10,
+        kind = SlotKind.DIRECT, bookingId = null, campaignId = "campaign-$slotIndex",
+        media = ref("asset-$slotIndex"), fallbackMedia = null,
+    )
+
+    @Test fun `a packed loop with gaps in slotIndex plays back to back and reports network numbers`() {
+        engine().setLoop(loop(packed(1, 0), packed(4, 1)))
+
+        scheduler.advance(20_000)   // one 20 s cycle
+
+        assertThat(reports.map { it.slot.slotIndex }).containsExactly(1, 4).inOrder()
+        assertThat(anomalies).isEmpty()
+    }
+
+    @Test fun `nothing booked shows black and reports nothing`() {
+        engine().setLoop(loop())
+
+        scheduler.advance(120_000)
+
+        assertThat(surface.visibleCalls()).containsExactly(FakePlayoutSurface.Call.Black)
+        assertThat(reports).isEmpty()
+        assertThat(anomalies).isEmpty()
+    }
+
+    @Test fun `bookings arriving on a dark screen start at once`() {
+        val engine = engine()
+        engine.setLoop(loop())
+        scheduler.advance(5_000)
+
+        engine.setLoop(loop(slot(0), slot(1), fingerprint = "fp-2"))
+
+        assertThat(surface.visibleCalls().last()).isNotEqualTo(FakePlayoutSurface.Call.Black)
+        scheduler.advance(20_000)
+        assertThat(reports).isNotEmpty()
+    }
+
+    @Test fun `losing every booking goes dark at the next loop boundary`() {
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1)))
+        scheduler.advance(5_000)
+
+        engine.setLoop(loop(fingerprint = "fp-empty"))
+        scheduler.advance(15_000)   // finishes the 20 s cycle
+        val played = reports.size
+
+        scheduler.advance(60_000)
+        assertThat(surface.visibleCalls().last()).isEqualTo(FakePlayoutSurface.Call.Black)
+        assertThat(reports).hasSize(played)
+    }
 }

@@ -1,5 +1,6 @@
 package hu.receptor.player.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -105,7 +106,8 @@ data class PlayLogEntity(
     val hourStartMs: Long,
     val slotIndex: Int,
     val kind: String,
-    val bookingId: String?,
+    // Column keeps its old name so no migration is needed and unsent rows survive the update.
+    @ColumnInfo(name = "bookingId") val campaignId: String?,
     val mediaAssetId: String?,
     val externalRef: String?,
     val playCount: Int,

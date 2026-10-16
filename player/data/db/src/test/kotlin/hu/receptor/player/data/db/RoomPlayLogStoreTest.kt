@@ -41,7 +41,7 @@ class RoomPlayLogStoreTest {
         slot: Int = 0, asset: String? = "asset-0", playedMs: Long = 10_000, errors: Int = 0,
     ) = store.recordSlot(
         hourStartMs = hour, slotIndex = slot, kind = PlayLogKind.DIRECT,
-        bookingId = "booking-$slot", mediaAssetId = asset, playedMs = playedMs,
+        campaignId = "booking-$slot", mediaAssetId = asset, playedMs = playedMs,
         errorCount = errors, atMs = 1_000,
     )
 

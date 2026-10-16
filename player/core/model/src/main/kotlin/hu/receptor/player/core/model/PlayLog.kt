@@ -17,7 +17,8 @@ data class PlayLogEntry(
     val slotIndex: Int,
     /** In v1 always DIRECT: only a booked slot playing its own creative is reported. */
     val kind: PlayLogKind,
-    val bookingId: String?,
+    /** The sold spot, as the playlist named it (`campaignId`; older servers sent `bookingId`). */
+    val campaignId: String?,
     /**
      * Verbatim from the playlist. Where several creatives rotated through the slot within
      * the hour, this is the one that held the majority of the airtime — the server's schema
@@ -77,7 +78,7 @@ interface PlayLogStore {
         hourStartMs: Long,
         slotIndex: Int,
         kind: PlayLogKind,
-        bookingId: String?,
+        campaignId: String?,
         mediaAssetId: String?,
         playedMs: Long,
         errorCount: Int,

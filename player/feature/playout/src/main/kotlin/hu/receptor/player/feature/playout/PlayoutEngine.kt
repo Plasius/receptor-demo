@@ -77,14 +77,10 @@ class PlayoutEngine(
      * to a booking that never finished its turn.
      */
     fun setLoop(loop: Loop) {
-        if (activeLoop == null) {
-            // No stored anchor is needed: phase comes from the wall clock, so a recreated
-            // engine lands on exactly the slot the loop is due to be showing.
-            activate(loop, atElapsedMs = mono.elapsedMs())
-            // Start from whichever slot is due now, not from the beginning.
-            currentSlot = loopClock.positionAt().absoluteSlot
-            render(currentSlot)
-            scheduleNext(from = null)
+        // A dark screen (nothing booked) has no cycle to finish, so a loop with bookings
+        // starts at once rather than waiting for a boundary that will never come.
+        if (activeLoop == null || activeLoop?.slots?.isEmpty() == true) {
+            start(loop)
         } else if (loop.fingerprint != activeLoop?.fingerprint) {
             log.i(TAG, "Loop ${loop.fingerprint} staged; swapping at the next loop boundary")
             pendingLoop = loop
@@ -106,10 +102,33 @@ class PlayoutEngine(
         return sorted[((sorted.size - 1) * 99) / 100]
     }
 
+    /**
+     * Starts [loop] from whichever slot is due now, not from the beginning. No stored anchor
+     * is needed: phase comes from the wall clock, so a recreated engine lands on exactly the
+     * slot the loop is due to be showing.
+     */
+    private fun start(loop: Loop) {
+        activate(loop, atElapsedMs = mono.elapsedMs())
+        if (loop.slots.isEmpty()) return
+        currentSlot = loopClock.positionAt().absoluteSlot
+        render(currentSlot)
+        scheduleNext(from = null)
+    }
+
     private fun activate(loop: Loop, atElapsedMs: Long) {
         activeLoop = loop
         pendingLoop = null
         surface.prepare(loop, fileFor)
+        if (loop.slots.isEmpty()) {
+            // Nothing booked (player-api 2026-10-16: `slots: []`). The screen stays dark
+            // until the next playlist brings bookings; there is no clock to anchor and no
+            // slot to schedule, so nothing is played or logged.
+            scheduled?.cancel()
+            scheduled = null
+            surface.showBlack()
+            log.i(TAG, "Nothing booked: screen dark until the playlist changes")
+            return
+        }
         loopClock.anchor(
             startOffsetsSec = loop.slots.map { it.startOffsetSec }.toIntArray(),
             durationsSec = loop.slots.map { it.durationSec }.toIntArray(),
@@ -157,10 +176,7 @@ class PlayoutEngine(
             if (pending != null && loopClock.slotIndexOf(due) == 0) {
                 // The new loop takes the same wall-clock phase, so the swap is seamless and
                 // every device on the network swaps into step with each other.
-                activate(pending, atElapsedMs = mono.elapsedMs())
-                currentSlot = loopClock.positionAt().absoluteSlot
-                render(currentSlot)
-                scheduleNext(from = null)
+                start(pending)
                 return@postAtElapsed
             }
 
