@@ -87,13 +87,14 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
   const asset = await prisma.mediaAsset.findUnique({
     where: { id },
     include: {
-      campaigns: { where: { status: { in: ACTIVE_CAMPAIGN_STATUSES } }, select: { id: true } },
+      // Archived (ended) campaigns no longer download anything: they don't block.
+      campaigns: { where: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } }, select: { id: true } },
       fallbackForNetworks: { select: { name: true } },
       // A media asset used inside a rotation list (CampaignMedia) must block
       // deletion the same as the single-asset case — a hole mid-rotation is a
       // playout bug, not a graceful degradation.
       campaignMedia: {
-        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } },
+        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } } },
         select: { id: true },
       },
     },

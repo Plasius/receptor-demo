@@ -135,9 +135,7 @@ export function SlotCalendar({
                     className={cn(
                       "block w-full truncate rounded-sm px-1 py-0.5 text-left text-[10px] leading-tight",
                       entry
-                        ? entry.status === "tentative"
-                          ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                          : "bg-primary/15 text-foreground"
+                        ? "bg-primary/15 text-foreground"
                         : "bg-muted text-muted-foreground/60 hover:bg-muted/80",
                       canEdit && "cursor-pointer",
                       !canEdit && "cursor-default",

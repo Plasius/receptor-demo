@@ -124,7 +124,7 @@ describe("listMediaAssets", () => {
       clientId: client.id,
       slotIndex: 0,
       startDate: d("2026-09-01"),
-      endDate: d("2026-10-01"),
+      endDate: d("2099-10-01"), // still running: an ended (archived) campaign no longer counts
     });
     await prisma.campaign.update({ where: { id: booking.id }, data: { mediaAssetId: media.id } });
     await prisma.network.update({ where: { id: network.id }, data: { fallbackMediaAssetId: media.id } });

@@ -1,0 +1,1 @@
+ALTER TABLE "Client" ADD COLUMN "isAgency" BOOLEAN NOT NULL DEFAULT false;

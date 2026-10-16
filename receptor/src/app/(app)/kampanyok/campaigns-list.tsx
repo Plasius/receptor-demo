@@ -45,11 +45,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { hu } from "@/lib/hu";
+import {
+  CAMPAIGN_PHASE_LABELS,
+  CAMPAIGN_STATUS_LABELS,
+  isFinishedPhase,
+  type CampaignPhase,
+} from "@/lib/campaign-status";
 
 type CampaignRow = {
   id: string;
   title: string;
   status: string;
+  phase: CampaignPhase;
   clientName: string;
   startDate: string;
   endDate: string;
@@ -113,10 +120,11 @@ function DeliveryCell({
   );
 }
 
-const STATUS_VARIANT: Record<string, "default" | "outline" | "secondary" | "destructive"> = {
-  tentative: "outline",
-  confirmed: "default",
-  closed: "secondary",
+const PHASE_VARIANT: Record<CampaignPhase, "default" | "outline" | "secondary" | "destructive"> = {
+  ordered: "outline",
+  contracted: "outline",
+  running: "default",
+  archived: "secondary",
   cancelled: "destructive",
 };
 
@@ -126,11 +134,33 @@ const ACCEPTANCE_VARIANT: Record<string, "outline" | "secondary" | "default"> = 
   objected: "secondary",
 };
 
-function StatusCell({ campaignId, status, canEdit }: { campaignId: string; status: string; canEdit: boolean }) {
+/**
+ * Fut / Archivált come from the dates, so they are shown as a badge; the
+ * stored status (Megrendelve / Szerződve / Lemondva) stays editable until the
+ * campaign is archived — e.g. a contract signed while it already runs.
+ */
+function StatusCell({
+  campaignId,
+  status,
+  phase,
+  canEdit,
+}: {
+  campaignId: string;
+  status: string;
+  phase: CampaignPhase;
+  canEdit: boolean;
+}) {
   const [pending, startTransition] = useTransition();
+  const badge = <Badge variant={PHASE_VARIANT[phase]}>{CAMPAIGN_PHASE_LABELS[phase]}</Badge>;
+  const derived = phase === "running" || phase === "archived";
 
-  if (!canEdit) {
-    return <Badge variant={STATUS_VARIANT[status] ?? "outline"}>{hu.campaign.status[status] ?? status}</Badge>;
+  if (!canEdit || phase === "archived") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        {badge}
+        {derived && status === "contracted" && <span className="text-xs text-muted-foreground">Szerződve</span>}
+      </div>
+    );
   }
 
   function handleChange(value: string | null) {
@@ -143,18 +173,21 @@ function StatusCell({ campaignId, status, canEdit }: { campaignId: string; statu
   }
 
   return (
-    <Select items={hu.campaign.status} value={status} onValueChange={handleChange} disabled={pending}>
-      <SelectTrigger className="h-8 w-40">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {Object.entries(hu.campaign.status).map(([value, label]) => (
-          <SelectItem key={value} value={value}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex flex-col items-start gap-1">
+      {derived && badge}
+      <Select items={CAMPAIGN_STATUS_LABELS} value={status} onValueChange={handleChange} disabled={pending}>
+        <SelectTrigger className="h-8 w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(CAMPAIGN_STATUS_LABELS).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -301,11 +334,11 @@ export function CampaignsList({
   currentUserId: string;
   period: string;
 }) {
-  // Lemondva / Lezárva campaigns are kept (evidence, billing history) but
+  // Lemondva / Archivált campaigns are kept (evidence, billing history) but
   // hidden by default — they no longer play or bill.
   const [showFinished, setShowFinished] = useState(false);
-  const finished = campaigns.filter((c) => c.status === "cancelled" || c.status === "closed").length;
-  const visible = showFinished ? campaigns : campaigns.filter((c) => c.status !== "cancelled" && c.status !== "closed");
+  const finished = campaigns.filter((c) => isFinishedPhase(c.phase)).length;
+  const visible = showFinished ? campaigns : campaigns.filter((c) => !isFinishedPhase(c.phase));
 
   return (
     <Card>
@@ -372,7 +405,7 @@ export function CampaignsList({
                   {formatDate(c.startDate)} – {formatDate(c.endDate)}
                 </TableCell>
                 <TableCell className="whitespace-normal align-top">
-                  <StatusCell campaignId={c.id} status={c.status} canEdit={canEdit} />
+                  <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
                 </TableCell>
                 <TableCell className="max-w-[200px] whitespace-normal align-top">
                   <ApprovalCell campaign={c} canEdit={canEdit} currentUserId={currentUserId} />

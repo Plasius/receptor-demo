@@ -478,11 +478,11 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
       fallbackForNetworks: { select: { name: true } },
       renditions: { select: { widthPx: true, heightPx: true }, orderBy: { widthPx: "desc" } },
       campaigns: {
-        where: { status: { in: ACTIVE_CAMPAIGN_STATUSES } },
+        where: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } },
         include: { network: { select: { name: true } }, _count: { select: { screens: true } } },
       },
       campaignMedia: {
-        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } },
+        where: { campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } } },
         include: {
           campaign: {
             select: { id: true, title: true, network: { select: { name: true } }, _count: { select: { screens: true } } },
@@ -930,7 +930,7 @@ export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpi
     prisma.mediaAsset.aggregate({ _count: { _all: true }, _sum: { sizeBytes: true } }),
     prisma.network.count({ where: { fallbackMediaAssetId: null } }),
     prisma.campaign.count({
-      where: { status: { notIn: ["cancelled", "closed"] }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
+      where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
     }),
   ]);
 

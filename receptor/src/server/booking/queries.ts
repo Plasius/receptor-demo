@@ -6,7 +6,8 @@ import { daysInRange, daysBetween, overlapDays, toDateOnlyString } from "@/lib/d
 type Db = Pick<PrismaClient, "campaign" | "campaignScreen" | "location" | "network">;
 
 /** Campaigns that play and hold their slots: Előzetes and Visszaigazolt. Lezárva and Lemondva free them. */
-export const ACTIVE_CAMPAIGN_STATUSES = ["tentative", "confirmed"];
+import { ACTIVE_CAMPAIGN_STATUSES } from "@/lib/campaign-status";
+export { ACTIVE_CAMPAIGN_STATUSES };
 const ACTIVE_BOOKING = { status: { in: ACTIVE_CAMPAIGN_STATUSES } };
 
 /**

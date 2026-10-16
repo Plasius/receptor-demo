@@ -1,4 +1,5 @@
 import { prisma } from "@/server/db/client";
+import { campaignPhase } from "@/lib/campaign-status";
 import { requireUser } from "@/server/auth/guard";
 import { can } from "@/lib/roles";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +14,7 @@ import {
 } from "@/server/booking/queries";
 import { NetworkMonthPicker } from "./network-month-picker";
 import { NewBookingButton } from "./new-booking-button";
+import { AvailabilityCheckButton } from "./availability-check-button";
 import { SlotCalendar } from "./slot-calendar";
 import { NetworkOverview } from "./network-overview";
 import { AvailabilityCheck } from "./availability-check";
@@ -69,7 +71,7 @@ export default async function FoglaltsagPage({
     tab !== "elerhetoseg" ? (monthScreens.find((s) => s.locationId === one("screen"))?.locationId ?? null) : null;
 
   const [clients, mediaAssets] = await Promise.all([
-    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isAgency: true } }),
     // Deliberately unfiltered: a network mixes screen and totem resolutions, so
     // filtering by dimension here would hide legitimate creatives.
     prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } }),
@@ -136,12 +138,15 @@ export default async function FoglaltsagPage({
             selectedScreen ? ` · ${screenLabel(selectedScreen)}, ${selectedScreen.address ?? selectedScreen.name}` : ""
           }`}
         />
-        {canEdit && (
-          <NewBookingButton
-            ctx={ctx}
-            defaultLocationIds={calendarScreenId ? [calendarScreenId] : []}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {tab !== "elerhetoseg" && <AvailabilityCheckButton networkId={network.id} />}
+          {canEdit && (
+            <NewBookingButton
+              ctx={ctx}
+              defaultLocationIds={calendarScreenId ? [calendarScreenId] : []}
+            />
+          )}
+        </div>
       </div>
       <NetworkMonthPicker
         networks={networks}
@@ -201,7 +206,7 @@ export default async function FoglaltsagPage({
               mediaName: b.title,
               clientName: b.client.name,
               priceMinor: b.priceMinor,
-              status: b.status,
+              status: campaignPhase(b),
             }))}
             canEdit={canEdit}
           />

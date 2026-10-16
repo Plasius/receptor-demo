@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -36,6 +38,7 @@ type Client = {
   address: string | null;
   billingName: string | null;
   billingAddress: string | null;
+  isAgency: boolean;
 };
 
 function ClientForm({
@@ -80,6 +83,15 @@ function ClientForm({
       <div className="space-y-2">
         <Label htmlFor="billingAddress">Számlázási cím</Label>
         <Input id="billingAddress" name="billingAddress" defaultValue={client?.billingAddress ?? ""} />
+      </div>
+      <div className="flex items-start gap-2 sm:col-span-2">
+        <Checkbox id="isAgency" name="isAgency" defaultChecked={client?.isAgency ?? false} value="true" />
+        <div className="space-y-0.5">
+          <Label htmlFor="isAgency">Ügynökség</Label>
+          <p className="text-xs text-muted-foreground">
+            Kampányaihoz ügynökségi megbízási díj adható meg, és nincs szerződés-lépés: a megrendelő elég.
+          </p>
+        </div>
       </div>
       <DialogFooter className="sm:col-span-2">
         <Button type="submit" disabled={pending}>
@@ -138,6 +150,7 @@ export function ClientsSection({ clients }: { clients: Client[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>{hu.common.name}</TableHead>
+              <TableHead>Ügynökség</TableHead>
               <TableHead>{hu.client.taxId}</TableHead>
               <TableHead>{hu.client.contactName}</TableHead>
               <TableHead>{hu.auth.email}</TableHead>
@@ -148,6 +161,7 @@ export function ClientsSection({ clients }: { clients: Client[] }) {
             {clients.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="font-medium">{c.name}</TableCell>
+                <TableCell>{c.isAgency ? <Badge variant="secondary">Ügynökség</Badge> : "—"}</TableCell>
                 <TableCell>{c.taxId ?? "—"}</TableCell>
                 <TableCell>{c.contactName ?? "—"}</TableCell>
                 <TableCell>{c.email ?? "—"}</TableCell>

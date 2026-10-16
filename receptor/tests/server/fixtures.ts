@@ -128,7 +128,7 @@ export async function createTestBooking(params: {
     clientId: params.clientId,
     startDate: params.startDate,
     endDate: params.endDate,
-    status: params.status ?? "confirmed",
+    status: params.status ?? "ordered",
     priceMinor: params.priceMinor ?? 100000,
     screens: { create: locationIds.map((locationId) => ({ locationId, slotIndex: params.slotIndex })) },
   };
@@ -168,7 +168,7 @@ export async function createTestCampaign(params: {
       networkId,
       startDate: params.startDate,
       endDate: params.endDate,
-      status: params.status ?? "confirmed",
+      status: params.status ?? "ordered",
       // Alapból jóváhagyott + közzétett — a meglévő tesztek (számlázás, ütemezés)
       // nem a 4-szem-elv/proof-of-play kapukat vizsgálják; azoknak saját
       // tesztjeik explicit felülírják ezeket a mezőket.

@@ -18,6 +18,7 @@ import {
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
+import { CAMPAIGN_PHASE_LABELS } from "@/lib/campaign-status";
 
 type BookingRow = {
   id: string;
@@ -31,11 +32,7 @@ type BookingRow = {
   status: string;
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  tentative: hu.booking.statusTentative,
-  confirmed: hu.booking.statusConfirmed,
-  cancelled: hu.booking.statusCancelled,
-};
+const STATUS_LABEL: Record<string, string> = CAMPAIGN_PHASE_LABELS;
 
 function toCsv(rows: BookingRow[]): string {
   const header = ["Képernyők", "Kezdete", "Vége", "Ügyfél", "Média", "Ár (Ft)", "Státusz"];
@@ -111,13 +108,13 @@ export function BookingsList({ bookings, canEdit }: { bookings: BookingRow[]; ca
               <TableCell className="font-mono text-xs">{b.mediaName}</TableCell>
               <TableCell>{formatMoney(b.priceMinor)}</TableCell>
               <TableCell>
-                <Badge variant={b.status === "cancelled" ? "outline" : "default"}>
+                <Badge variant={b.status === "cancelled" || b.status === "archived" ? "outline" : "default"}>
                   {STATUS_LABEL[b.status] ?? b.status}
                 </Badge>
               </TableCell>
               {canEdit && (
                 <TableCell className="text-right space-x-1.5">
-                  {b.status !== "cancelled" && (
+                  {b.status !== "cancelled" && b.status !== "archived" && (
                     // Cancelling keeps the row so the sales history stays
                     // readable; deleting (below) is for a booking entered by
                     // mistake and is refused once anything real depends on it.

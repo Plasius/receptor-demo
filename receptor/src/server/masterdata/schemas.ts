@@ -107,4 +107,5 @@ export const clientSchema = z.object({
   phone: z.string().optional().default(""),
   billingName: z.string().optional().default(""),
   billingAddress: z.string().optional().default(""),
+  isAgency: z.boolean().default(false),
 });

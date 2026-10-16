@@ -1,3 +1,5 @@
+import { CAMPAIGN_PHASE_LABELS } from "@/lib/campaign-status";
+
 /**
  * Központi magyar szótár. Az UI-szövegek innen jönnek, hogy egy helyen legyenek
  * karbantarthatók és konzisztensek maradjanak a modulok között.
@@ -106,19 +108,11 @@ export const hu = {
     slotIndex: "Slot",
     mediaName: "Kampány neve",
     conflictError: "Ütközés: a slot már foglalt ebben az időszakban.",
-    statusTentative: "Előzetes",
-    statusConfirmed: "Visszaigazolt",
-    statusCancelled: "Lemondva",
   },
   campaign: {
     singular: "Kampány",
     plural: "Kampányok",
-    status: {
-      tentative: "Előzetes",
-      confirmed: "Visszaigazolt",
-      closed: "Lezárva",
-      cancelled: "Lemondva",
-    } as Record<string, string>,
+    status: CAMPAIGN_PHASE_LABELS as Record<string, string>,
     approvalStatus: {
       pending_approval: "Jóváhagyásra vár",
       approved: "Jóváhagyva",

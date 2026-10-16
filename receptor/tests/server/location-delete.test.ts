@@ -19,7 +19,7 @@ async function locationOnCampaign(status: string) {
     slotIndex: 0,
     locationIds: [location.id, other.id],
     startDate: new Date("2026-09-01"),
-    endDate: new Date("2026-11-01"),
+    endDate: new Date("2099-11-01"),
     status,
   });
   return { location, other, campaign };
@@ -34,8 +34,22 @@ describe("deleteLocationAction", () => {
     expect(screens.map((s) => s.locationId)).toEqual([other.id]);
   });
 
+  it("lets an ended (archived) campaign go too", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "closed");
+    await createTestBooking({
+      networkId: network.id,
+      clientId: (await createTestClient()).id,
+      slotIndex: 0,
+      locationIds: [location.id],
+      startDate: new Date("2026-01-01"),
+      endDate: new Date("2026-02-01"),
+    });
+    expect(await deleteLocationAction(location.id)).toEqual({ ok: true });
+  });
+
   it("refuses while a running campaign still plays there", async () => {
-    const { location } = await locationOnCampaign("confirmed");
+    const { location } = await locationOnCampaign("ordered");
     const result = await deleteLocationAction(location.id);
     expect(result.ok).toBe(false);
     expect((result as { error: string }).error).toMatch(/futó kampány/);

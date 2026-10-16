@@ -475,6 +475,9 @@ model Client {
   phone          String?
   billingName    String?
   billingAddress String?
+  /// Ügynökség: kampányaihoz ügynökségi megbízási díj tartozhat, és nincs
+  /// szerződés-lépés (a megrendelő elég). Közvetlen ügyfélnél fordítva.
+  isAgency       Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -494,9 +497,9 @@ model Client {
 /// kiosztott slottal), fél-nyitott [startDate, endDate) időszakra. Két slot
 /// ugyanannak az ügyfélnek = két kampány.
 ///
-/// status: "tentative" (Előzetes) | "confirmed" (Visszaigazolt) |
-/// "closed" (Lezárva) | "cancelled" (Lemondva). Az első kettő játszik és
-/// foglal slotot; a másik kettő felszabadítja.
+/// status: "ordered" (Megrendelve) | "contracted" (Szerződve) | "cancelled"
+/// (Lemondva). Az első kettő játszik és foglal slotot a dátumai között; a
+/// Fut / Archivált állapot a dátumokból adódik (src/lib/campaign-status.ts).
 model Campaign {
   id          String    @id @default(cuid())
   clientId    String
@@ -508,7 +511,7 @@ model Campaign {
   title       String
   startDate   DateTime
   endDate     DateTime
-  status      String    @default("tentative")
+  status      String    @default("ordered")
   /// Mikor mondták le (Lemondva). A lemondás hónapját eddig a napig
   /// (azt is beleértve) arányosan számlázzuk; utána semmit.
   cancelledAt DateTime?

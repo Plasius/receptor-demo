@@ -509,7 +509,7 @@ async function main() {
       title: "Minta Kávézó — gyors foglalás",
       clientId: clientKavezo.id,
       priceMinor: 150_000_00,
-      status: "confirmed",
+      status: "ordered",
       createdById: operatorUser.id,
     },
   });
@@ -546,7 +546,7 @@ async function main() {
       title: "Aurora őszi kampány",
       startDate: paidPeriodStart,
       endDate: paidPeriodEnd,
-      status: "closed",
+      status: "ordered", // ended → Archivált
       createdById: operatorUser.id,
       approvalStatus: "approved",
       approvedById: admin.id,
@@ -636,7 +636,7 @@ async function main() {
       title: "Pixel Digital — Kelet Pláza promó",
       startDate: dueStart,
       endDate: dueEnd,
-      status: "confirmed",
+      status: "ordered",
       // Szándékosan MÉG NEM jóváhagyott (4-szem elv demó) és nincs rögzített
       // közzétételi dátuma (számla-kiállítási kapu demó) — ez mutatja meg a
       // Kampányok oldalon mindkét Phase 3 vezérlést élesben.
@@ -708,7 +708,7 @@ async function main() {
       title: "Zöld Kert — tavaszi POP-UP",
       startDate: receivableStart,
       endDate: receivableEnd,
-      status: "confirmed",
+      status: "ordered",
       createdById: operatorUser.id,
       approvalStatus: "approved",
       approvedById: admin.id,
@@ -781,7 +781,7 @@ async function main() {
       title: "Minta Kávézó — téli akció (tervezett)",
       startDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
       endDate: utcDate(now.getUTCFullYear(), now.getUTCMonth() + 2, 1),
-      status: "tentative",
+      status: "contracted",
       createdById: operatorUser.id,
     },
   });
@@ -802,7 +802,7 @@ async function main() {
       title: "Pixel Digital — tavaszi terv",
       clientId: clientPixel.id,
       priceMinor: 120_000_00,
-      status: "tentative",
+      status: "contracted",
       createdById: operatorUser.id,
     },
   });

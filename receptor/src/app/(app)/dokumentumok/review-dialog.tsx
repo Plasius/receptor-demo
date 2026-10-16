@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { hu } from "@/lib/hu";
+import { CAMPAIGN_STATUS_LABELS } from "@/lib/campaign-status";
 import type { ExtractionResult } from "@/server/extraction/types";
 
 type Option = { id: string; name: string };
@@ -190,7 +191,7 @@ export function ReviewDialog({
   const [clientName, setClientName] = useState(result.clientName.value);
   const [clientTaxId, setClientTaxId] = useState(result.clientTaxId.value ?? "");
   const [title, setTitle] = useState(result.mediaName.value);
-  const [status, setStatus] = useState<string>("confirmed");
+  const [status, setStatus] = useState<string>("ordered");
   const [segments, setSegments] = useState<Segment[]>([
     {
       localId: localId(),
@@ -314,12 +315,12 @@ export function ReviewDialog({
 
           <div className="space-y-2">
             <Label htmlFor="status">{hu.common.status}</Label>
-            <Select items={hu.campaign.status} value={status} onValueChange={(v) => v && setStatus(v)}>
+            <Select items={CAMPAIGN_STATUS_LABELS} value={status} onValueChange={(v) => v && setStatus(v)}>
               <SelectTrigger id="status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(hu.campaign.status).map(([value, label]) => (
+                {Object.entries(CAMPAIGN_STATUS_LABELS).map(([value, label]) => (
                   <SelectItem key={value} value={value}>
                     {label}
                   </SelectItem>

@@ -304,15 +304,14 @@ describe("getCapacity", () => {
 });
 
 describe("campaign status semantics", () => {
-  it("Előzetes and Visszaigazolt hold their slot; Lezárva and Lemondva free it", async () => {
-    const network = await createTestNetwork(4);
+  it("Megrendelve and Szerződve hold their slot; Lemondva frees it", async () => {
+    const network = await createTestNetwork(3);
     const screen = await createTestLocation(network.id);
     const client = await createTestClient();
     for (const [slotIndex, status] of [
-      [0, "tentative"],
-      [1, "confirmed"],
-      [2, "closed"],
-      [3, "cancelled"],
+      [0, "ordered"],
+      [1, "contracted"],
+      [2, "cancelled"],
     ] as const) {
       await createTestBooking({
         networkId: network.id,
@@ -323,6 +322,6 @@ describe("campaign status semantics", () => {
         endDate: d("2026-03-15"),
       });
     }
-    expect(await freeSlotsOf(network.id, screen.id, "2026-03-01", "2026-03-15")).toEqual([2, 3]);
+    expect(await freeSlotsOf(network.id, screen.id, "2026-03-01", "2026-03-15")).toEqual([2]);
   });
 });

@@ -14,7 +14,7 @@ function campaign(start: string, endInclusive: string, extra: Partial<{ status: 
     agencyFeeMinor: 310_000,
     startDate: d(start),
     endDate,
-    status: extra.status ?? "confirmed",
+    status: extra.status ?? "ordered",
     cancelledAt: extra.cancelledAt ?? null,
   };
 }

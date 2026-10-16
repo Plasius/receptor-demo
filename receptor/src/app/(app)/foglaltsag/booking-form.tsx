@@ -10,6 +10,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
+import { CAMPAIGN_STATUS_LABELS, type CampaignStatus } from "@/lib/campaign-status";
 import { isPeriodFee } from "@/server/invoicing/proration";
 import { getScreenAvailabilityAction } from "@/server/booking/actions";
 import type { ScreenAvailability } from "@/server/booking/queries";
@@ -20,7 +21,7 @@ export type MediaOption = { id: string; label: string };
 /** Everything the form needs that doesn't change per booking — passed once from the page. */
 export type BookingFormContext = {
   networkId: string;
-  clients: { id: string; name: string }[];
+  clients: { id: string; name: string; isAgency: boolean }[];
   mediaAssets: MediaOption[];
 };
 
@@ -46,7 +47,7 @@ export type BookingFormValues = {
   mediaRotationLoops?: number;
   priceMinor: number;
   agencyFeeMinor?: number;
-  status: "tentative" | "confirmed" | "cancelled";
+  status: CampaignStatus;
   notes?: string;
 };
 
@@ -145,6 +146,15 @@ export function BookingForm({
   );
   const [startDate, setStartDate] = useState(initial?.startDate ?? "");
   const [endDate, setEndDate] = useState(initial?.endDate ?? "");
+  const [clientId, setClientId] = useState(initial?.clientId ?? "");
+  // Lemondva only for an existing campaign; Fut / Archivált follow the dates by themselves.
+  // Agencies have no contract step: the order is the paperwork.
+  const isAgencyClient = ctx.clients.find((c) => c.id === clientId)?.isAgency ?? false;
+  const statusItems: Partial<Record<CampaignStatus, string>> = {
+    ordered: CAMPAIGN_STATUS_LABELS.ordered,
+    ...(isAgencyClient && initial?.status !== "contracted" ? {} : { contracted: CAMPAIGN_STATUS_LABELS.contracted }),
+    ...(initial?.id ? { cancelled: CAMPAIGN_STATUS_LABELS.cancelled } : {}),
+  };
   // Same rule as billing (invoicing/proration.ts): ≤ 1 month → whole-period fee.
   const feeBasis =
     startDate && endDate
@@ -152,7 +162,6 @@ export function BookingForm({
         ? "period"
         : "month"
       : "period";
-  const [clientId, setClientId] = useState(initial?.clientId ?? "");
   const [screens, setScreens] = useState<string[]>(initial?.locationIds ?? []);
   const [availability, setAvailability] = useState<ScreenAvailability[] | null>(null);
   const [loadingAvailability, startAvailability] = useTransition();
@@ -209,21 +218,18 @@ export function BookingForm({
             <Label htmlFor="status">{hu.common.status}</Label>
             <Select
               name="status"
-              items={{
-                tentative: hu.booking.statusTentative,
-                confirmed: hu.booking.statusConfirmed,
-                ...(initial?.id ? { closed: hu.campaign.status.closed, cancelled: hu.booking.statusCancelled } : {}),
-              }}
-              defaultValue={initial?.status ?? "confirmed"}
+              items={statusItems}
+              defaultValue={initial?.status ?? "ordered"}
             >
               <SelectTrigger id="status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="tentative">{hu.booking.statusTentative}</SelectItem>
-                <SelectItem value="confirmed">{hu.booking.statusConfirmed}</SelectItem>
-                {initial?.id && <SelectItem value="closed">{hu.campaign.status.closed}</SelectItem>}
-                {initial?.id && <SelectItem value="cancelled">{hu.booking.statusCancelled}</SelectItem>}
+                {Object.entries(statusItems).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -276,25 +282,28 @@ export function BookingForm({
               defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="agencyFeeMajor">
-              Ügynökségi megbízási díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft, opcionális)
-            </Label>
-            <Input
-              id="agencyFeeMajor"
-              name="agencyFeeMajor"
-              type="number"
-              min={0}
-              step={1}
-              defaultValue={initial?.agencyFeeMinor ? toMajor(initial.agencyFeeMinor) : undefined}
-            />
-          </div>
+          {isAgencyClient && (
+            <div className="space-y-2">
+              <Label htmlFor="agencyFeeMajor">
+                Ügynökségi megbízási díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft, opcionális)
+              </Label>
+              <Input
+                id="agencyFeeMajor"
+                name="agencyFeeMajor"
+                type="number"
+                min={0}
+                step={1}
+                defaultValue={initial?.agencyFeeMinor ? toMajor(initial.agencyFeeMinor) : undefined}
+              />
+            </div>
+          )}
           <p className="text-xs text-muted-foreground sm:col-span-2">
             {feeBasis === "month"
               ? "Egy hónapnál hosszabb kampány: a díj havi, minden hónap elején előre számlázzuk; az induló, záró és lemondási hónap a futó napokkal arányos."
               : "Legfeljebb egy hónapos kampány: a díj a teljes időszakra szól; ha két naptári hónapot érint, a futó napok arányában oszlik meg a két havi számla között."}{" "}
-            Az összes kiválasztott képernyőre együtt, nettó. A számla a teljes hirdetési díjról szól; az ügynökségi díjat
-            beszámítjuk, így az ügynökség a különbözetet utalja.
+            Az összes kiválasztott képernyőre együtt, nettó.
+            {isAgencyClient &&
+              " A számla a teljes hirdetési díjról szól; az ügynökségi díjat beszámítjuk, így az ügynökség a különbözetet utalja."}
           </p>
         </div>
 

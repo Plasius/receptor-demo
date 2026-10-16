@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toDateOnly } from "@/lib/dates";
 import { toMinor } from "@/lib/money";
+import { CAMPAIGN_STATUSES } from "@/lib/campaign-status";
 
 /**
  * A foglalási űrlapon a záródátum a felhasználó számára záró nap (inkluzív),
@@ -20,7 +21,7 @@ export const bookingSchema = z
     mediaAssetId: z.string().optional().default(""),
     priceMajor: z.coerce.number().min(0).optional().default(0),
     agencyFeeMajor: z.coerce.number().min(0).optional().default(0),
-    status: z.enum(["tentative", "confirmed", "closed", "cancelled"]).default("confirmed"),
+    status: z.enum(CAMPAIGN_STATUSES).default("ordered"),
     notes: z.string().optional().default(""),
     /// Round-robin: how many full network-loop cycles each rotation item plays
     /// before switching to the next. Irrelevant while mediaSequence is empty.

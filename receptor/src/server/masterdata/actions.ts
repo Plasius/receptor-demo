@@ -171,7 +171,9 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
     prisma.financeEntry.count({ where: { locationId: id } }),
     prisma.recurringCostTemplate.count({ where: { locationId: id } }),
     prisma.landlordPaymentLine.count({ where: { locationId: id } }),
-    prisma.campaignScreen.count({ where: { locationId: id, campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } } }),
+    prisma.campaignScreen.count({
+      where: { locationId: id, campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } } },
+    }),
   ]);
 
   const blocked = describeDeleteBlockers("helyszín", [
@@ -183,7 +185,7 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
   ]);
   if (blocked) return { ok: false, error: blocked };
 
-  // A lezárt/lemondott kampány képernyőlistájából a helyszín egyszerűen kikerül
+  // A lemondott vagy archivált kampány képernyőlistájából a helyszín egyszerűen kikerül
   // (képernyőn már nem fut); a lejátszási bizonyíték eszközhöz kötött, megmarad.
   await prisma.$transaction([
     prisma.campaignScreen.deleteMany({ where: { locationId: id } }),
@@ -370,7 +372,7 @@ export async function deleteDeviceCapexAction(id: string): Promise<ActionResult>
 
 export async function createClientAction(formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
-  const parsed = clientSchema.safeParse(formToRecord(formData));
+  const parsed = clientSchema.safeParse(formToRecord(formData, ["isAgency"]));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
 
   const client = await prisma.client.create({ data: parsed.data });
@@ -381,7 +383,7 @@ export async function createClientAction(formData: FormData): Promise<ActionResu
 
 export async function updateClientAction(id: string, formData: FormData): Promise<ActionResult> {
   const actor = await requirePermission("manageMasterData");
-  const parsed = clientSchema.safeParse(formToRecord(formData));
+  const parsed = clientSchema.safeParse(formToRecord(formData, ["isAgency"]));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
 
   const before = await prisma.client.findUnique({ where: { id } });

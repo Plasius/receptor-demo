@@ -10,6 +10,7 @@ import { monthRange } from "@/lib/dates";
 import { CampaignsList } from "./campaigns-list";
 import { ClientsSection } from "./clients-section";
 import { NewBookingButton } from "../foglaltsag/new-booking-button";
+import { AvailabilityCheckButton } from "../foglaltsag/availability-check-button";
 import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { INFO_MEDIA_TYPE } from "@/server/info/config";
 
@@ -37,7 +38,7 @@ export default async function KampanyokPage() {
   const bookingCtx: BookingFormContext | null = network
     ? {
         networkId: network.id,
-        clients: clients.map((c) => ({ id: c.id, name: c.name })),
+        clients: clients.map((c) => ({ id: c.id, name: c.name, isAgency: c.isAgency })),
         mediaAssets: mediaAssets.map((m) => ({
           id: m.id,
           label:
@@ -64,6 +65,7 @@ export default async function KampanyokPage() {
           >
             Anyagleadási specifikáció (PDF)
           </a>
+          <AvailabilityCheckButton />
           {canBook && bookingCtx && <NewBookingButton ctx={bookingCtx} />}
         </div>
       </div>
@@ -79,6 +81,7 @@ export default async function KampanyokPage() {
               id: c.id,
               title: c.title,
               status: c.status,
+              phase: c.phase,
               clientName: c.clientName,
               startDate: c.startDate.toISOString().slice(0, 10),
               endDate: c.endDate.toISOString().slice(0, 10),

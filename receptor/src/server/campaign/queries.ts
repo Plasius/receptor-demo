@@ -1,12 +1,13 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
 import { addWorkingDays } from "@/lib/dates";
+import { campaignPhase, type CampaignPhase } from "@/lib/campaign-status";
 import { chargeForMonth, isPeriodFee } from "@/server/invoicing/proration";
 
 /**
  * Why a campaign can't be deleted, in words an operator can act on — or null
  * if it can. A campaign that was on air or billed is kept as evidence; the way
- * to get rid of it is a status (Lemondva/Lezárva), which the list hides.
+ * to get rid of it is Lemondva, or simply its end date (Archivált); the list hides both.
  */
 export function campaignDeleteBlockedMessage(
   status: string,
@@ -19,9 +20,9 @@ export function campaignDeleteBlockedMessage(
   ].filter(Boolean);
   if (reasons.length === 0) return null;
   const next =
-    status === "cancelled" || status === "closed"
-      ? "Már le van zárva / mondva, így nem játszik és nem számlázódik — a Kampányok lista alapból elrejti."
-      : "Helyette mondja le (Lemondva) vagy zárja le (Lezárva): akkor nem játszik, nem számlázódik tovább, és a lista elrejti.";
+    status === "cancelled"
+      ? "Már le van mondva, így nem játszik és nem számlázódik — a Kampányok lista alapból elrejti."
+      : "Helyette mondja le (Lemondva): akkor nem játszik, nem számlázódik tovább, és a lista elrejti. Lejárt kampány magától archiválódik.";
   return `Ez a kampány nem törölhető, mert ${reasons.join(", ")}. ${next}`;
 }
 
@@ -64,6 +65,8 @@ export type CampaignListRow = {
   id: string;
   title: string;
   status: string;
+  /** Stored status, or Fut / Archivált from the dates. */
+  phase: CampaignPhase;
   clientName: string;
   startDate: Date;
   endDate: Date;
@@ -115,6 +118,7 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       id: c.id,
       title: c.title,
       status: c.status,
+      phase: campaignPhase(c),
       clientName: c.client.name,
       startDate: c.startDate,
       endDate: c.endDate,

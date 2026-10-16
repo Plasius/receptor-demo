@@ -4,7 +4,8 @@ import { toMinor } from "@/lib/money";
 import { ADMIN_NETWORK_SENTINEL } from "@/server/finance/schemas";
 
 /** Kampány (= foglalás) státuszai. Az első kettő játszik és foglal slotot. */
-export const CAMPAIGN_STATUSES = ["tentative", "confirmed", "closed", "cancelled"] as const;
+export { CAMPAIGN_STATUSES } from "@/lib/campaign-status";
+import { CAMPAIGN_STATUSES } from "@/lib/campaign-status";
 
 const campaignSegmentSchema = z
   .object({
