@@ -7,6 +7,19 @@ authoritative source between the two sides.
 Written in English by convention (see `docs/glossary.md`): code, APIs, schemas and
 protocols are English; only the operator-facing UI is Hungarian.
 
+## Changes
+
+**2026-10-16 (breaking — player update needed):**
+
+- Only booked slots are sent; unbooked slots are left out and the rest packed back to back
+  (`startOffsetSec` 0, 10, 20…). `loop.slotCount` / `loopDurationSec` / `playsPerHourPerSlot`
+  describe the slots sent. `slotIndex` keeps the network slot number, so it may have gaps.
+- Nothing booked → `slots: []` (no placeholder is invented).
+- `kind` is `"direct"` or `"programmatic"` only — `"empty"` is no longer sent.
+- `fallbackMedia` is removed (no house creative; a placeholder is booked as a campaign).
+- `bookingId` is removed from playlist slots; use `campaignId`. The play log still accepts
+  `bookingId` as an alias of `campaignId`, so older builds' reports are not lost.
+
 ## Design principles
 
 - **Polling, not push.** No websockets, no FCM. ~20 indoor screens on reliable Wi-Fi/LAN —
@@ -149,7 +162,6 @@ programmatic slot is the one exception — it is kept even when unsold (section 
       "startOffsetSec": 0,
       "durationSec": 10,
       "kind": "direct",
-      "bookingId": "clx…",
       "campaignId": "clx…",
       "media": {
         "id": "clx…",
@@ -175,22 +187,17 @@ programmatic slot is the one exception — it is kept even when unsold (section 
       "slotIndex": 5,
       "startOffsetSec": 50,
       "durationSec": 10,
-      "kind": "programmatic",           // see section 7
-      "bookingId": null,
+      "kind": "programmatic",           // only if the network has one; see section 7
       "campaignId": null,
-      "media": null,
-      // Always null: the house creative was removed (no automatic fill).
-      // Kept in the format so existing builds parse unchanged.
-      "fallbackMedia": null
+      "media": null
     }
     // No "empty" slots: unbooked slots are left out of the list.
   ]
 }
 ```
 
-**`bookingId` and `campaignId`** are the same value since campaigns and bookings were merged (one
-campaign = one spot on a set of screens). Both fields stay in the response so existing builds keep
-working; new code should read `campaignId`. `POST /api/player/playlog` accepts either.
+**`campaignId`** identifies the sold spot (one campaign = one spot on a set of screens). Report it
+back in the play log.
 
 **Per-screen files (renditions).** `media` (and `mediaRotation`) is the file
 chosen for *this* device's screen resolution (Device master data in Receptor): a Full HD
@@ -208,8 +215,8 @@ portrait; a landscape-plus-rotation variant is not produced by default.
 2. On change: download every missing asset, verify `contentHash`, and switch to the new loop
    **only after all downloads succeed**. Never switch to a partially downloaded playlist.
 3. Play the loop continuously and cyclically in the order sent (`startOffsetSec`).
-4. A `programmatic` slot the SSP did not fill shows black for the slot duration (there is no
-   `fallbackMedia`). An empty slot list means nothing is booked: show nothing. **Loop timing
+4. A `programmatic` slot the SSP did not fill shows black for the slot duration. An empty
+   slot list means nothing is booked: show nothing. **Loop timing
    must not drift** — play accounting depends on it.
 
 `nextPollSeconds` is server-controlled (default 300). The player must honour it rather than
@@ -350,7 +357,7 @@ delivery guarantee.
     {
       "hourStart": "2026-09-01T09:00:00.000Z",  // UTC, exact hour
       "slotIndex": 0,
-      "bookingId": "clx…",          // as supplied by the playlist
+      "campaignId": "clx…",         // as supplied by the playlist ("bookingId" accepted as an alias)
       "mediaAssetId": "clx…",
       "playCount": 60,
       "playedMs": 600000,
@@ -383,8 +390,8 @@ Rejection reasons: `future_hour`, `older_than_retention`, `not_hour_aligned`,
 `slot_index_out_of_range`, `invalid_timestamp`. Rejections are per entry — the
 valid entries in the same batch are still stored.
 
-An entry naming a `bookingId` the server no longer knows is **accepted**, not
-rejected: the booking may legitimately have been deleted since the device
+An entry naming a `campaignId` the server no longer knows is **accepted**, not
+rejected: the campaign may legitimately have been deleted since the device
 cached its playlist, and the play still happened. The row keeps its
 denormalised `networkId` so the evidence stays attributable.
 

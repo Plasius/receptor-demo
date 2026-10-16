@@ -87,7 +87,6 @@ describe("withoutInfoScreens (players without info-v1)", () => {
     startOffsetSec: 0,
     durationSec: 10,
     kind: "direct",
-    bookingId: "b1",
     campaignId: null,
     media: null,
     mediaRotation: [],

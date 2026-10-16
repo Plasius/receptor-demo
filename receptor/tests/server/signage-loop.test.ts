@@ -101,7 +101,6 @@ describe("buildPlaylistSlots", () => {
     const slots = buildPlaylistSlots(loop, bookings, NOW);
     expect(slots.map((s) => s.slotIndex)).toEqual([0, 4, 5]); // network slot numbers kept for proof of play
     expect(slots.map((s) => s.startOffsetSec)).toEqual([0, 10, 20]);
-    expect(slots.some((s) => s.kind === "empty")).toBe(false);
     expect(loopDurationOf(slots)).toBe(30);
   });
 
@@ -126,7 +125,6 @@ describe("buildPlaylistSlots", () => {
     ];
     const slot = at(buildPlaylistSlots(loop, bookings, NOW), 1)!;
     expect(slot.kind).toBe("direct");
-    expect(slot.bookingId).toBe("bk1");
     expect(slot.campaignId).toBe("cmp1");
     expect(slot.media?.url).toBe("/api/player/media/m1");
     expect(slot.media?.contentHash).toBe("sha256:aaa");
@@ -135,11 +133,11 @@ describe("buildPlaylistSlots", () => {
   it("serves a booked slot even on the programmatic index — sold revenue must still play", () => {
     const withSsp: NetworkLoop = { ...loop, programmaticSlotIndex: 5 };
     const bookings: PlaylistBooking[] = [
-      booking({ id: "bk5", slotIndex: 5, campaignId: null, mediaAsset: media("m5", "sha256:eee") }),
+      booking({ id: "bk5", slotIndex: 5, campaignId: "bk5", mediaAsset: media("m5", "sha256:eee") }),
     ];
     const slot = at(buildPlaylistSlots(withSsp, bookings, NOW), 5)!;
     expect(slot.kind).toBe("direct");
-    expect(slot.bookingId).toBe("bk5");
+    expect(slot.campaignId).toBe("bk5");
   });
 
   it("keeps a booking without media as a direct slot with null media, so the player can fall back", () => {
@@ -151,10 +149,10 @@ describe("buildPlaylistSlots", () => {
 
   it("ignores bookings pointing outside the configured slot range", () => {
     const bookings: PlaylistBooking[] = [
-      booking({ id: "stale", slotIndex: 9, campaignId: null, mediaAsset: media("m9", "sha256:zzz") }),
+      booking({ id: "stale", slotIndex: 9, campaignId: "stale", mediaAsset: media("m9", "sha256:zzz") }),
     ];
     const slots = buildPlaylistSlots(loop, bookings, NOW);
-    expect(slots.some((s) => s.bookingId === "stale")).toBe(false);
+    expect(slots.some((s) => s.campaignId === "stale")).toBe(false);
   });
 });
 

@@ -57,8 +57,6 @@ export async function GET(req: Request) {
       loopDurationSec: loopDurationOf(slots),
       playsPerHourPerSlot: computePlaysPerHourPerSlot(slots.length, loop.slotDurationSec),
     },
-    // fallbackMedia stays in the wire format for older builds but is always
-    // null: there is no house creative; a placeholder is booked explicitly.
-    slots: slots.map((slot) => ({ ...slot, fallbackMedia: null })),
+    slots,
   });
 }

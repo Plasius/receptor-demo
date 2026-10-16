@@ -180,7 +180,8 @@ describe("GET /api/player/playlist", () => {
       [4, 10, "direct"],
     ]);
     expect(body.loop).toMatchObject({ slotCount: 2, loopDurationSec: 20, playsPerHourPerSlot: 180 });
-    expect(body.slots.every((s: { fallbackMedia: unknown }) => s.fallbackMedia === null)).toBe(true);
+    // Removed fields: no fallbackMedia, no bookingId alias.
+    expect(body.slots.every((s: object) => !("fallbackMedia" in s) && !("bookingId" in s))).toBe(true);
   });
 
   it("keeps playlistVersion stable while nothing changes, and moves when a booking appears", async () => {

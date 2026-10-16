@@ -92,8 +92,8 @@ export type PlaylistSlot = {
   slotIndex: number;
   startOffsetSec: number;
   durationSec: number;
-  kind: "direct" | "programmatic" | "empty";
-  bookingId: string | null;
+  /** Only booked slots are sent ("direct"), plus a configured programmatic reservation. */
+  kind: "direct" | "programmatic";
   campaignId: string | null;
   media: PlaylistMedia | null;
   /**
@@ -241,7 +241,6 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
       return {
         ...base,
         kind: "direct" as const,
-        bookingId: booking.id,
         campaignId: booking.campaignId,
         media: current ? toPlaylistMedia(current) : null,
         mediaRotation: booking.mediaSequence.map(toPlaylistMedia),
@@ -251,8 +250,8 @@ export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[
 
     return {
       ...base,
-      kind: slotIndex === loop.programmaticSlotIndex ? ("programmatic" as const) : ("empty" as const),
-      bookingId: null,
+      // Only the programmatic reservation reaches here: unbooked slots were left out above.
+      kind: "programmatic" as const,
       campaignId: null,
       media: null,
       mediaRotation: [],
@@ -285,7 +284,8 @@ export function hashPlaylist(loop: NetworkLoop, slots: PlaylistSlot[]): string {
       .map((s) => [
         s.slotIndex,
         s.kind,
-        s.bookingId ?? "",
+        // Same value the version always hashed (bookingId was campaignId's alias).
+        s.campaignId ?? "",
         // A rotation's membership, not which item happens to be current right
         // now — the cursor advances every cycle on its own, and that must
         // never itself change the version (it would make `playlistUpToDate`
