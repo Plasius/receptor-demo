@@ -57,7 +57,9 @@ type CampaignRow = {
   networkId: string;
   screenCount: number;
   edit: BookingFormValues;
-  totalMonthlyPriceMinor: number;
+  priceMinor: number;
+  agencyFeeMinor: number;
+  feeBasis: "period" | "month";
   documentId: string | null;
   hasInvoices: boolean;
   approvalStatus: string;
@@ -331,7 +333,7 @@ export function CampaignsList({
               <TableHead>{hu.client.singular}</TableHead>
               <TableHead>{hu.network.plural}</TableHead>
               <TableHead>Képernyők</TableHead>
-              <TableHead>Havi díj</TableHead>
+              <TableHead>Hirdetési díj</TableHead>
               <TableHead>Időszak</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead>Jóváhagyás</TableHead>
@@ -355,7 +357,17 @@ export function CampaignsList({
                 <TableCell className="max-w-[160px] whitespace-normal align-top">{c.clientName}</TableCell>
                 <TableCell className="max-w-[140px] whitespace-normal align-top">{c.networkNames.join(", ") || "—"}</TableCell>
                 <TableCell className="align-top">{c.screenCount}</TableCell>
-                <TableCell className="align-top">{formatMoney(c.totalMonthlyPriceMinor)}</TableCell>
+                <TableCell className="align-top">
+                  <div className="whitespace-nowrap">
+                    {formatMoney(c.priceMinor)}
+                    <span className="text-xs text-muted-foreground"> / {c.feeBasis === "period" ? "időszak" : "hó"}</span>
+                  </div>
+                  {c.agencyFeeMinor > 0 && (
+                    <div className="text-xs whitespace-nowrap text-muted-foreground">
+                      ügynökségi díj: −{formatMoney(c.agencyFeeMinor)}
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell className="align-top whitespace-nowrap">
                   {formatDate(c.startDate)} – {formatDate(c.endDate)}
                 </TableCell>

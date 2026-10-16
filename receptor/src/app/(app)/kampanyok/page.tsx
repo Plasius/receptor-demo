@@ -53,7 +53,7 @@ export default async function KampanyokPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader
           title={hu.nav.kampanyok}
-          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és havi díj egy lépésben. Számlázás minden hónap elején, előre, a futó napokkal arányosan; lemondáskor a már lefutott napokra."
+          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és díjak egy lépésben. A hirdetési díj legfeljebb egy hónapos kampánynál a teljes időszakra, hosszabbnál havonta szól; számlázás minden hónap elején, előre, a futó napokkal arányosan, lemondáskor a már lefutott napokra."
         />
         <div className="flex items-center gap-2">
           <a
@@ -85,7 +85,9 @@ export default async function KampanyokPage() {
               networkNames: c.networkNames,
               networkId: c.networkId,
               screenCount: c.screenCount,
-              totalMonthlyPriceMinor: c.totalMonthlyPriceMinor,
+              priceMinor: c.priceMinor,
+              agencyFeeMinor: c.agencyFeeMinor,
+              feeBasis: c.feeBasis,
               documentId: c.documentId,
               hasInvoices: c.hasInvoices,
               approvalStatus: c.approvalStatus,
@@ -107,7 +109,8 @@ export default async function KampanyokPage() {
                 mediaAssetId: c.mediaAssetId ?? "",
                 mediaSequence: c.mediaSequence,
                 mediaRotationLoops: c.mediaRotationLoops,
-                priceMinor: c.totalMonthlyPriceMinor,
+                priceMinor: c.priceMinor,
+                agencyFeeMinor: c.agencyFeeMinor,
                 notes: c.notes ?? "",
                 status: c.status as BookingFormValues["status"],
               },

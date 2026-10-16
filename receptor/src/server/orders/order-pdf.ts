@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { formatMoney } from "@/lib/money";
 import { computePlaysPerHourPerSlot } from "@/server/signage/queries";
+import { isPeriodFee } from "@/server/invoicing/proration";
 import {
   CREATIVE_DEADLINE_WORKDAYS,
   INK,
@@ -113,11 +114,23 @@ export async function generateOrderPdf(
     `MP4 (H.264 vagy H.265) videó vagy PNG/JPEG kép, álló Full HD 1080 × 1920 (opcionálisan UHD 2160 × 3840), ${campaign.network.slotDurationSec} mp, hang nélkül. ` +
       "Részletek: MINTA MÉDIA anyagleadási specifikáció. Több kreatív esetén körbeforgásban.",
   );
+  const periodFee = isPeriodFee(campaign);
   row(
-    "Média díj:",
-    `${formatMoney(campaign.priceMinor)} + Áfa / hó, az összes felsorolt képernyőre együtt. ` +
-      "A kezdő, záró vagy lemondási hónapban a díj a futó napokkal arányos.",
+    "Hirdetési díj:",
+    periodFee
+      ? `${formatMoney(campaign.priceMinor)} + Áfa a teljes időszakra, az összes felsorolt képernyőre együtt. ` +
+          "Lemondás esetén a lefutott napokkal arányos."
+      : `${formatMoney(campaign.priceMinor)} + Áfa / hó, az összes felsorolt képernyőre együtt. ` +
+          "A kezdő, záró vagy lemondási hónapban a díj a futó napokkal arányos.",
   );
+  if (campaign.agencyFeeMinor > 0) {
+    row(
+      "Ügynökségi díj:",
+      `${formatMoney(campaign.agencyFeeMinor)} + Áfa ${periodFee ? "a teljes időszakra" : "/ hó"} (ügynökségi megbízási díj). ` +
+        "Számlánk a teljes hirdetési díjról szól; az ügynökségi díjat külön megállapodás szerint beszámítjuk, " +
+        "így a Megrendelő a különbözetet utalja.",
+    );
+  }
   row(
     "Fizetés:",
     `Forintban, átutalással, havonta előre: a számlát minden hónap elején állítjuk ki a tárgyhónapra, ${PAYMENT_TERM_DAYS} napos fizetési határidővel. ` +
@@ -128,7 +141,7 @@ export async function generateOrderPdf(
   doc.font("body").fontSize(10.5).text(
     `A(z) ${clientLabel}, mint Megrendelő felelősséget vállal a kreatív anyag időben történő leadásáért. ` +
       `A leadás határideje: ${CREATIVE_DEADLINE_WORKDAYS} munkanappal a kampánykezdés előtt. ` +
-      "A késedelmes leadás nem befolyásolja a kampány időszakát és a havi díjat.",
+      "A késedelmes leadás nem befolyásolja a kampány időszakát és a hirdetési díjat.",
     left,
     doc.y,
     { width, align: "justify" },

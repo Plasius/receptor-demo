@@ -19,6 +19,7 @@ export const bookingSchema = z
     /// before the advertiser supplies the file.
     mediaAssetId: z.string().optional().default(""),
     priceMajor: z.coerce.number().min(0).optional().default(0),
+    agencyFeeMajor: z.coerce.number().min(0).optional().default(0),
     status: z.enum(["tentative", "confirmed", "closed", "cancelled"]).default("confirmed"),
     notes: z.string().optional().default(""),
     /// Round-robin: how many full network-loop cycles each rotation item plays
@@ -36,6 +37,7 @@ export const bookingSchema = z
       title: data.mediaName,
       mediaAssetId: data.mediaAssetId || null,
       priceMinor: toMinor(data.priceMajor),
+      agencyFeeMinor: toMinor(data.agencyFeeMajor),
       status: data.status,
       notes: data.notes,
       mediaRotationLoops: data.mediaRotationLoops,

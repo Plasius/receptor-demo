@@ -208,6 +208,7 @@ export type CalendarSlotEntry = {
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD, inkluzív (a tárolt fél-nyitott endDate - 1 nap)
   priceMinor: number;
+  agencyFeeMinor: number;
   notes: string | null;
   /** Every screen of the booking, so the edit form can show the full selection. */
   locationIds: string[];
@@ -258,6 +259,7 @@ export async function getScreenMonthCalendar(
           startDate: toDateOnlyString(b.startDate),
           endDate: toDateOnlyString(new Date(b.endDate.getTime() - 24 * 60 * 60 * 1000)),
           priceMinor: b.priceMinor,
+          agencyFeeMinor: b.agencyFeeMinor,
           notes: b.notes,
           locationIds: b.screens.map((x) => x.locationId),
         };

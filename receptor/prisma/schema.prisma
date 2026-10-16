@@ -519,8 +519,12 @@ model Campaign {
   mediaAsset         MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   /// How many full network-loop cycles each CampaignMedia item plays before rotating.
   mediaRotationLoops Int         @default(1)
-  /// Fillérben, HAVI díj: minden naptári hónapban, amikor a kampány fut, ezt számlázzuk.
+  /// Fillérben. Hirdetési díj / időszak: a teljes kampányidőszakra, ha az legfeljebb egy
+  /// hónap; hosszabb kampánynál havi díj (proration.ts).
   priceMinor         Int         @default(0)
+  /// Ügynökségi megbízási díj, ugyanarra az időszakra mint priceMinor. Nekünk
+  /// költség; beszámítással rendeződik: az ügynökség a különbözetet utalja.
+  agencyFeeMinor     Int         @default(0)
   currency           String      @default("HUF")
 
   /// 4-szem elv új kampány felvételekor: a jóváhagyó nem lehet azonos a
@@ -914,6 +918,9 @@ model Invoice {
   netAmountMinor     Int
   vatAmountMinor     Int
   grossAmountMinor   Int
+  /// Beszámított ügynökségi megbízási díj (nettó) erre a számlára: a várt
+  /// befizetés a bruttó összeg mínusz ennek bruttója.
+  agencyFeeMinor     Int       @default(0)
   currency           String    @default("HUF")
   pdfPath            String?
   providerRef        String?

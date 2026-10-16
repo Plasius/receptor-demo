@@ -10,6 +10,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toMajor } from "@/lib/money";
 import { hu } from "@/lib/hu";
+import { isPeriodFee } from "@/server/invoicing/proration";
 import { getScreenAvailabilityAction } from "@/server/booking/actions";
 import type { ScreenAvailability } from "@/server/booking/queries";
 import { ScreenPicker } from "./screen-picker";
@@ -44,6 +45,7 @@ export type BookingFormValues = {
   mediaSequence?: string[];
   mediaRotationLoops?: number;
   priceMinor: number;
+  agencyFeeMinor?: number;
   status: "tentative" | "confirmed" | "cancelled";
   notes?: string;
 };
@@ -143,6 +145,13 @@ export function BookingForm({
   );
   const [startDate, setStartDate] = useState(initial?.startDate ?? "");
   const [endDate, setEndDate] = useState(initial?.endDate ?? "");
+  // Same rule as billing (invoicing/proration.ts): ≤ 1 month → whole-period fee.
+  const feeBasis =
+    startDate && endDate
+      ? isPeriodFee({ startDate: new Date(startDate), endDate: new Date(new Date(endDate).getTime() + 86_400_000) })
+        ? "period"
+        : "month"
+      : "period";
   const [clientId, setClientId] = useState(initial?.clientId ?? "");
   const [screens, setScreens] = useState<string[]>(initial?.locationIds ?? []);
   const [availability, setAvailability] = useState<ScreenAvailability[] | null>(null);
@@ -255,19 +264,37 @@ export function BookingForm({
           </p>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="priceMajor">Havi díj (Ft)</Label>
-          <Input
-            id="priceMajor"
-            name="priceMajor"
-            type="number"
-            min={0}
-            step={1}
-            defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
-          />
-          <p className="text-xs text-muted-foreground">
-            A kampány havi díja az összes kiválasztott képernyőre együtt (nem képernyőnként). Minden hónap elején, előre
-            számlázzuk, a hónapban futó napokkal arányosan; lemondáskor csak a már lefutott napokra.
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="priceMajor">Hirdetési díj / {feeBasis === "month" ? "hó" : "időszak"} (Ft)</Label>
+            <Input
+              id="priceMajor"
+              name="priceMajor"
+              type="number"
+              min={0}
+              step={1}
+              defaultValue={initial?.priceMinor !== undefined ? toMajor(initial.priceMinor) : undefined}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="agencyFeeMajor">
+              Ügynökségi megbízási díj / {feeBasis === "month" ? "hó" : "időszak"} (Ft, opcionális)
+            </Label>
+            <Input
+              id="agencyFeeMajor"
+              name="agencyFeeMajor"
+              type="number"
+              min={0}
+              step={1}
+              defaultValue={initial?.agencyFeeMinor ? toMajor(initial.agencyFeeMinor) : undefined}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            {feeBasis === "month"
+              ? "Egy hónapnál hosszabb kampány: a díj havi, minden hónap elején előre számlázzuk; az induló, záró és lemondási hónap a futó napokkal arányos."
+              : "Legfeljebb egy hónapos kampány: a díj a teljes időszakra szól; ha két naptári hónapot érint, a futó napok arányában oszlik meg a két havi számla között."}{" "}
+            Az összes kiválasztott képernyőre együtt, nettó. A számla a teljes hirdetési díjról szól; az ügynökségi díjat
+            beszámítjuk, így az ügynökség a különbözetet utalja.
           </p>
         </div>
 

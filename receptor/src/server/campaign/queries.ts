@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
 import { addWorkingDays } from "@/lib/dates";
-import { chargeForMonth } from "@/server/invoicing/proration";
+import { chargeForMonth, isPeriodFee } from "@/server/invoicing/proration";
 
 /**
  * Why a campaign can't be deleted, in words an operator can act on — or null
@@ -70,7 +70,12 @@ export type CampaignListRow = {
   networkId: string;
   networkNames: string[];
   screenCount: number;
-  totalMonthlyPriceMinor: number;
+  /** Hirdetési díj / időszak (see feeBasis). */
+  priceMinor: number;
+  /** Ügynökségi megbízási díj for the same period; 0 = none. */
+  agencyFeeMinor: number;
+  /** "period": the fees cover the whole campaign (≤ 1 month); "month": per month. */
+  feeBasis: "period" | "month";
   documentId: string | null;
   hasInvoices: boolean;
   approvalStatus: string;
@@ -89,7 +94,7 @@ export type CampaignListRow = {
   notes: string | null;
 };
 
-/** Kampányok listája: hálózat, képernyőszám és havi díj. */
+/** Kampányok listája: hálózat, képernyőszám, hirdetési és ügynökségi díj. */
 export async function listCampaigns(): Promise<CampaignListRow[]> {
   const campaigns = await prisma.campaign.findMany({
     include: {
@@ -116,7 +121,9 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       networkId: c.networkId,
       networkNames: [c.network.name],
       screenCount: c._count.screens,
-      totalMonthlyPriceMinor: c.priceMinor,
+      priceMinor: c.priceMinor,
+      agencyFeeMinor: c.agencyFeeMinor,
+      feeBasis: isPeriodFee(c) ? ("period" as const) : ("month" as const),
       documentId: c.documentId,
       hasInvoices: c.invoices.length > 0,
       approvalStatus: c.approvalStatus,
@@ -149,6 +156,8 @@ export type ClientCampaignBillingRow = {
   campaignTitle: string;
   spots: ClientCampaignBillingSpot[];
   totalMinor: number;
+  /** Agency fee netted in this month (net); the agency transfers totalMinor − this (+ VAT). */
+  agencyFeeMinor: number;
   invoice: { id: string; invoiceNumber: string | null; status: string; grossAmountMinor: number } | null;
 };
 
@@ -183,13 +192,14 @@ export async function getClientCampaignBillingForMonth(
   return (
     campaigns
       .map((c) => {
+        const charge = chargeForMonth(c, monthStart, monthEnd);
         const spots = [
           {
             bookingId: c.id,
             networkName: c.network.name,
             screenCount: c._count.screens,
             mediaName: c.title,
-            priceMinor: chargeForMonth(c, monthStart, monthEnd).amountMinor,
+            priceMinor: charge.amountMinor,
           },
         ].filter((s) => s.priceMinor > 0);
         const invoice = c.invoices[0];
@@ -198,6 +208,7 @@ export async function getClientCampaignBillingForMonth(
           campaignTitle: `${c.title} (${periodKey})`,
           spots,
           totalMinor: spots.reduce((sum, s) => sum + s.priceMinor, 0),
+          agencyFeeMinor: spots.length > 0 ? charge.agencyFeeMinor : 0,
           invoice: invoice
             ? {
                 id: invoice.id,
