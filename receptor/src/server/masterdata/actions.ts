@@ -2,6 +2,7 @@
 
 import { prisma } from "@/server/db/client";
 import { enqueueRenditionJob } from "@/server/signage/renditions";
+import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { revalidateMasterData } from "@/lib/revalidate-masterdata";
@@ -165,11 +166,12 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
   const existing = await prisma.location.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen helyszín." };
 
-  const [devices, financeEntries, recurringCosts, paymentLines] = await Promise.all([
+  const [devices, financeEntries, recurringCosts, paymentLines, activeCampaigns] = await Promise.all([
     prisma.device.count({ where: { locationId: id } }),
     prisma.financeEntry.count({ where: { locationId: id } }),
     prisma.recurringCostTemplate.count({ where: { locationId: id } }),
     prisma.landlordPaymentLine.count({ where: { locationId: id } }),
+    prisma.campaignScreen.count({ where: { locationId: id, campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES } } } }),
   ]);
 
   const blocked = describeDeleteBlockers("helyszín", [
@@ -177,10 +179,16 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
     { label: "pénzügyi tétel", count: financeEntries },
     { label: "ismétlődő költség", count: recurringCosts },
     { label: "bérbeadói kifizetési sor", count: paymentLines },
+    { label: "futó kampány", count: activeCampaigns },
   ]);
   if (blocked) return { ok: false, error: blocked };
 
-  await prisma.location.delete({ where: { id } });
+  // A lezárt/lemondott kampány képernyőlistájából a helyszín egyszerűen kikerül
+  // (képernyőn már nem fut); a lejátszási bizonyíték eszközhöz kötött, megmarad.
+  await prisma.$transaction([
+    prisma.campaignScreen.deleteMany({ where: { locationId: id } }),
+    prisma.location.delete({ where: { id } }),
+  ]);
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Location", entityId: id });
   revalidateMasterData();
   return { ok: true };
