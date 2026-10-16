@@ -266,7 +266,7 @@ export function BookingForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="priceMajor">Hirdetési díj / {feeBasis === "month" ? "hó" : "időszak"} (Ft)</Label>
+            <Label htmlFor="priceMajor">Hirdetési díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft)</Label>
             <Input
               id="priceMajor"
               name="priceMajor"
@@ -278,7 +278,7 @@ export function BookingForm({
           </div>
           <div className="space-y-2">
             <Label htmlFor="agencyFeeMajor">
-              Ügynökségi megbízási díj / {feeBasis === "month" ? "hó" : "időszak"} (Ft, opcionális)
+              Ügynökségi megbízási díj / {feeBasis === "month" ? "hónap" : "időszak"} (Ft, opcionális)
             </Label>
             <Input
               id="agencyFeeMajor"

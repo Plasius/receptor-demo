@@ -360,7 +360,7 @@ export function CampaignsList({
                 <TableCell className="align-top">
                   <div className="whitespace-nowrap">
                     {formatMoney(c.priceMinor)}
-                    <span className="text-xs text-muted-foreground"> / {c.feeBasis === "period" ? "időszak" : "hó"}</span>
+                    <span className="text-xs text-muted-foreground"> / {c.feeBasis === "period" ? "időszak" : "hónap"}</span>
                   </div>
                   {c.agencyFeeMinor > 0 && (
                     <div className="text-xs whitespace-nowrap text-muted-foreground">

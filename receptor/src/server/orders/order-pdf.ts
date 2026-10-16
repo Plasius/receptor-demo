@@ -114,26 +114,23 @@ export async function generateOrderPdf(
     `MP4 (H.264 vagy H.265) videó vagy PNG/JPEG kép, álló Full HD 1080 × 1920 (opcionálisan UHD 2160 × 3840), ${campaign.network.slotDurationSec} mp, hang nélkül. ` +
       "Részletek: MINTA MÉDIA anyagleadási specifikáció. Több kreatív esetén körbeforgásban.",
   );
+  // Our own order form never carries an agency fee (that only comes with an
+  // agency's order): the client transfers the full advertising fee.
   const periodFee = isPeriodFee(campaign);
   row(
     "Hirdetési díj:",
     periodFee
-      ? `${formatMoney(campaign.priceMinor)} + Áfa a teljes időszakra, az összes felsorolt képernyőre együtt. ` +
+      ? `${formatMoney(campaign.priceMinor)} + Áfa / időszak, az összes felsorolt képernyőre együtt. ` +
           "Lemondás esetén a lefutott napokkal arányos."
-      : `${formatMoney(campaign.priceMinor)} + Áfa / hó, az összes felsorolt képernyőre együtt. ` +
+      : `${formatMoney(campaign.priceMinor)} + Áfa / hónap, az összes felsorolt képernyőre együtt. ` +
           "A kezdő, záró vagy lemondási hónapban a díj a futó napokkal arányos.",
   );
-  if (campaign.agencyFeeMinor > 0) {
-    row(
-      "Ügynökségi díj:",
-      `${formatMoney(campaign.agencyFeeMinor)} + Áfa ${periodFee ? "a teljes időszakra" : "/ hó"} (ügynökségi megbízási díj). ` +
-        "Számlánk a teljes hirdetési díjról szól; az ügynökségi díjat külön megállapodás szerint beszámítjuk, " +
-        "így a Megrendelő a különbözetet utalja.",
-    );
-  }
   row(
     "Fizetés:",
-    `Forintban, átutalással, havonta előre: a számlát minden hónap elején állítjuk ki a tárgyhónapra, ${PAYMENT_TERM_DAYS} napos fizetési határidővel. ` +
+    (periodFee
+      ? `Forintban, átutalással, előre: a számlát a kampány indulásakor állítjuk ki, ${PAYMENT_TERM_DAYS} napos fizetési határidővel; ` +
+        "ha a kampány két naptári hónapot érint, a futó napok arányában két részletben (a második a következő hónap elején). "
+      : `Forintban, átutalással, havonta előre: a számlát minden hónap elején állítjuk ki a tárgyhónapra, ${PAYMENT_TERM_DAYS} napos fizetési határidővel. `) +
       "Lemondás esetén csak a lemondás napjáig lefutott napok kerülnek kiszámlázásra.",
     { gap: 1 },
   );
