@@ -75,8 +75,9 @@ class KioskController(private val context: Context) {
         // Rotation is deliberately NOT set here. DevicePolicyManager.setSystemSetting
         // accepts only a small whitelist (screen brightness and screen-off timeout);
         // USER_ROTATION and ACCELEROMETER_ROTATION throw SecurityException, verified on
-        // API 31. They are pinned by `provisioning/beallitas.sh` via `settings put`
-        // instead, which is a provisioning-time constant anyway. The Activity's
+        // API 31. `provisioning/flotta.sh` switches the rotation sensor off via `settings
+        // put`; the mounting orientation itself is left as the supplier set it (the demo
+        // panel needs user_rotation=3 to stand upright). The Activity's
         // screenOrientation="nosensor" is the in-app half of the same guarantee.
 
         // Screen-off timeout IS on the permitted whitelist, and is a useful second layer

@@ -12,7 +12,7 @@ import hu.receptor.player.platform.DeviceStorage
 
 /**
  * Receives the server URL and the single-use registration token from the provisioning
- * script (`provisioning/beallitas.sh`), so nothing has to be typed on a mounted totem
+ * script (`provisioning/flotta.sh`), so nothing has to be typed on a mounted totem
  * that has no keyboard.
  *
  * It is exported because `adb shell am broadcast` runs as the shell UID and cannot reach

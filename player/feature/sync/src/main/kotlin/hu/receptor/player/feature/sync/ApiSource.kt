@@ -11,7 +11,7 @@ import hu.receptor.player.data.network.PlayerApiClient
  * the provisioning broadcast arrives moments later. A client captured at construction time
  * is null forever, and the unit stays dead until something restarts the process.
  *
- * On a real box the reboot at the end of `beallitas.sh` would have hidden that. Depending
+ * On a real box a reboot at the end of provisioning would have hidden that. Depending
  * on a reboot to paper over an ordering bug is exactly the kind of thing that resurfaces
  * later on a site nobody wants to drive to.
  */

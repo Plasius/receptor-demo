@@ -36,28 +36,21 @@ Requires JDK 17+ and the Android SDK (platform 34, build-tools 34.0.0).
 
 ## Provisioning a unit
 
-On a **factory-reset device with no accounts** — `dpm set-device-owner` fails otherwise:
+On a device with **no accounts** (`dpm set-device-owner` fails otherwise), one row of the
+site-day sheet per unit (`provisioning/flotta.tsv`, see `flotta.example.tsv` and D48):
 
 ```bash
-./provisioning/beallitas.sh --token <registration-token> --url https://receptor.example.hu \
-    --wifi "SiteSSID" --wifi-jelszo "site-password"
+./provisioning/flotta.sh --sor TOTEM-07 --apk <signed release APK>
 ```
 
-Wi-Fi belongs in provisioning rather than being set up by hand first: once a unit is kiosked
-lock task blocks Settings, so a screen that cannot reach the network also cannot be told how
-to. To keep the password out of shell history and the process list, put it in a file instead
-— one line, `SSID<tab>password`:
+It snapshots the unit for a later handback, installs the APK, takes device ownership, sets the
+escape PIN, registers with the token, waits for the playlist and a heartbeat, checks the
+kiosk, and finally saves the site Wi-Fi without switching to it. Nothing is typed on the
+screen. The operator-facing walkthrough is `docs/telepitesi-utmutato.md`.
 
-```bash
-./provisioning/beallitas.sh --token <token> --url https://receptor.example.hu --wifi-fajl site-42.txt
-```
-
-If a site later changes its Wi-Fi password, the unit must be released with `kilepes.sh` or
-re-pointed over adb — it cannot be fixed from the screen.
-
-That installs the APK, takes device ownership, hands over the token and server URL, pins
-the clock/rotation/screen-timeout settings, removes the stock signage app and starts the
-player. Nothing is typed on the screen.
+Wi-Fi belongs in provisioning rather than being set up by hand: once a unit is kiosked lock
+task blocks Settings. If a site later changes its Wi-Fi password, push the new one over adb
+(`SET_WIFI`) or release the unit with `kilepes.sh` — it cannot be fixed from the screen.
 
 Issue the registration token in the Receptor admin UI at `/lejatszok`.
 
@@ -216,9 +209,11 @@ cd ../receptor && npm run db:seed
 The seed prints a registration token for the first Demobox device. Then:
 
 ```bash
-./provisioning/beallitas.sh --token <token> --url http://10.0.2.2:3000 --force
+# a one-row sheet with that token, then:
+./provisioning/flotta.sh --sor <asset id> --tabla dev.tsv --szerver http://10.0.2.2:3000
 ```
 
 `10.0.2.2` is the host as seen from an Android emulator; cleartext to it is permitted in
-debug builds only. `--force` re-provisions a bench unit and works only in debug builds —
-see `docs/decisions.md` D11 for why a release unit needs a factory reset.
+debug builds only. To re-provision a bench unit, debug builds have a reset receiver
+(`am broadcast -a hu.receptor.player.action.DEV_RESET -p hu.receptor.player`) — see
+`docs/decisions.md` D11 for why a release unit needs a factory reset instead.

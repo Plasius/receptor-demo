@@ -113,7 +113,7 @@ if [[ "$TORLES" -eq 1 ]]; then
 fi
 
 szakasz "Rendszerbeállítások visszaállítása"
-# Ezeket a beallitas.sh közvetlenül állította, nem a device owner, ezért itt kell visszavenni.
+# Ezeket a telepítő szkript (ma flotta.sh, korábban beallitas.sh) közvetlenül állította, nem a device owner, ezért itt kell visszavenni.
 "${ADB[@]}" shell settings put system accelerometer_rotation 1 || true
 "${ADB[@]}" shell settings put global stay_on_while_plugged_in 0 || true
 "${ADB[@]}" shell settings put system screen_off_timeout 120000 || true

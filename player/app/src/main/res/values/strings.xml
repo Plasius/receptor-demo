@@ -12,7 +12,7 @@
     <string name="service_notification_title">Receptor Lejátszó fut</string>
     <string name="service_notification_text">Hirdetési hurok lejátszása folyamatban.</string>
 
-    <string name="status_not_provisioned">Nincs beállítva\n\nFuttassa a beallitas.sh szkriptet</string>
+    <string name="status_not_provisioned">Nincs beállítva\n\nFuttassa a flotta.sh szkriptet</string>
     <string name="status_awaiting_registration">Regisztrációra vár</string>
     <string name="status_token_unusable">A regisztrációs token érvénytelen\n\nÚj token szükséges a /lejatszok oldalon</string>
     <string name="status_deactivated">Az eszköz le van tiltva</string>

@@ -1107,6 +1107,12 @@ failure was an artefact of synthetic `sendevent` injection, not the app. The win
 itself: suspended at 08:33:37.2 UTC, re-locked at 08:38:37.4 — five minutes to the tenth of a
 second — with the vendor launcher hidden again and Bluetooth still off.
 
+**`beallitas.sh` retired (2026-10-16).** The single-unit script this replaced is removed; the
+D-entries above that mention it describe its history. Two of its steps moved into `flotta.sh`
+(rotation sensor off, battery-optimisation exemption); the rest the app now does itself as
+device owner. Two were deliberately dropped: forcing `user_rotation=0` (the demo panel needs 3
+to stand upright) and uninstalling the supplier's app (we hide it, so a unit can be handed back).
+
 ## D49 — A screenshot is a filmstrip: four frames over two seconds
 
 A single still cannot tell a playing video from a frozen one, and the operator asked to "see

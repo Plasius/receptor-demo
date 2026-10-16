@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * The laziness matters: the process is woken by the device-admin broadcast before the
  * provisioning broadcast arrives, so a client built eagerly at graph creation captures a
- * null URL and the unit never syncs. On a real box the reboot at the end of `beallitas.sh`
+ * null URL and the unit never syncs. On a real box a reboot at the end of provisioning
  * would hide that, which is precisely why it is worth fixing rather than tolerating.
  *
  * The URL never changes for a provisioned unit, so caching is safe; re-provisioning is

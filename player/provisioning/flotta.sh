@@ -154,6 +154,13 @@ else
   [[ "$FIOKOK" == "0" ]] || hiba "$FIOKOK fiók van a kijelzőn — device owner csak fiók nélkül állítható be. Távolítsa el őket a Beállításokban."
   sh_ "dpm set-device-owner $ADMIN" | head -1 | sed 's/^/  /'
 fi
+# A többi rendszerbeállítást (ébren maradás, óra, képernyő-időkorlát) device ownerként maga az
+# alkalmazás rögzíti. Ezt a kettőt csak a shell teheti meg:
+#  - a forgatásérzékelő kikapcsolása (a tájolás maradjon, ahogy a beszállító beállította —
+#    a demó kijelző álló képéhez pl. user_rotation=3 kell, ezért azt NEM írjuk felül);
+#  - a lejátszó kivétele az akkumulátor-optimalizálás alól (24/7 üzem, hálózatról).
+sh_ "settings put system accelerometer_rotation 0" >/dev/null
+sh_ "dumpsys deviceidle whitelist +$PACKAGE" >/dev/null
 
 szakasz "5. Vészhelyzeti PIN"
 R=$(sh_ "am broadcast -a $PACKAGE.action.SET_ESCAPE_PIN -n $PACKAGE/.provisioning.EscapePinReceiver --es pin $PIN --include-stopped-packages" | grep -oE 'result=[0-9]+')
