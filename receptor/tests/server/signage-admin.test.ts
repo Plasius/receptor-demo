@@ -135,6 +135,25 @@ describe("listMediaAssets", () => {
     expect(row.fallbackForNetworks).toContain(network.name);
   });
 
+  it("archives a creative once all its campaigns are over, but not a never-used one", async () => {
+    const network = await createTestNetwork();
+    const client = await createTestClient();
+    const [ended, live, fresh] = [await createTestMediaAsset(), await createTestMediaAsset(), await createTestMediaAsset()];
+    for (const [media, endDate] of [
+      [ended, d("2026-02-01")],
+      [live, d("2099-01-01")],
+    ] as const) {
+      const c = await createTestBooking({ networkId: network.id, clientId: client.id, slotIndex: 0, startDate: d("2026-01-01"), endDate });
+      await prisma.campaign.update({ where: { id: c.id }, data: { mediaAssetId: media.id } });
+    }
+
+    const rows = await listMediaAssets();
+    const archived = (m: { id: string }) => rows.find((r) => r.id === m.id)!.archived;
+    expect(archived(ended)).toBe(true);
+    expect(archived(live)).toBe(false);
+    expect(archived(fresh)).toBe(false);
+  });
+
   it("does not count cancelled bookings as usage", async () => {
     const network = await createTestNetwork();
     const client = await createTestClient();

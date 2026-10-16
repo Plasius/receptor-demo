@@ -467,6 +467,12 @@ export type MediaLibraryRow = {
   fallbackForNetworks: string[];
   /** Smaller per-screen copies (e.g. "1080×1920"), largest first. */
   renditions: string[];
+  /**
+   * Every campaign that used it has ended or was cancelled, and no network
+   * falls back to it. Derived, like a campaign's Archivált: putting it in a
+   * new campaign brings it back. A creative never used yet is not archived.
+   */
+  archived: boolean;
 };
 
 /** Media library with usage, so an operator can see what a creative is bound to before deleting it. */
@@ -477,6 +483,7 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
       uploadedBy: true,
       fallbackForNetworks: { select: { name: true } },
       renditions: { select: { widthPx: true, heightPx: true }, orderBy: { widthPx: "desc" } },
+      _count: { select: { campaigns: true, campaignMedia: true } },
       campaigns: {
         where: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } },
         include: { network: { select: { name: true } }, _count: { select: { screens: true } } },
@@ -524,6 +531,11 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     ],
     fallbackForNetworks: a.fallbackForNetworks.map((n) => n.name),
     renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
+    archived:
+      a._count.campaigns + a._count.campaignMedia > 0 &&
+      a.campaigns.length === 0 &&
+      a.campaignMedia.length === 0 &&
+      a.fallbackForNetworks.length === 0,
   }));
 }
 

@@ -30,6 +30,7 @@ type MediaRow = {
   widthPx: number;
   heightPx: number;
   renditions: string[];
+  archived: boolean;
   codecName: string | null;
   fps: number | null;
   contentHash: string;
@@ -65,6 +66,10 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
   const [pending, startTransition] = useTransition();
   const [isImage, setIsImage] = useState(false);
   const [preview, setPreview] = useState<MediaRow | null>(null);
+  // Archived (all its campaigns over) are kept, just out of the way.
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedCount = assets.filter((a) => a.archived).length;
+  const listed = showArchived ? assets : assets.filter((a) => !a.archived);
   const formRef = useRef<HTMLFormElement>(null);
 
   function handleUpload(formData: FormData) {
@@ -184,7 +189,15 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
 
       <Card>
         <CardHeader>
-          <CardTitle>{hu.nav.mediatar}</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{hu.nav.mediatar}</CardTitle>
+            {archivedCount > 0 && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Archiváltak mutatása ({archivedCount})
+              </label>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <Table>
@@ -201,15 +214,15 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {assets.length === 0 && (
+              {listed.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center text-muted-foreground">
                     {hu.common.noData}
                   </TableCell>
                 </TableRow>
               )}
-              {assets.map((a) => (
-                <TableRow key={a.id}>
+              {listed.map((a) => (
+                <TableRow key={a.id} className={a.archived ? "opacity-60" : undefined}>
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-3">
                       {/* Screens are portrait, so the thumbnail box is too — a
@@ -278,8 +291,15 @@ export function MediaLibrarySection({ assets, networks }: { assets: MediaRow[]; 
                     {a.uploadedByName && <p className="text-xs text-muted-foreground">{a.uploadedByName}</p>}
                   </TableCell>
                   <TableCell>
-                    {a.usedBy.length === 0 && a.fallbackForNetworks.length === 0 && (
-                      <span className="text-muted-foreground">— nincs használatban —</span>
+                    {a.archived ? (
+                      <Badge variant="secondary" title="Minden kampánya lejárt vagy le lett mondva">
+                        Archivált
+                      </Badge>
+                    ) : (
+                      a.usedBy.length === 0 &&
+                      a.fallbackForNetworks.length === 0 && (
+                        <span className="text-muted-foreground">— nincs használatban —</span>
+                      )
                     )}
                     {a.usedBy.map((u) => (
                       <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
