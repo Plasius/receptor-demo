@@ -11,7 +11,7 @@ export default async function AdatminosegPage() {
 
   return (
     <div>
-      <PageHeader title={hu.nav.adatminoseg} description="Élőben számolt nyitott kivételek — dokumentum nélküli szerződések, hiányos törzsadat." />
+      <PageHeader title={hu.nav.adatminoseg} description="Élőben számolt nyitott kivételek — hiányos eszköz-törzsadat. A hiányzó mezőket a Lejátszók → Szerkesztés alatt lehet pótolni." />
       <div className="mt-4">
         <DataQualitySection exceptions={dataQuality} />
       </div>

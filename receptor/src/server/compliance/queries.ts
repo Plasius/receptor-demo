@@ -56,9 +56,15 @@ export async function getDataQualityReport(): Promise<DataQualityException[]> {
     where: { active: true, OR: [{ serialNumber: null }, { model: null }, { installDate: null }] },
   });
   for (const d of incompleteDevices) {
+    // Name exactly what is missing, so the fix is one look at Lejátszók → Szerkesztés.
+    const missing = [
+      d.serialNumber === null && "sorozatszám",
+      d.model === null && "modell",
+      d.installDate === null && "telepítés dátuma",
+    ].filter(Boolean);
     exceptions.push({
       category: "Hiányos eszköz-törzsadat (\"árva\" eszköz — REQ-M2-01)",
-      description: `${d.assetId} — hiányzik: sorozatszám/modell/telepítés dátuma`,
+      description: `${d.assetId} — hiányzik: ${missing.join(", ")}`,
       ownerName,
     });
   }

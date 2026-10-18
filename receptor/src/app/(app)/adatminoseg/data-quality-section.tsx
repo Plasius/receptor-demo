@@ -10,7 +10,7 @@ export function DataQualitySection({ exceptions }: { exceptions: DataQualityExce
       </CardHeader>
       <CardContent>
         <p className="mb-4 text-sm text-muted-foreground">
-          Nyitott kivételek: közzétételi dátum nélküli jóváhagyott kampányok, hiányos eszköz-törzsadat
+          Nyitott kivételek: hiányos eszköz-törzsadat — aktív képernyő sorozatszám, modell vagy telepítési dátum nélkül
           (REQ-M12-10). Élőben számolt lista, nem
           tárolt pillanatkép.
         </p>
