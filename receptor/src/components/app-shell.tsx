@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, CircleAlert, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, Percent } from "lucide-react";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -48,8 +48,8 @@ import { cn } from "@/lib/utils";
  * views on the one cashflow table, without independent data of their own.
  *
  * Megfelelés used to be one page with three tabs (Audit napló/Adatminőség/
- * Reklámadó); each is now its own nav entry under Rendszer, matching every
- * other tabs→nav-entries fold in this file.
+ * Reklámadó); Audit napló and Reklámadó are now nav entries under Rendszer,
+ * and Adatminőség was removed once it had no checks left.
  */
 const NAV_SECTIONS = [
   {
@@ -94,7 +94,6 @@ const NAV_SECTIONS = [
     label: "Rendszer",
     items: [
       { href: "/audit-naplo", label: hu.nav.auditNaplo, icon: ClipboardList, permission: "manageSettings" },
-      { href: "/adatminoseg", label: hu.nav.adatminoseg, icon: CircleAlert, permission: "manageSettings" },
       { href: "/reklamado", label: hu.nav.reklamado, icon: Percent, permission: "manageSettings" },
       { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
     ],

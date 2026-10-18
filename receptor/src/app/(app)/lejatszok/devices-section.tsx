@@ -91,9 +91,6 @@ type Device = {
   resolutionWidth: number;
   resolutionHeight: number;
   active: boolean;
-  serialNumber: string | null;
-  model: string | null;
-  installDate: string | null;
   warrantyUntil: string | null;
   playerIdentifier: string | null;
   routerIdentifier: string | null;
@@ -218,20 +215,6 @@ function DeviceForm({
       </div>
       <ResolutionFields width={device?.resolutionWidth} height={device?.resolutionHeight} />
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="serialNumber">Sorozatszám</Label>
-          <Input id="serialNumber" name="serialNumber" defaultValue={device?.serialNumber ?? ""} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="model">Modell</Label>
-          <Input id="model" name="model" defaultValue={device?.model ?? ""} />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="installDateRaw">Telepítés dátuma</Label>
-          <Input id="installDateRaw" name="installDateRaw" type="date" defaultValue={device?.installDate ?? ""} />
-        </div>
         <div className="space-y-2">
           <Label htmlFor="warrantyUntilRaw">Garancia lejárata</Label>
           <Input

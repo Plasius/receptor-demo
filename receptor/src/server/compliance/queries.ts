@@ -33,45 +33,6 @@ export async function listAuditLog(limit = 300): Promise<AuditLogRow[]> {
   }));
 }
 
-export type DataQualityException = {
-  category: string;
-  description: string;
-  ownerName: string;
-};
-
-/**
- * REQ-M12-10: heti adatminőségi kontroll-jelentés. Élőben számolt lekérdezés
- * (nem tárolt, előre generált riport) — a heti kadenciát a felhasználó
- * munkarendje adja (hetente megnyitja az oldalt), nem egy külön ütemezett
- * snapshot; ez elkerüli egy felesleges tárolt state bevezetését ugyanahhoz
- * az adathoz, amit egyébként is élőben tartunk nyilván.
- */
-export async function getDataQualityReport(): Promise<DataQualityException[]> {
-  const defaultOwner = await prisma.user.findFirst({ where: { role: "admin", active: true }, orderBy: { createdAt: "asc" } });
-  const ownerName = defaultOwner?.name ?? "Nincs felelős";
-  const exceptions: DataQualityException[] = [];
-
-
-  const incompleteDevices = await prisma.device.findMany({
-    where: { active: true, OR: [{ serialNumber: null }, { model: null }, { installDate: null }] },
-  });
-  for (const d of incompleteDevices) {
-    // Name exactly what is missing, so the fix is one look at Lejátszók → Szerkesztés.
-    const missing = [
-      d.serialNumber === null && "sorozatszám",
-      d.model === null && "modell",
-      d.installDate === null && "telepítés dátuma",
-    ].filter(Boolean);
-    exceptions.push({
-      category: "Hiányos eszköz-törzsadat (\"árva\" eszköz — REQ-M2-01)",
-      description: `${d.assetId} — hiányzik: ${missing.join(", ")}`,
-      ownerName,
-    });
-  }
-
-  return exceptions;
-}
-
 export type AdTaxYearRow = {
   year: number;
   taxableRevenueMinor: number;

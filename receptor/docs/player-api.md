@@ -116,10 +116,9 @@ schedule the server itself dictates via `nextPollSeconds` / `nextHeartbeatSecond
 }
 ```
 
-Registration writes the `hardware` fields into device master data (`model`,
-`playerAppVersion`) and sets `registeredAt`. Reported screen resolution is compared with
-the resolution held in master data; a mismatch raises a data-quality exception but does
-**not** reject the registration.
+Registration stores `playerAppVersion` and sets `registeredAt` (`model` is accepted but not
+stored). Reported screen resolution is compared with the resolution held in master data; a
+mismatch is logged as a warning but does **not** reject the registration.
 
 ---
 

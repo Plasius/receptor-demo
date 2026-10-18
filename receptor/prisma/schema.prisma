@@ -354,12 +354,6 @@ model Device {
   resolutionHeight Int
   active           Boolean    @default(true)
 
-  /// REQ-M2-01: eszköz-törzsadat — mindegyik opcionális, hogy a meglévő
-  /// eszközök visszamenőlegesen ne törjenek, de a hiányosak a heti
-  /// adatminőségi jelentésben (REQ-M12-10) "árva" eszközként jelennek meg.
-  serialNumber     String?
-  model            String?
-  installDate      DateTime?
   warrantyUntil    DateTime?
   playerIdentifier String?
   routerIdentifier String?

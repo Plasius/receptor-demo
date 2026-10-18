@@ -46,10 +46,7 @@ export const deviceSchema = z
     resolutionWidth: z.coerce.number().int().min(1, "Kötelező mező."),
     resolutionHeight: z.coerce.number().int().min(1, "Kötelező mező."),
     active: z.boolean(),
-    // REQ-M2-01 törzsadat-mezők — mind opcionális.
-    serialNumber: z.string().optional().default(""),
-    model: z.string().optional().default(""),
-    installDateRaw: z.string().optional().default(""),
+    // Opcionális törzsadat (a képernyőt az azonosítója és a regisztrációs kód azonosítja).
     warrantyUntilRaw: z.string().optional().default(""),
     playerIdentifier: z.string().optional().default(""),
     routerIdentifier: z.string().optional().default(""),
@@ -62,9 +59,6 @@ export const deviceSchema = z
     resolutionWidth: v.resolutionWidth,
     resolutionHeight: v.resolutionHeight,
     active: v.active,
-    serialNumber: v.serialNumber || null,
-    model: v.model || null,
-    installDate: v.installDateRaw ? toDateOnly(v.installDateRaw) : null,
     warrantyUntil: v.warrantyUntilRaw ? toDateOnly(v.warrantyUntilRaw) : null,
     playerIdentifier: v.playerIdentifier || null,
     routerIdentifier: v.routerIdentifier || null,

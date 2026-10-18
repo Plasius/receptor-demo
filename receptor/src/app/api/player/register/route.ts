@@ -60,9 +60,6 @@ export async function POST(req: Request) {
       registrationTokenUsedAt: now,
       lastSeenAt: now,
       lastSeenIp: clientIpFrom(req),
-      // Master data is enriched from what the player reports, but only where
-      // the operator left it blank — never overwrite a human-entered value.
-      model: device.model ?? hardware.model ?? null,
       playerAppVersion: hardware.appVersion ?? null,
     },
   });

@@ -2,7 +2,6 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
 import { saveFile } from "@/server/storage/adapter";
-import { getDataQualityReport } from "@/server/compliance/queries";
 import { logger } from "@/server/logger";
 
 /**
@@ -19,14 +18,11 @@ export async function runScheduledExport(): Promise<void> {
   const prevMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
   const { start: monthStart, end: monthEnd } = monthRange(prevMonthDate.getUTCFullYear(), prevMonthDate.getUTCMonth());
 
-  const [entries, dataQuality] = await Promise.all([
-    prisma.financeEntry.findMany({
-      where: { date: { gte: monthStart, lt: monthEnd } },
-      include: { category: true, network: true, location: true, client: true },
-      orderBy: { date: "asc" },
-    }),
-    getDataQualityReport(),
-  ]);
+  const entries = await prisma.financeEntry.findMany({
+    where: { date: { gte: monthStart, lt: monthEnd } },
+    include: { category: true, network: true, location: true, client: true },
+    orderBy: { date: "asc" },
+  });
 
   const payload = {
     generatedAt: now.toISOString(),
@@ -41,7 +37,6 @@ export async function runScheduledExport(): Promise<void> {
       client: e.client?.name ?? null,
       description: e.description,
     })),
-    dataQualityExceptions: dataQuality,
   };
 
   const buffer = Buffer.from(JSON.stringify(payload, null, 2), "utf-8");

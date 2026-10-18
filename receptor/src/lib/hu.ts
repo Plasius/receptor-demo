@@ -31,7 +31,6 @@ export const hu = {
     mediatar: "Médiatár",
     lejatszok: "Lejátszók",
     auditNaplo: "Audit napló",
-    adatminoseg: "Adatminőség",
     reklamado: "Reklámadó",
     beallitasok: "Beállítások",
     logout: "Kijelentkezés",
