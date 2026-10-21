@@ -332,7 +332,7 @@ export function CampaignsList({
                   </div>
                   {c.agencyFeeMinor > 0 && (
                     <div className="text-xs whitespace-nowrap text-muted-foreground">
-                      ügynökségi díj: −{formatMoney(c.agencyFeeMinor)}
+                      ügynökségi díj: {formatMoney(c.agencyFeeMinor)}
                     </div>
                   )}
                 </TableCell>
