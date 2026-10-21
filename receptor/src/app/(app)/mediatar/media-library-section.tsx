@@ -159,10 +159,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Fájl</TableHead>
-                <TableHead>Típus</TableHead>
-                <TableHead>Felbontás</TableHead>
-                <TableHead>Hossz</TableHead>
-                <TableHead>Méret</TableHead>
+                <TableHead>Formátum</TableHead>
                 <TableHead>Feltöltve</TableHead>
                 <TableHead>Hol használjuk</TableHead>
                 <TableHead className="text-right">{hu.common.actions}</TableHead>
@@ -171,7 +168,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
             <TableBody>
               {listed.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
                     {hu.common.noData}
                   </TableCell>
                 </TableRow>
@@ -219,28 +216,30 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                         </button>
                       )}
                       <div className="min-w-0">
-                        <p className="truncate">{a.filename}</p>
+                        <p className="[overflow-wrap:anywhere]">{a.filename}</p>
                         <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
                       </div>
                     </div>
                   </TableCell>
+                  {/* Type, resolution, length and size in one cell, so the table fits a laptop window. */}
                   <TableCell>
                     <Badge variant="outline">
                       {isInfo(a) ? "Infó (élő)" : a.mediaType === "video" ? "Videó" : "Kép"}
                     </Badge>
-                    {a.codecName && <p className="text-xs text-muted-foreground">{a.codecName}</p>}
-                  </TableCell>
-                  <TableCell>
-                    {isInfo(a) ? "bármely" : `${a.widthPx}×${a.heightPx}`}
+                    <p className="mt-1">
+                      {isInfo(a) ? "bármely felbontás" : `${a.widthPx}×${a.heightPx}`} · {a.durationSec} mp
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[a.codecName, a.fps ? `${a.fps.toFixed(0)} fps` : null, isInfo(a) ? null : formatBytes(a.sizeBytes)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
                     {a.renditions.length > 0 && (
-                      <div className="text-xs text-muted-foreground" title="Kisebb képernyőknek készült változatok">
+                      <p className="text-xs text-muted-foreground" title="Kisebb képernyőknek készült változatok">
                         + {a.renditions.join(", ")}
-                      </div>
+                      </p>
                     )}
-                    {a.fps && <p className="text-xs text-muted-foreground">{a.fps.toFixed(0)} fps</p>}
                   </TableCell>
-                  <TableCell>{a.durationSec} mp</TableCell>
-                  <TableCell>{isInfo(a) ? "—" : formatBytes(a.sizeBytes)}</TableCell>
                   <TableCell>
                     {formatDate(a.createdAt)}
                     {a.uploadedByName && <p className="text-xs text-muted-foreground">{a.uploadedByName}</p>}

@@ -721,9 +721,7 @@ export function DevicesSection({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Azonosító</TableHead>
-                  <TableHead>{hu.location.singular}</TableHead>
-                  <TableHead>{hu.deviceType.singular}</TableHead>
+                  <TableHead>Képernyő</TableHead>
                   <TableHead>{hu.common.status}</TableHead>
                   <TableHead>Utoljára látva</TableHead>
                   <TableHead>Futó lista</TableHead>
@@ -735,26 +733,21 @@ export function DevicesSection({
               <TableBody>
                 {devices.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center text-muted-foreground">
                       {hu.common.noData}
                     </TableCell>
                   </TableRow>
                 )}
                 {devices.map((d) => (
                   <TableRow key={d.id}>
-                    <TableCell className="font-mono text-xs font-medium">
-                      {d.assetId}
-                      {d.playerAppVersion && <p className="text-muted-foreground">v{d.playerAppVersion}</p>}
-                    </TableCell>
-                    <TableCell>
-                      {d.locationName}
-                      <p className="text-xs text-muted-foreground">{d.networkName}</p>
-                    </TableCell>
-                    <TableCell>
-                      {d.deviceTypeName}
+                    {/* Identity, place and hardware in one cell, so the table fits a laptop window. */}
+                    <TableCell className="min-w-[8rem]">
+                      <p className="font-mono text-xs font-medium">{d.assetId}</p>
+                      <p className="[overflow-wrap:anywhere]">{d.locationName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {d.resolutionWidth}×{d.resolutionHeight}
+                        {d.deviceTypeName} · {d.resolutionWidth}×{d.resolutionHeight} · {d.networkName}
                       </p>
+                      {d.playerAppVersion && <p className="text-xs text-muted-foreground">v{d.playerAppVersion}</p>}
                     </TableCell>
                     <TableCell>
                       <Badge variant={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>

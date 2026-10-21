@@ -160,7 +160,7 @@ function StatusCell({
     <div className="flex flex-col items-start gap-1">
       {derived && badge}
       <Select items={CAMPAIGN_STATUS_LABELS} value={status} onValueChange={handleChange} disabled={pending}>
-        <SelectTrigger className="h-8 w-34">
+        <SelectTrigger className="h-8 w-32">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -299,74 +299,76 @@ export function CampaignsList({
           <TableHeader>
             <TableRow>
               <TableHead>{hu.campaign.singular}</TableHead>
-              <TableHead>{hu.client.singular}</TableHead>
-              <TableHead>Képernyők</TableHead>
-              <TableHead>Hirdetési díj</TableHead>
-              <TableHead>Időszak</TableHead>
+              <TableHead>Időszak és díj</TableHead>
               <TableHead>{hu.common.status}</TableHead>
               <TableHead>Teljesítés (e hó)</TableHead>
-              <TableHead>Visszaigazolás</TableHead>
-              <TableHead>Megrendelő</TableHead>
+              <TableHead>Dokumentumok</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={11} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   {hu.common.noData}
                 </TableCell>
               </TableRow>
             )}
             {visible.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="max-w-[180px] whitespace-normal align-top font-medium">{c.title}</TableCell>
-                <TableCell className="max-w-[160px] whitespace-normal align-top">{c.clientName}</TableCell>
-                <TableCell className="align-top">
-                  {c.screenCount}
-                  <div className="text-xs text-muted-foreground">{c.networkNames.join(", ")}</div>
+                {/* Name, client and reach in one cell, so the table fits a laptop window. */}
+                <TableCell className="min-w-[7.5rem]">
+                  <div className="font-medium [overflow-wrap:anywhere]">{c.title}</div>
+                  <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{c.clientName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {c.screenCount} képernyő · {c.networkNames.join(", ")}
+                  </div>
                 </TableCell>
-                <TableCell className="align-top">
-                  <div className="whitespace-nowrap">
+                <TableCell>
+                  <div className="whitespace-nowrap">{formatDate(c.startDate)} –</div>
+                  <div className="whitespace-nowrap">{formatDate(c.endDate)}</div>
+                  <div className="mt-1">
                     {formatMoney(c.priceMinor)}
                     <span className="text-xs text-muted-foreground"> / {c.feeBasis === "period" ? "időszak" : "hónap"}</span>
                   </div>
                   {c.agencyFeeMinor > 0 && (
-                    <div className="text-xs whitespace-nowrap text-muted-foreground">
-                      ügynökségi díj: {formatMoney(c.agencyFeeMinor)}
-                    </div>
+                    <div className="text-xs text-muted-foreground">ügynökségi díj: {formatMoney(c.agencyFeeMinor)}</div>
                   )}
                 </TableCell>
-                <TableCell className="align-top">
-                  <div className="whitespace-nowrap">{formatDate(c.startDate)} –</div>
-                  <div className="whitespace-nowrap">{formatDate(c.endDate)}</div>
-                </TableCell>
-                <TableCell className="whitespace-normal align-top">
+                <TableCell>
                   <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
                 </TableCell>
-                <TableCell className="max-w-[180px] whitespace-normal align-top">
+                <TableCell>
                   <DeliveryCell delivery={c.delivery} campaignId={c.id} period={period} />
                 </TableCell>
-                <TableCell className="max-w-[220px] whitespace-normal align-top">
-                  <ProofOfPlayCell campaign={c} canEdit={canEdit} />
+                <TableCell>
+                  <div className="space-y-2">
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground">Visszaigazolás</div>
+                      <ProofOfPlayCell campaign={c} canEdit={canEdit} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground">Megrendelő</div>
+                      <OrderCell
+                        campaignId={c.id}
+                        hasSigned={c.documentId !== null}
+                        isAgency={c.clientIsAgency}
+                        canEdit={canEdit}
+                      />
+                    </div>
+                  </div>
                 </TableCell>
-                <TableCell className="align-top">
-                  <OrderCell
-                    campaignId={c.id}
-                    hasSigned={c.documentId !== null}
-                    isAgency={c.clientIsAgency}
-                    canEdit={canEdit}
-                  />
-                </TableCell>
-                <TableCell className="space-y-1 text-right align-top">
-                  {bookingCtx && <EditCampaignButton ctx={{ ...bookingCtx, networkId: c.networkId }} initial={c.edit} />}
-                  {canEdit && (
-                    <DeleteButton
-                      title={c.title}
-                      description="Csak akkor törölhető, ha nincs hozzá számla, pénzügyi tétel vagy lejátszási adat. Lefutott kampányt lezárni vagy lemondani kell, nem törölni."
-                      onDelete={() => deleteCampaignAction(c.id)}
-                    />
-                  )}
+                <TableCell className="text-right">
+                  <div className="flex flex-col items-end gap-1">
+                    {bookingCtx && <EditCampaignButton ctx={{ ...bookingCtx, networkId: c.networkId }} initial={c.edit} />}
+                    {canEdit && (
+                      <DeleteButton
+                        title={c.title}
+                        description="Csak akkor törölhető, ha nincs hozzá számla, pénzügyi tétel vagy lejátszási adat. Lefutott kampányt lemondani kell, nem törölni."
+                        onDelete={() => deleteCampaignAction(c.id)}
+                      />
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
