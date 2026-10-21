@@ -94,7 +94,8 @@ export default async function KampanyokPage({
               phase: c.phase,
               clientName: c.clientName,
               startDate: c.startDate.toISOString().slice(0, 10),
-              endDate: c.endDate.toISOString().slice(0, 10),
+              // Shown as the last day on air (stored end is exclusive).
+              endDate: new Date(c.endDate.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
               networkNames: c.networkNames,
               networkId: c.networkId,
               screenCount: c.screenCount,

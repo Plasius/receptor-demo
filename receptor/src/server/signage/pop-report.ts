@@ -199,7 +199,8 @@ export async function generateProofOfPlayReport(
   doc.font("bold").text("Ügyfél: ", { continued: true }).font("body").text(campaign.client.name);
   doc.font("bold").text("Időszak: ", { continued: true }).font("body").text(period);
   doc.font("bold").text("Kampány futása: ", { continued: true }).font("body")
-    .text(`${formatDate(campaign.startDate)} – ${formatDate(campaign.endDate)}`);
+    // Last day on air: the stored end date is exclusive.
+    .text(`${formatDate(campaign.startDate)} – ${formatDate(new Date(campaign.endDate.getTime() - 24 * 60 * 60 * 1000))}`);
   doc.moveDown(1);
 
   // ── Per-network table ────────────────────────────────────────────────
