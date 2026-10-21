@@ -160,7 +160,7 @@ function StatusCell({
     <div className="flex flex-col items-start gap-1">
       {derived && badge}
       <Select items={CAMPAIGN_STATUS_LABELS} value={status} onValueChange={handleChange} disabled={pending}>
-        <SelectTrigger className="h-8 w-40">
+        <SelectTrigger className="h-8 w-34">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -289,7 +289,7 @@ export function CampaignsList({
                 onChange={(e) => setShowFinished(e.target.checked)}
                 className="size-4"
               />
-              Lemondott és lezárt kampányok is ({finished})
+              Lemondott és archivált kampányok is ({finished})
             </label>
           )}
         </div>
@@ -300,7 +300,6 @@ export function CampaignsList({
             <TableRow>
               <TableHead>{hu.campaign.singular}</TableHead>
               <TableHead>{hu.client.singular}</TableHead>
-              <TableHead>{hu.network.plural}</TableHead>
               <TableHead>Képernyők</TableHead>
               <TableHead>Hirdetési díj</TableHead>
               <TableHead>Időszak</TableHead>
@@ -323,8 +322,10 @@ export function CampaignsList({
               <TableRow key={c.id}>
                 <TableCell className="max-w-[180px] whitespace-normal align-top font-medium">{c.title}</TableCell>
                 <TableCell className="max-w-[160px] whitespace-normal align-top">{c.clientName}</TableCell>
-                <TableCell className="max-w-[140px] whitespace-normal align-top">{c.networkNames.join(", ") || "—"}</TableCell>
-                <TableCell className="align-top">{c.screenCount}</TableCell>
+                <TableCell className="align-top">
+                  {c.screenCount}
+                  <div className="text-xs text-muted-foreground">{c.networkNames.join(", ")}</div>
+                </TableCell>
                 <TableCell className="align-top">
                   <div className="whitespace-nowrap">
                     {formatMoney(c.priceMinor)}
@@ -336,8 +337,9 @@ export function CampaignsList({
                     </div>
                   )}
                 </TableCell>
-                <TableCell className="align-top whitespace-nowrap">
-                  {formatDate(c.startDate)} – {formatDate(c.endDate)}
+                <TableCell className="align-top">
+                  <div className="whitespace-nowrap">{formatDate(c.startDate)} –</div>
+                  <div className="whitespace-nowrap">{formatDate(c.endDate)}</div>
                 </TableCell>
                 <TableCell className="whitespace-normal align-top">
                   <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
