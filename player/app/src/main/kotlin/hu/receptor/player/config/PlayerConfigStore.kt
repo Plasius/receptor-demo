@@ -53,7 +53,7 @@ class PlayerConfigStore(context: Context) {
 
     /**
      * Sound level, 1..100, or null for silent (D46). A unit nobody has configured plays at
-     * [DEFAULT_AUDIO_PERCENT] — full volume, by operator decision 2026-10-22. Silence is an
+     * [DEFAULT_AUDIO_PERCENT] — half volume, by operator decision 2026-10-22. Silence is an
      * explicit per-screen choice (`SET_AUDIO` 0), stored as 0 so it survives updates.
      */
     var audioVolumePercent: Int?
@@ -85,6 +85,6 @@ class PlayerConfigStore(context: Context) {
         const val KEY_TOKEN = "registrationToken"
         const val KEY_ESCAPE_PIN = "escapePinHash"
         const val KEY_AUDIO = "audioVolumePercent"
-        const val DEFAULT_AUDIO_PERCENT = 100
+        const val DEFAULT_AUDIO_PERCENT = 50
     }
 }

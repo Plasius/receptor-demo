@@ -1023,12 +1023,12 @@ campaign start by decision; closing it is a self-update, not 25 site visits.
 with nothing typed, and when the hotspot went away it fell back to the other saved network in
 seconds. The Android 11+ failure seen on the vivo remains open.
 
-## D46 — Sound is a per-screen setting, on at full volume by default
+## D46 — Sound is a per-screen setting, on at 50% by default
 
-**Changed 2026-10-22:** the default is now sound on at 100% (operator decision, replacing the
-earlier "silent for at least three months"). An unconfigured unit plays at full volume;
+**Changed 2026-10-22:** the default is now sound on at 50% (operator decision, replacing the
+earlier "silent for at least three months"). An unconfigured unit plays at half volume;
 `SET_AUDIO` 0 still silences a single screen, and that choice is now stored so it survives
-updates. `flotta.sh` sets 100% on every unit and checks it. The text below describes the
+updates. `flotta.sh` sets 50% on every unit and checks it. The text below describes the
 original, silent-by-default design.
 
 
