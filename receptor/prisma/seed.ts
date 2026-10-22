@@ -364,7 +364,6 @@ async function main() {
       email: "peter@auroradivat.hu",
       address: "1075 Budapest, Károly körút 3.",
       billingName: "Aurora Divatház Kft.",
-      billingAddress: "1075 Budapest, Károly körút 3.",
     },
   });
 

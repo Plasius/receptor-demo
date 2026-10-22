@@ -100,6 +100,5 @@ export const clientSchema = z.object({
   email: z.string().email("Érvénytelen e-mail cím.").optional().or(z.literal("")).default(""),
   phone: z.string().optional().default(""),
   billingName: z.string().optional().default(""),
-  billingAddress: z.string().optional().default(""),
   isAgency: z.boolean().default(false),
 });

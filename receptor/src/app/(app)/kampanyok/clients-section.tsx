@@ -37,7 +37,6 @@ type Client = {
   phone: string | null;
   address: string | null;
   billingName: string | null;
-  billingAddress: string | null;
   isAgency: boolean;
 };
 
@@ -73,17 +72,14 @@ function ClientForm({
         <Input id="phone" name="phone" defaultValue={client?.phone ?? ""} />
       </div>
       <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor="address">Cím</Label>
+        <Label htmlFor="address">Cím (számlázási cím is)</Label>
         <Input id="address" name="address" defaultValue={client?.address ?? ""} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="billingName">Számlázási név</Label>
         <Input id="billingName" name="billingName" defaultValue={client?.billingName ?? ""} />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="billingAddress">Számlázási cím</Label>
-        <Input id="billingAddress" name="billingAddress" defaultValue={client?.billingAddress ?? ""} />
-      </div>
+
       <div className="flex items-start gap-2 sm:col-span-2">
         <Checkbox id="isAgency" name="isAgency" defaultChecked={client?.isAgency ?? false} value="true" />
         <div className="space-y-0.5">

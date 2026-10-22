@@ -83,8 +83,8 @@ export async function generateOrderPdf(
   row(
     "Feladó:",
     [clientLabel, campaign.client.contactName].filter(Boolean).join(", ") +
-      (campaign.client.billingAddress || campaign.client.address
-        ? `\n${campaign.client.billingAddress || campaign.client.address}`
+      (campaign.client.address
+        ? `\n${campaign.client.address}`
         : "") +
       (campaign.client.taxId ? `\nAdószám: ${campaign.client.taxId}` : ""),
   );

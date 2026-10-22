@@ -457,12 +457,12 @@ model Client {
   id             String   @id @default(cuid())
   name           String
   taxId          String?
+  /// Cím — egyben a számlázási cím (számlán és megrendelőn is ez szerepel).
   address        String?
   contactName    String?
   email          String?
   phone          String?
   billingName    String?
-  billingAddress String?
   /// Ügynökség: kampányaihoz ügynökségi megbízási díj tartozhat, és nincs
   /// szerződés-lépés (a megrendelő elég). Közvetlen ügyfélnél fordítva.
   isAgency       Boolean  @default(false)
