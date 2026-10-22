@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Upload, Play, Info } from "lucide-react";
@@ -85,6 +86,8 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
   const listed = showArchived ? assets : assets.filter((a) => !a.archived);
   const formRef = useRef<HTMLFormElement>(null);
 
+  const router = useRouter();
+
   function handleUpload(formData: FormData) {
     startTransition(async () => {
       let result: ActionResult;
@@ -102,6 +105,9 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
         if (result.notice) toast.info(result.notice);
         formRef.current?.reset();
         setIsImage(false);
+        // The upload goes through a route handler, not a server action, so the
+        // list is re-fetched explicitly to show the new creative.
+        router.refresh();
       } else {
         toast.error(result.error);
       }
