@@ -52,14 +52,15 @@ class PlayerConfigStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_ESCAPE_PIN, value).apply()
 
     /**
-     * Sound level, 1..100, for a screen that plays the creatives' audio (D46). Null — the
-     * default — means silent: the kiosk's volume restriction then keeps the panel muted.
+     * Sound level, 1..100, or null for silent (D46). A unit nobody has configured plays at
+     * [DEFAULT_AUDIO_PERCENT] — full volume, by operator decision 2026-10-22. Silence is an
+     * explicit per-screen choice (`SET_AUDIO` 0), stored as 0 so it survives updates.
      */
     var audioVolumePercent: Int?
-        get() = prefs.getInt(KEY_AUDIO, 0).takeIf { it in 1..100 }
+        get() = if (!prefs.contains(KEY_AUDIO)) DEFAULT_AUDIO_PERCENT
+        else prefs.getInt(KEY_AUDIO, 0).takeIf { it in 1..100 }
         set(value) {
-            val v = value?.coerceAtMost(100)
-            prefs.edit().apply { if (v == null || v <= 0) remove(KEY_AUDIO) else putInt(KEY_AUDIO, v) }.apply()
+            prefs.edit().putInt(KEY_AUDIO, (value ?: 0).coerceIn(0, 100)).apply()
         }
 
     fun clearRegistrationToken() {
@@ -84,5 +85,6 @@ class PlayerConfigStore(context: Context) {
         const val KEY_TOKEN = "registrationToken"
         const val KEY_ESCAPE_PIN = "escapePinHash"
         const val KEY_AUDIO = "audioVolumePercent"
+        const val DEFAULT_AUDIO_PERCENT = 100
     }
 }

@@ -71,9 +71,10 @@ class PlayerConfigStoreTest {
     }
 
     @Test
-    fun `silent unless sound is configured`() {
+    fun `full volume unless a screen is explicitly silenced`() {
         val store = store()
-        assertThat(store.audioVolumePercent).isNull()
+        // Unconfigured: sound on at 100% (D46, 2026-10-22).
+        assertThat(store.audioVolumePercent).isEqualTo(100)
 
         store.audioVolumePercent = 60
         assertThat(store.audioVolumePercent).isEqualTo(60)
@@ -83,5 +84,13 @@ class PlayerConfigStoreTest {
 
         store.audioVolumePercent = 400
         assertThat(store.audioVolumePercent).isEqualTo(100)
+    }
+
+    @Test
+    fun `an explicit silence survives a new store instance`() {
+        store().audioVolumePercent = 0
+
+        // Stored as 0, not removed — so an update cannot turn a silenced screen back on.
+        assertThat(store().audioVolumePercent).isNull()
     }
 }

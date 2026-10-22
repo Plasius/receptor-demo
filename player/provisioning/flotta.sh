@@ -166,6 +166,11 @@ szakasz "5. Vészhelyzeti PIN"
 R=$(sh_ "am broadcast -a $PACKAGE.action.SET_ESCAPE_PIN -n $PACKAGE/.provisioning.EscapePinReceiver --es pin $PIN --include-stopped-packages" | grep -oE 'result=[0-9]+')
 [[ "$R" == "result=1" ]] && ok "beállítva" || hiba "a PIN beállítása nem sikerült ($R)"
 
+# Hang: teljes hangerő minden kijelzőn (D46, 2026-10-22). Az alapérték is 100, de
+# kifejezetten beállítjuk, hogy egy korábban elnémított egység is egyforma legyen.
+R=$(sh_ "am broadcast -a $PACKAGE.action.SET_AUDIO -n $PACKAGE/.provisioning.AudioReceiver --ei volume 100 --include-stopped-packages" | grep -oE 'result=[0-9]+')
+[[ "$R" == "result=1" ]] && ok "hang: 100%" || figy "a hangerő beállítása nem sikerült ($R)"
+
 szakasz "6. Regisztráció"
 frissit
 if [[ "$(st registered)" == "true" ]]; then
@@ -196,7 +201,7 @@ ell "device owner"         "$(st deviceOwner)"   "true"
 ell "lejátszási lista"     "$(st playlistLoaded)" "true"
 ell "szerverkapcsolat"     "$(st heartbeatOk)"   "true"
 ell "PIN"                  "$(st pinSet)"        "true"
-ell "némítva"              "$(st audioPercent)"  "0"
+ell "hang (100%)"          "$(st audioPercent)"  "100"
 # Az eszköz saját grep-je nem mindig tiszteli a -m1-et; a szűrés itt, a gépen történik.
 BT=$(sh_ "dumpsys bluetooth_manager" | grep -iE '^ *state:' | head -1 | awk '{print $2}')
 ell "Bluetooth kikapcsolva" "${BT:-OFF}" "OFF"
