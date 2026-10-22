@@ -286,6 +286,63 @@ class KioskController(private val context: Context) {
      * configured for sound drops that restriction, unmutes, and sets its level — re-asserted
      * every time policies are applied, so a stray remote press does not stick.
      */
+    /**
+     * Remote and panel volume keys work only in the maintenance window (operator rule,
+     * 2026-10-22). A silent screen is opened at level 0, not at whatever the stream held,
+     * so unlocking never makes it suddenly loud; the technician turns it up from there.
+     */
+    private fun allowVolumeKeys() {
+        val stored = runCatching { PlayerConfigStore(DeviceStorage.context(context)).audioVolumePercent }.getOrNull()
+        dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME)
+        if (stored == null) {
+            context.getSystemService(android.media.AudioManager::class.java)
+                .setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0)
+        }
+        dpm.setMasterVolumeMuted(admin, false)
+    }
+
+    /**
+     * Keeps whatever level the technician left at the end of the maintenance window, for
+     * good: called just before the kiosk re-locks, so [applyPolicies] then re-asserts the new
+     * level instead of reverting it. All the way down is stored as silent.
+     */
+    fun keepMaintenanceVolume() {
+        if (!isDeviceOwner) return
+        attempt("keep maintenance volume") {
+            val audio = context.getSystemService(android.media.AudioManager::class.java)
+            val percent = AudioLevel.percent(
+                audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),
+                audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC),
+            )
+            val store = PlayerConfigStore(DeviceStorage.context(context))
+            if (percent != (store.audioVolumePercent ?: 0)) {
+                store.audioVolumePercent = percent.takeIf { it > 0 }
+                Log.i(TAG, "Volume set in the maintenance window kept: $percent%")
+            }
+        }
+    }
+
+    /**
+     * Puts the volume back if something changed it while the kiosk is locked — the panel's own
+     * buttons can reach the mixer through the firmware, past the Activity that swallows remote
+     * keys. Cheap: one read, and a write only on a mismatch. Called from the one-minute tick.
+     */
+    fun enforceVolumeWhileLocked() {
+        if (!isDeviceOwner) return
+        val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return
+        if (am.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_LOCKED) return
+        attempt("enforce volume") {
+            val stored = PlayerConfigStore(DeviceStorage.context(context)).audioVolumePercent ?: return@attempt
+            val audio = context.getSystemService(android.media.AudioManager::class.java)
+            val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            val want = AudioLevel.index(stored, max)
+            if (audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) != want) {
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, want, 0)
+                Log.w(TAG, "Volume changed while locked; restored to $stored%")
+            }
+        }
+    }
+
     private fun applyAudio(percent: Int?) {
         if (percent == null) return
         attempt("allow volume") { dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME) }
@@ -307,6 +364,7 @@ class KioskController(private val context: Context) {
      */
     fun openForMaintenance() {
         if (!isDeviceOwner) return
+        attempt("volume keys for maintenance") { allowVolumeKeys() }
         attempt("restore launchers for maintenance") { restoreCompetingLaunchers() }
         attempt("drop HOME preference") {
             dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)

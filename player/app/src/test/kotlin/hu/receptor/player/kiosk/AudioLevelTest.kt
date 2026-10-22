@@ -15,4 +15,21 @@ class AudioLevelTest {
         assertThat(AudioLevel.index(-5, 15)).isEqualTo(0)
         assertThat(AudioLevel.index(50, 0)).isEqualTo(0)
     }
+
+    @Test fun `a level set with the remote comes back as exactly the same step`() {
+        // What keepMaintenanceVolume stores must reproduce the step the technician chose,
+        // or every re-lock would nudge the volume.
+        for (max in listOf(7, 15, 30, 100)) {
+            for (step in 0..max) {
+                assertThat(AudioLevel.index(AudioLevel.percent(step, max), max)).isEqualTo(step)
+            }
+        }
+    }
+
+    @Test fun `stream index to percent`() {
+        assertThat(AudioLevel.percent(44, 100)).isEqualTo(44)
+        assertThat(AudioLevel.percent(15, 15)).isEqualTo(100)
+        assertThat(AudioLevel.percent(0, 15)).isEqualTo(0)
+        assertThat(AudioLevel.percent(3, 0)).isEqualTo(0)
+    }
 }

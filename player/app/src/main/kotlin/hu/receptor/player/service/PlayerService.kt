@@ -309,6 +309,9 @@ class PlayerService : Service() {
                 // An offline unit asks for its provisioned Wi-Fi explicitly, because some
                 // firmware gives up auto-joining a network after one failed attempt.
                 wifiKeeper.tick(System.currentTimeMillis())
+                // Volume is changed only in the maintenance window; anything that moves it while
+                // locked (the panel's own buttons, via firmware) is put back within a minute.
+                hu.receptor.player.kiosk.KioskController(this@PlayerService).enforceVolumeWhileLocked()
                 // Populated once so a technician tapping the corner on a fresh boot still
                 // sees which device they are standing in front of.
                 if (PlayerStatus.assetId == null) {

@@ -4,4 +4,8 @@ package hu.receptor.player.kiosk
 object AudioLevel {
     fun index(percent: Int, max: Int): Int =
         if (max <= 0) 0 else ((percent.coerceIn(0, 100) * max + 50) / 100).coerceIn(0, max)
+
+    /** The inverse: a stream index as a percent of the panel's range, rounded. */
+    fun percent(index: Int, max: Int): Int =
+        if (max <= 0) 0 else ((index.coerceIn(0, max) * 100 + max / 2) / max).coerceIn(0, 100)
 }

@@ -61,6 +61,9 @@ import kotlinx.coroutines.launch
 class KioskActivity : AppCompatActivity() {
 
     private companion object {
+        val VOLUME_KEYS = setOf(
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
+        )
         const val TAG = "KioskActivity"
         const val DIAGNOSTICS_TAP_COUNT = 5
         /**
@@ -472,6 +475,9 @@ class KioskActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Volume keys — remote or panel — only work in the maintenance window; what is left
+        // there is kept for good (KioskController.keepMaintenanceVolume).
+        if (event.keyCode in VOLUME_KEYS && !isUnderMaintenance) return true
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
 
         // Once the prompt is open, any key is accepted — including an injected one, which is
@@ -608,6 +614,7 @@ class KioskActivity : AppCompatActivity() {
     private val relockRunnable = Runnable {
         kioskSuspendedUntilMs = 0
         maintenanceBanner.visibility = View.GONE
+        kiosk.keepMaintenanceVolume()
         // Hides the vendor launcher and restores the HOME preference along with everything
         // else, so the unit returns to exactly the state it was provisioned into.
         kiosk.applyPolicies()
