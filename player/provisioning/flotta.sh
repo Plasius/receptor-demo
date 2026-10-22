@@ -166,11 +166,6 @@ szakasz "5. Vészhelyzeti PIN"
 R=$(sh_ "am broadcast -a $PACKAGE.action.SET_ESCAPE_PIN -n $PACKAGE/.provisioning.EscapePinReceiver --es pin $PIN --include-stopped-packages" | grep -oE 'result=[0-9]+')
 [[ "$R" == "result=1" ]] && ok "beállítva" || hiba "a PIN beállítása nem sikerült ($R)"
 
-# Hang: 50% minden kijelzőn (D46, 2026-10-22). Az alapérték is 50, de
-# kifejezetten beállítjuk, hogy egy korábban elnémított egység is egyforma legyen.
-R=$(sh_ "am broadcast -a $PACKAGE.action.SET_AUDIO -n $PACKAGE/.provisioning.AudioReceiver --ei volume 50 --include-stopped-packages" | grep -oE 'result=[0-9]+')
-[[ "$R" == "result=1" ]] && ok "hang: 50%" || figy "a hangerő beállítása nem sikerült ($R)"
-
 szakasz "6. Regisztráció"
 frissit
 if [[ "$(st registered)" == "true" ]]; then
@@ -201,7 +196,10 @@ ell "device owner"         "$(st deviceOwner)"   "true"
 ell "lejátszási lista"     "$(st playlistLoaded)" "true"
 ell "szerverkapcsolat"     "$(st heartbeatOk)"   "true"
 ell "PIN"                  "$(st pinSet)"        "true"
-ell "hang (50%)"           "$(st audioPercent)"  "50"
+# A hangerőt a szkript nem állítja: új kijelzőn az alapérték 50%, egy már beállított kijelzőn
+# pedig megmarad, amit a technikus a távirányítóval beállított (újrafuttatáskor sem íródik felül).
+HANG="$(st audioPercent)"
+if [[ "${HANG:-0}" -gt 0 ]]; then ok "hang bekapcsolva: ${HANG}%"; else figy "a hang ki van kapcsolva (0%)"; HIBAK=$((HIBAK+1)); fi
 # Az eszköz saját grep-je nem mindig tiszteli a -m1-et; a szűrés itt, a gépen történik.
 BT=$(sh_ "dumpsys bluetooth_manager" | grep -iE '^ *state:' | head -1 | awk '{print $2}')
 ell "Bluetooth kikapcsolva" "${BT:-OFF}" "OFF"
