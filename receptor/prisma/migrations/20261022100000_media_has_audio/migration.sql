@@ -1,0 +1,1 @@
+ALTER TABLE "MediaAsset" ADD COLUMN "hasAudio" BOOLEAN NOT NULL DEFAULT false;

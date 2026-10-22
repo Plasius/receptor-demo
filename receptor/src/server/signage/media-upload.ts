@@ -62,15 +62,14 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
         probe = await probeVideo(buffer, "normalized.mp4");
         filename = file.name.replace(/\.[^.]+$/, "") + ".mp4";
         mimeType = "video/mp4";
-        notice =
-          normalized.changed === "transcoded"
-            ? "A videót H.264-re alakítottuk át a lejátszókhoz."
-            : "A videó hangsávját eltávolítottuk (a képernyők hang nélkül játszanak).";
+        notice = "A videót H.264-re alakítottuk át a lejátszókhoz.";
       } else if (normalized.skipped === "ffmpeg_missing") {
-        notice =
-          probe.codecName === "h264"
-            ? "A videó hangsávja megmaradt (a szerveren nincs ffmpeg); a képernyők némán játsszák."
-            : `A videó ${probe.codecName ?? "ismeretlen"} kódolású, és a szerveren nincs ffmpeg az átalakításhoz — ellenőrizze a lejátszást.`;
+        notice = `A videó ${probe.codecName ?? "ismeretlen"} kódolású, és a szerveren nincs ffmpeg az átalakításhoz — ellenőrizze a lejátszást.`;
+      }
+      if (probe.hasAudio) {
+        notice = [notice, "A videónak hangsávja van — a Médiatárban a „Hangsáv eltávolítása” gombbal törölhető."]
+          .filter(Boolean)
+          .join(" ");
       }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "A videó átalakítása nem sikerült." };
@@ -104,6 +103,7 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
       heightPx: probe.heightPx,
       codecName: probe.codecName,
       fps: probe.fps,
+      hasAudio: !isImage && probe.hasAudio,
       uploadedById: actor.id,
     },
   });

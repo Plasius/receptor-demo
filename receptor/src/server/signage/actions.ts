@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
-import { saveFile } from "@/server/storage/adapter";
+import { readStoredFile, saveFile } from "@/server/storage/adapter";
+import { probeVideo } from "@/server/creative-check/ffprobe";
+import { FfmpegMissingError, stripAudio } from "@/server/creative-check/transcode";
+import { enqueueRenditionJob } from "@/server/signage/renditions";
 import { randomUUID } from "node:crypto";
 import {
   INFO_MEDIA_TYPE,
@@ -74,6 +77,78 @@ export async function createInfoScreenAction(formData: FormData): Promise<Action
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "MediaAsset", entityId: asset.id });
   revalidatePath("/mediatar");
   return { ok: true };
+}
+
+/**
+ * Removes the audio track(s) of a video creative.
+ *
+ * The result is a NEW creative, not an edit in place: a creative's id must
+ * keep its bytes forever (players cache files by id), so the silent copy gets
+ * its own id and every campaign using the original is switched to it. The
+ * original is kept only if it already has play history (proof of play points
+ * at it); otherwise it is deleted.
+ */
+export async function removeAudioAction(id: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const asset = await prisma.mediaAsset.findUnique({ where: { id }, include: { _count: { select: { playLogs: true } } } });
+  if (!asset) return { ok: false, error: "Nincs ilyen médiaelem." };
+  if (asset.mediaType !== "video" || !asset.hasAudio) return { ok: false, error: "Ennek a kreatívnak nincs hangsávja." };
+
+  let silent: Buffer;
+  try {
+    silent = await stripAudio(await readStoredFile(asset.storagePath), asset.filename);
+  } catch (e) {
+    if (e instanceof FfmpegMissingError) return { ok: false, error: "A szerveren nincs ffmpeg, a hangsáv nem távolítható el." };
+    return { ok: false, error: e instanceof Error ? e.message : "A hangsáv eltávolítása nem sikerült." };
+  }
+  const probe = await probeVideo(silent, "silent.mp4");
+  const filename = asset.filename.replace(/\.[^.]+$/, "") + " (hang nélkül).mp4";
+  const { storagePath, contentHash } = await saveFile("media", silent, filename);
+
+  const copy = await prisma.$transaction(async (tx) => {
+    const existing = await tx.mediaAsset.findUnique({ where: { contentHash } });
+    const target =
+      existing ??
+      (await tx.mediaAsset.create({
+        data: {
+          filename,
+          contentHash,
+          mimeType: "video/mp4",
+          sizeBytes: silent.length,
+          storagePath,
+          mediaType: "video",
+          durationSec: probe.durationSec,
+          widthPx: probe.widthPx,
+          heightPx: probe.heightPx,
+          codecName: probe.codecName,
+          fps: probe.fps,
+          hasAudio: false,
+          uploadedById: actor.id,
+        },
+      }));
+    await tx.campaign.updateMany({ where: { mediaAssetId: id }, data: { mediaAssetId: target.id } });
+    // A rotation list may already contain the silent copy; then the original just drops out.
+    const rotations = await tx.campaignMedia.findMany({ where: { mediaAssetId: id } });
+    for (const r of rotations) {
+      const clash = await tx.campaignMedia.findFirst({ where: { campaignId: r.campaignId, mediaAssetId: target.id } });
+      if (clash) await tx.campaignMedia.delete({ where: { id: r.id } });
+      else await tx.campaignMedia.update({ where: { id: r.id }, data: { mediaAssetId: target.id } });
+    }
+    if (asset._count.playLogs === 0) await tx.mediaAsset.delete({ where: { id } });
+    return target;
+  });
+
+  await enqueueRenditionJob(copy.id);
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "MediaAsset",
+    entityId: id,
+    changes: { hangsáv: { old: asset.filename, new: copy.filename } },
+  });
+  revalidatePath("/mediatar");
+  revalidatePath("/kampanyok");
+  return { ok: true, notice: `Elkészült a hang nélküli változat (${copy.filename}); a kampányai már ezt játsszák.` };
 }
 
 /**

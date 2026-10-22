@@ -581,6 +581,8 @@ model MediaAsset {
   heightPx     Int
   codecName    String?
   fps          Float?
+  /// The video has an audio track. Kept on upload; Médiatár can make a silent copy.
+  hasAudio     Boolean  @default(false)
   uploadedById String?
   uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())

@@ -486,6 +486,8 @@ export type MediaLibraryRow = {
   usedBy: MediaUsage[];
   /** Smaller per-screen copies (e.g. "1080×1920"), largest first. */
   renditions: string[];
+  /** The video has an audio track (Médiatár offers to remove it). */
+  hasAudio: boolean;
   /**
    * Every campaign that used it has ended or was cancelled. Derived, like a campaign's Archivált: putting it in a
    * new campaign brings it back. A creative never used yet is not archived.
@@ -554,6 +556,7 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
       })),
     ],
     renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
+    hasAudio: a.hasAudio,
     archived:
       a._count.campaigns + a._count.campaignMedia > 0 &&
       a.campaigns.length === 0 &&

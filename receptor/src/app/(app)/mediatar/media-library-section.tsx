@@ -4,14 +4,30 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Upload, Play, Info } from "lucide-react";
-import { deleteMediaAction, type ActionResult } from "@/server/signage/actions";
+import {
+  deleteMediaAction,
+  removeAudioAction,
+  type ActionResult,
+} from "@/server/signage/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { hu } from "@/lib/hu";
 import { InfoScreenDialog } from "./info-screen-dialog";
@@ -30,6 +46,7 @@ type MediaRow = {
   heightPx: number;
   renditions: string[];
   archived: boolean;
+  hasAudio: boolean;
   codecName: string | null;
   fps: number | null;
   contentHash: string;
@@ -43,7 +60,6 @@ type MediaRow = {
     rotation: boolean;
   }[];
 };
-
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -73,7 +89,10 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
     startTransition(async () => {
       let result: ActionResult;
       try {
-        const res = await fetch("/api/media/upload", { method: "POST", body: formData });
+        const res = await fetch("/api/media/upload", {
+          method: "POST",
+          body: formData,
+        });
         result = await res.json();
       } catch {
         result = { ok: false, error: "A feltöltés megszakadt." };
@@ -89,6 +108,20 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
     });
   }
 
+  function handleRemoveAudio(a: MediaRow) {
+    if (
+      !window.confirm(
+        `Hangsáv eltávolítása: ${a.filename}\n\nKészül egy hang nélküli változat, és a kampányai arra váltanak.`,
+      )
+    )
+      return;
+    startTransition(async () => {
+      const result = await removeAudioAction(a.id);
+      if (result.ok) toast.success(result.notice ?? "Hangsáv eltávolítva.");
+      else toast.error(result.error);
+    });
+  }
+
   function handleDelete(id: string) {
     startTransition(async () => {
       const result = await deleteMediaAction(id);
@@ -101,7 +134,11 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
     <div className="space-y-4">
       <Card>
         <CardContent className="pt-6">
-          <form ref={formRef} action={handleUpload} className="flex flex-wrap items-end gap-3">
+          <form
+            ref={formRef}
+            action={handleUpload}
+            className="flex flex-wrap items-end gap-3"
+          >
             <div className="space-y-2">
               <Label htmlFor="file">Fájl</Label>
               <Input
@@ -111,29 +148,47 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                 accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp"
                 required
                 className="max-w-sm"
-                onChange={(e) => setIsImage(Boolean(e.target.files?.[0]?.type.startsWith("image/")))}
+                onChange={(e) =>
+                  setIsImage(
+                    Boolean(e.target.files?.[0]?.type.startsWith("image/")),
+                  )
+                }
               />
             </div>
             {/* A still has no intrinsic duration, so it must be supplied. */}
             {isImage && (
               <div className="space-y-2">
                 <Label htmlFor="durationSec">Lejátszási hossz (mp)</Label>
-                <Input id="durationSec" name="durationSec" type="number" min={1} defaultValue={10} className="w-40" />
+                <Input
+                  id="durationSec"
+                  name="durationSec"
+                  type="number"
+                  min={1}
+                  defaultValue={10}
+                  className="w-40"
+                />
               </div>
             )}
             <Button type="submit" disabled={pending}>
               <Upload className="size-4" />
-              {pending ? "Feltöltés és ellenőrzés… (4K átkódolás akár 1–2 perc)" : "Feltöltés"}
+              {pending
+                ? "Feltöltés és ellenőrzés… (4K átkódolás akár 1–2 perc)"
+                : "Feltöltés"}
             </Button>
             <div className="ml-auto">
               <InfoScreenDialog />
             </div>
           </form>
           <p className="mt-3 text-xs text-muted-foreground">
-            A felbontást, kodeket, képkockasebességet és videónál a hosszt a rendszer a fájlból olvassa ki (ffprobe),
-            nem kézi bevitelből.{" "}
+            A felbontást, kodeket, képkockasebességet és videónál a hosszt a
+            rendszer a fájlból olvassa ki (ffprobe), nem kézi bevitelből.{" "}
             Elvárások az ügyfélnek:{" "}
-            <a href="/api/spec/creative" target="_blank" rel="noopener" className="font-medium underline">
+            <a
+              href="/api/spec/creative"
+              target="_blank"
+              rel="noopener"
+              className="font-medium underline"
+            >
               anyagleadási specifikáció (PDF)
             </a>
             .
@@ -141,14 +196,17 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
         </CardContent>
       </Card>
 
-
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{hu.nav.mediatar}</CardTitle>
             {archivedCount > 0 && (
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                />
                 Archiváltak mutatása ({archivedCount})
               </label>
             )}
@@ -162,19 +220,27 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                 <TableHead>Formátum</TableHead>
                 <TableHead>Feltöltve</TableHead>
                 <TableHead>Hol használjuk</TableHead>
-                <TableHead className="text-right">{hu.common.actions}</TableHead>
+                <TableHead className="text-right">
+                  {hu.common.actions}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {listed.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  <TableCell
+                    colSpan={5}
+                    className="text-center text-muted-foreground"
+                  >
                     {hu.common.noData}
                   </TableCell>
                 </TableRow>
               )}
               {listed.map((a) => (
-                <TableRow key={a.id} className={a.archived ? "opacity-60" : undefined}>
+                <TableRow
+                  key={a.id}
+                  className={a.archived ? "opacity-60" : undefined}
+                >
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-3">
                       {/* Screens are portrait, so the thumbnail box is too — a
@@ -211,71 +277,137 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                             </>
                           ) : (
                             // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
-                            <img src={previewUrl(a.id)} alt={a.filename} className="h-full w-full object-cover" />
+                            <img
+                              src={previewUrl(a.id)}
+                              alt={a.filename}
+                              className="h-full w-full object-cover"
+                            />
                           )}
                         </button>
                       )}
                       <div className="min-w-0">
                         <p className="[overflow-wrap:anywhere]">{a.filename}</p>
-                        <p className="font-mono text-xs text-muted-foreground">{a.contentHash.slice(0, 12)}…</p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {a.contentHash.slice(0, 12)}…
+                        </p>
                       </div>
                     </div>
                   </TableCell>
                   {/* Type, resolution, length and size in one cell, so the table fits a laptop window. */}
                   <TableCell>
                     <Badge variant="outline">
-                      {isInfo(a) ? "Infó (élő)" : a.mediaType === "video" ? "Videó" : "Kép"}
+                      {isInfo(a)
+                        ? "Infó (élő)"
+                        : a.mediaType === "video"
+                          ? "Videó"
+                          : "Kép"}
                     </Badge>
                     <p className="mt-1">
-                      {isInfo(a) ? "bármely felbontás" : `${a.widthPx}×${a.heightPx}`} · {a.durationSec} mp
+                      {isInfo(a)
+                        ? "bármely felbontás"
+                        : `${a.widthPx}×${a.heightPx}`}{" "}
+                      · {a.durationSec} mp
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {[a.codecName, a.fps ? `${a.fps.toFixed(0)} fps` : null, isInfo(a) ? null : formatBytes(a.sizeBytes)]
+                      {[
+                        a.codecName,
+                        a.fps ? `${a.fps.toFixed(0)} fps` : null,
+                        isInfo(a) ? null : formatBytes(a.sizeBytes),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {a.hasAudio && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                        hangsávval
+                      </p>
+                    )}
                     {a.renditions.length > 0 && (
-                      <p className="text-xs text-muted-foreground" title="Kisebb képernyőknek készült változatok">
+                      <p
+                        className="text-xs text-muted-foreground"
+                        title="Kisebb képernyőknek készült változatok"
+                      >
                         + {a.renditions.join(", ")}
                       </p>
                     )}
                   </TableCell>
                   <TableCell>
                     {formatDate(a.createdAt)}
-                    {a.uploadedByName && <p className="text-xs text-muted-foreground">{a.uploadedByName}</p>}
+                    {a.uploadedByName && (
+                      <p className="text-xs text-muted-foreground">
+                        {a.uploadedByName}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>
                     {a.archived ? (
-                      <Badge variant="secondary" title="Minden kampánya lejárt vagy le lett mondva">
+                      <Badge
+                        variant="secondary"
+                        title="Minden kampánya lejárt vagy le lett mondva"
+                      >
                         Archivált
                       </Badge>
                     ) : (
-                      a.usedBy.length === 0 && <span className="text-muted-foreground">— nincs használatban —</span>
+                      a.usedBy.length === 0 && (
+                        <span className="text-muted-foreground">
+                          — nincs használatban —
+                        </span>
+                      )
                     )}
                     {a.usedBy.map((u) => (
-                      <p key={`${u.bookingId}-${u.rotation}`} className="text-xs">
-                        {u.rotation && <Badge variant="secondary">körbeforgó</Badge>} {u.networkName} · {u.screenCount}{" "}
-                        képernyő
+                      <p
+                        key={`${u.bookingId}-${u.rotation}`}
+                        className="text-xs"
+                      >
+                        {u.rotation && (
+                          <Badge variant="secondary">körbeforgó</Badge>
+                        )}{" "}
+                        {u.networkName} · {u.screenCount} képernyő
                         {u.campaignTitle ? ` · ${u.campaignTitle}` : ""}
                       </p>
                     ))}
                   </TableCell>
                   <TableCell className="text-right">
-                    {isInfo(a) ? (
+                    <div className="flex flex-col items-end gap-1">
+                      {isInfo(a) ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          nativeButton={false}
+                          render={
+                            <Link href={infoPreviewHref(a.id)}>
+                              Megtekintés
+                            </Link>
+                          }
+                        />
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPreview(a)}
+                        >
+                          Megtekintés
+                        </Button>
+                      )}
+                      {a.hasAudio && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => handleRemoveAudio(a)}
+                        >
+                          Hangsáv eltávolítása
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
-                        nativeButton={false}
-                        render={<Link href={infoPreviewHref(a.id)}>Megtekintés</Link>}
-                      />
-                    ) : (
-                      <Button variant="ghost" size="sm" onClick={() => setPreview(a)}>
-                        Megtekintés
+                        disabled={pending}
+                        onClick={() => handleDelete(a.id)}
+                      >
+                        {hu.common.delete}
                       </Button>
-                    )}
-                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(a.id)}>
-                      {hu.common.delete}
-                    </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -284,7 +416,10 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
         </CardContent>
       </Card>
 
-      <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
+      <Dialog
+        open={preview !== null}
+        onOpenChange={(open) => !open && setPreview(null)}
+      >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>{preview?.filename}</DialogTitle>
@@ -305,11 +440,16 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                   />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element -- local stream route, not an optimisable static asset
-                  <img src={previewUrl(preview.id)} alt={preview.filename} className="max-h-[65vh] w-auto" />
+                  <img
+                    src={previewUrl(preview.id)}
+                    alt={preview.filename}
+                    className="max-h-[65vh] w-auto"
+                  />
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                {preview.widthPx}×{preview.heightPx} · {preview.durationSec} mp · {formatBytes(preview.sizeBytes)}
+                {preview.widthPx}×{preview.heightPx} · {preview.durationSec} mp
+                · {formatBytes(preview.sizeBytes)}
                 {preview.codecName ? ` · ${preview.codecName}` : ""}
                 {preview.fps ? ` · ${preview.fps.toFixed(0)} fps` : ""}
               </p>
