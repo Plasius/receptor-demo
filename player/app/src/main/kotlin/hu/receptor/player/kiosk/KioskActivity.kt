@@ -12,7 +12,10 @@ import android.os.SystemClock
 import android.os.Looper
 import android.os.Handler
 import android.hardware.input.InputManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.SurfaceView
 import android.view.View
@@ -61,6 +64,9 @@ import kotlinx.coroutines.launch
 class KioskActivity : AppCompatActivity() {
 
     private companion object {
+        // Sent by AudioService on every stream volume change; not in the public SDK.
+        const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+        const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
         val VOLUME_KEYS = setOf(
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
         )
@@ -609,6 +615,42 @@ class KioskActivity : AppCompatActivity() {
         maintenanceBanner.visibility = View.VISIBLE
         escapeHandler.removeCallbacks(relockRunnable)
         escapeHandler.postDelayed(relockRunnable, KIOSK_SUSPEND_MS)
+        watchMaintenanceVolume()
+    }
+
+    /**
+     * Saves a volume change the moment it happens in the maintenance window — remote, panel
+     * buttons or the Settings slider alike — so a power cut or restart before the window
+     * closes cannot lose it. The save at re-lock stays as the backstop.
+     *
+     * VOLUME_CHANGED_ACTION is not public API, but every Android version we run on sends it,
+     * and the worst case if one did not is the old behaviour: saved at re-lock.
+     */
+    private var volumeWatcher: BroadcastReceiver? = null
+
+    private fun watchMaintenanceVolume() {
+        if (volumeWatcher != null) return
+        val watcher = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val stream = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1)
+                if (stream == android.media.AudioManager.STREAM_MUSIC && isUnderMaintenance) {
+                    kiosk.keepMaintenanceVolume()
+        stopWatchingVolume()
+                }
+            }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, watcher, IntentFilter(VOLUME_CHANGED_ACTION),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+            volumeWatcher = watcher
+        }.onFailure { log.w(TAG, "Could not watch volume changes", it) }
+    }
+
+    private fun stopWatchingVolume() {
+        volumeWatcher?.let { runCatching { unregisterReceiver(it) } }
+        volumeWatcher = null
     }
 
     private val relockRunnable = Runnable {
@@ -640,6 +682,7 @@ class KioskActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         escapeHandler.removeCallbacksAndMessages(null)
+        stopWatchingVolume()
         runCatching {
             getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputDeviceListener)
         }
