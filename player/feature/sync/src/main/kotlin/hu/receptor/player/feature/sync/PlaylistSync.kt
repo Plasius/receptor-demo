@@ -1,5 +1,7 @@
 package hu.receptor.player.feature.sync
 
+import hu.receptor.player.data.network.dto.PlaylistResponse
+import hu.receptor.player.data.network.PlayerJson
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.LoopFingerprint
@@ -26,6 +28,12 @@ sealed interface PlaylistOutcome {
     data class ReadyToSwap(
         val loop: Loop,
         override val nextPollSeconds: Int?,
+        /**
+         * The playlist exactly as received, re-encoded. Stored with the loop so a restart
+         * rebuilds *everything* the server sent — rotation lists included — rather than the
+         * subset the database has columns for.
+         */
+        val rawJson: String = "",
     ) : PlaylistOutcome
     /** A change was seen but not all assets arrived. The current loop keeps playing. */
     data class DownloadsPending(val loop: Loop, val failures: List<String>) : PlaylistOutcome
@@ -100,7 +108,12 @@ class PlaylistSync(
                     TAG,
                     "Loop ready: ${result.downloaded} downloaded, ${result.cacheHits} already cached",
                 )
-                PlaylistOutcome.ReadyToSwap(loop, response.nextPollSeconds)
+                PlaylistOutcome.ReadyToSwap(
+                    loop, response.nextPollSeconds,
+                    rawJson = runCatching {
+                        PlayerJson.create().encodeToString(PlaylistResponse.serializer(), response)
+                    }.getOrDefault(""),
+                )
             }
             else -> {
                 // The current loop keeps playing. Retrying on the next poll costs only the

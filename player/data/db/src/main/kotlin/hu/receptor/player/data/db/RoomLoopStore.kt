@@ -51,15 +51,25 @@ class RoomLoopStore(private val dao: LoopDao) {
         val snapshot = dao.snapshotInState(LoopState.ACTIVE) ?: return null
         val slots = dao.slots(snapshot.fingerprint)
         if (slots.isEmpty()) return null
+        val version = PlaylistVersion(snapshot.playlistVersion)
+        val domainSlots = slots.map { it.toDomain() }
         return Loop(
-            fingerprint = LoopFingerprint(snapshot.fingerprint),
-            playlistVersion = PlaylistVersion(snapshot.playlistVersion),
+            // Recomputed from what was actually restored, never the stored value: these rows
+            // have no rotation lists, and claiming the original fingerprint made the next poll
+            // look "unchanged", so a restarted unit played only each slot's first creative
+            // until the playlist next changed. A differing fingerprint lets that poll replace it.
+            fingerprint = LoopFingerprint.of(version, domainSlots),
+            playlistVersion = version,
             slotCount = snapshot.slotCount,
             slotDurationSec = snapshot.slotDurationSec,
             loopDurationSec = snapshot.loopDurationSec,
-            slots = slots.map { it.toDomain() },
+            slots = domainSlots,
         )
     }
+
+    /** The active loop's playlist JSON as received, or null if none was stored. */
+    suspend fun loadActiveRawJson(): String? =
+        dao.snapshotInState(LoopState.ACTIVE)?.rawJson?.takeIf { it.isNotBlank() }
 
     private companion object { const val RETIRED_GRACE_MS = 7L * 24 * 60 * 60_000 }
 }

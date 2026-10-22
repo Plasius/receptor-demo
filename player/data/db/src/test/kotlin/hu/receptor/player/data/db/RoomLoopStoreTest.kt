@@ -74,7 +74,26 @@ class RoomLoopStoreTest {
 
         store.saveActive(original, rawJson = "{}", atMs = 1_000)
 
-        assertThat(store.loadActive()).isEqualTo(original)
+        // Fingerprint recomputed from what was restored, never trusted from storage.
+        assertThat(store.loadActive())
+            .isEqualTo(original.copy(fingerprint = LoopFingerprint.of(original.playlistVersion, original.slots)))
+    }
+
+    @Test fun `the playlist JSON as received is kept for the restart`() = runTest {
+        store.saveActive(loop("fp-1", listOf(slot(0, SlotKind.DIRECT, ref("a", 1)))), rawJson = "{\"raw\":1}", atMs = 1_000)
+
+        assertThat(store.loadActiveRawJson()).isEqualTo("{\"raw\":1}")
+    }
+
+    @Test fun `a restored loop missing its rotation never claims the original fingerprint`() = runTest {
+        // The columns cannot hold a rotation list. If the restored loop kept the original
+        // fingerprint, the next poll would look unchanged and the rotation would never return.
+        val rotating = slot(0, SlotKind.DIRECT, ref("a1", 1)).copy(mediaRotation = listOf(ref("a1", 1), ref("a2", 2)))
+        val version = hu.receptor.player.core.model.PlaylistVersion("sha256:v")
+        val original = loop("ignored", listOf(rotating)).copy(fingerprint = LoopFingerprint.of(version, listOf(rotating)), playlistVersion = version)
+        store.saveActive(original, rawJson = "", atMs = 1_000)
+
+        assertThat(store.loadActive()!!.fingerprint).isNotEqualTo(original.fingerprint)
     }
 
     @Test fun `mediaAssetId survives verbatim, since the play log must report it back`() = runTest {
@@ -88,7 +107,7 @@ class RoomLoopStoreTest {
         store.saveActive(loop("fp-old", listOf(slot(0, SlotKind.DIRECT, ref("a", 1)))), "{}", 1_000)
         store.saveActive(loop("fp-new", listOf(slot(0, SlotKind.DIRECT, ref("b", 2)))), "{}", 2_000)
 
-        assertThat(store.loadActive()!!.fingerprint).isEqualTo(LoopFingerprint("fp-new"))
+        assertThat(store.loadActive()!!.slots.single().media!!.assetId).isEqualTo("b")
     }
 
     @Test fun `a device that has never downloaded a loop has nothing to resume`() = runTest {

@@ -45,7 +45,8 @@ class SyncCoordinator(
     /** Null on a unit with no screen to capture — a bench build, or a test. */
     private val screenshots: ScreenshotService? = null,
     /** Invoked when a loop is fully downloaded and verified. Phase 3 starts playing it. */
-    private val onLoopReady: (Loop) -> Unit = {},
+    /** The loop to play, and the playlist JSON it was built from (for persistence). */
+    private val onLoopReady: (Loop, String) -> Unit = { _, _ -> },
     private val sleeper: Sleeper = Sleeper.Real,
     private val log: PlayerLog = PlayerLog.NoOp,
 ) {
@@ -116,7 +117,7 @@ class SyncCoordinator(
                         lastPlaylistPollAtMs = wallClock.nowMs(),
                         downloadsPending = false,
                     )
-                    onLoopReady(outcome.loop)
+                    onLoopReady(outcome.loop, outcome.rawJson)
                 }
                 is PlaylistOutcome.DownloadsPending -> {
                     // The current loop keeps playing. Retry sooner than a full poll

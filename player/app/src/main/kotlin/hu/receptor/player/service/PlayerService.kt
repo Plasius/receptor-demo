@@ -228,7 +228,7 @@ class PlayerService : Service() {
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
             playLogUploader = PlayLogUploader(apiSource, playLogStoreLazy.get(), correctedClock, log),
             screenshots = ScreenshotService(apiSource, ScreenCapture.source, log),
-            onLoopReady = { loop ->
+            onLoopReady = { loop, rawJson ->
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
                 // Handed to the Activity, which owns the render planes. It may not exist
@@ -237,7 +237,7 @@ class PlayerService : Service() {
                 preloadInfo(loop)
                 // Persisted so a restart resumes it without waiting for a poll — which is
                 // what makes offline playout actually work.
-                scope.launch { loopStoreLazy.get().saveActive(loop, rawJson = "", atMs = wallClock.nowMs()) }
+                scope.launch { loopStoreLazy.get().saveActive(loop, rawJson = rawJson, atMs = wallClock.nowMs()) }
             },
             log = log,
         )
@@ -366,7 +366,18 @@ class PlayerService : Service() {
      */
     private fun restoreLastLoop() {
         scope.launch {
-            val loop = runCatching { loopStoreLazy.get().loadActive() }.getOrNull() ?: return@launch
+            val store = loopStoreLazy.get()
+            // The playlist as received rebuilds the loop exactly — rotation lists included.
+            // The column-by-column copy is the fallback for loops saved by older builds.
+            val loop = runCatching {
+                store.loadActiveRawJson()?.let { raw ->
+                    hu.receptor.player.data.network.LoopBuilder.build(
+                        hu.receptor.player.data.network.PlayerJson.create().decodeFromString(
+                            hu.receptor.player.data.network.dto.PlaylistResponse.serializer(), raw,
+                        )
+                    )
+                }
+            }.getOrNull() ?: runCatching { store.loadActive() }.getOrNull() ?: return@launch
             PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
             PlayoutController.publish(loop)
             preloadInfo(loop)
