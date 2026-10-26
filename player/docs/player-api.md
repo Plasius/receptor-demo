@@ -9,6 +9,17 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-26 (not breaking — player v67+):**
+
+- New heartbeat command `setVolume` (`{ "type": "setVolume", "requestId": "…", "percent": 35 }`,
+  0–100, 0 = silent). Repeated on every heartbeat until confirmed or expired (5 min), like
+  `screenshot`; a newer command replaces a pending one. See "Commands" below.
+- Two new optional heartbeat request fields: `audioPercent` (the screen's actual level now,
+  including a change made on site with the remote) and `appliedVolumeRequestId` (the last
+  `setVolume` applied — when it equals the pending `requestId`, the command is done).
+- Players that don't know `setVolume` ignore it (unknown types are ignored); older players
+  that don't send the new fields keep working unchanged.
+
 **2026-10-16 (breaking — player update needed):**
 
 - Only booked slots are sent; unbooked slots are left out and the rest packed back to back
@@ -116,10 +127,9 @@ schedule the server itself dictates via `nextPollSeconds` / `nextHeartbeatSecond
 }
 ```
 
-Registration writes the `hardware` fields into device master data (`model`,
-`playerAppVersion`) and sets `registeredAt`. Reported screen resolution is compared with
-the resolution held in master data; a mismatch raises a data-quality exception but does
-**not** reject the registration.
+Registration stores `playerAppVersion` and sets `registeredAt` (`model` is accepted but not
+stored). Reported screen resolution is compared with the resolution held in master data; a
+mismatch is logged as a warning but does **not** reject the registration.
 
 ---
 
@@ -270,7 +280,9 @@ the player in this request body.
   "screenOn": true,
   "networkType": "wifi",                   // wifi | ethernet | cellular
   "lastPlaybackError": null,               // or a short message
-  "pendingPlayLogHours": 0                 // buffered hours not yet uploaded
+  "pendingPlayLogHours": 0,                // buffered hours not yet uploaded
+  "audioPercent": 35,                      // optional (v67+): screen volume now, 0–100
+  "appliedVolumeRequestId": "c3d7…"        // optional (v67+): last setVolume applied
 }
 ```
 
@@ -295,7 +307,8 @@ key** — never act on the same `requestId` twice.
 
 ```jsonc
 "commands": [
-  { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 }
+  { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 },
+  { "type": "setVolume", "requestId": "c3d7…", "percent": 35 }
 ]
 ```
 
@@ -328,6 +341,21 @@ Only the latest screenshot per device is kept; a new upload overwrites it.
 A request the device does not pick up within **5 minutes** expires server-side (screen is
 presumably offline) and stops appearing in `commands`. The capture is a one-off: if the upload
 fails with a network error, retry while the command is still being delivered; otherwise let it go.
+
+#### `setVolume` (player v67+)
+
+Set the screen's volume to `percent` (integer 0–100; 0 = silent). There is no upload: the
+player confirms on its next heartbeat by sending `appliedVolumeRequestId` = the command's
+`requestId`, together with `audioPercent` = the resulting level. Receptor then stops sending
+the command.
+
+- **Always report `audioPercent`** on every heartbeat, not only after a command: a technician
+  can change the level with the remote during a PIN maintenance window, and Lejátszók shows the
+  reported level, never the last value sent.
+- A newer `setVolume` for the same device replaces a pending one (new `requestId`); apply only
+  the latest. A confirmation of an older `requestId` does not clear the newer command.
+- Like `screenshot`, a command not confirmed within **5 minutes** expires and stops appearing.
+  While it is pending, Lejátszók shows "beállítás folyamatban" (setting in progress).
 
 **Clock synchronisation.** FMEA FM-30 names unsynchronised device clocks as a cause of
 evidence loss. The server computes the offset on every heartbeat, stores it
