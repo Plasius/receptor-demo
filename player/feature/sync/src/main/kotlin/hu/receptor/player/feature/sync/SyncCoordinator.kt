@@ -44,6 +44,11 @@ class SyncCoordinator(
     private val playLogUploader: PlayLogUploader? = null,
     /** Null on a unit with no screen to capture — a bench build, or a test. */
     private val screenshots: ScreenshotService? = null,
+    /**
+     * Commands the app itself carries out — today `setVolume`. Called on every heartbeat that
+     * brings any; the receiver de-duplicates by requestId (commands repeat until echoed).
+     */
+    private val onDeviceCommands: (List<PlayerCommand>) -> Unit = {},
     /** Invoked when a loop is fully downloaded and verified. Phase 3 starts playing it. */
     /** The loop to play, and the playlist JSON it was built from (for persistence). */
     private val onLoopReady: (Loop, String) -> Unit = { _, _ -> },
@@ -232,6 +237,8 @@ class SyncCoordinator(
                     // heartbeat, which is what tells the operator this unit is alive.
                     if (outcome.commands.isNotEmpty()) {
                         scope.launch { screenshots?.handle(outcome.commands) }
+                        runCatching { onDeviceCommands(outcome.commands) }
+                            .onFailure { log.w(TAG, "Device command failed", it) }
                     }
                     sleeper.sleep(intervalSec * 1000L)
                 }
@@ -276,6 +283,8 @@ class SyncCoordinator(
             networkType = telemetry.networkType(),
             lastPlaybackError = status.lastPlaybackError(),
             pendingPlayLogHours = status.pendingPlayLogHours(),
+            audioPercent = status.audioPercent(),
+            appliedVolumeRequestId = status.appliedVolumeRequestId(),
         )
 
         return api.heartbeat(request).fold(

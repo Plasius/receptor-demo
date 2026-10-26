@@ -228,6 +228,7 @@ class PlayerService : Service() {
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
             playLogUploader = PlayLogUploader(apiSource, playLogStoreLazy.get(), correctedClock, log),
             screenshots = ScreenshotService(apiSource, ScreenCapture.source, log),
+            onDeviceCommands = ::handleDeviceCommands,
             onLoopReady = { loop, rawJson ->
                 PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
@@ -422,6 +423,32 @@ class PlayerService : Service() {
         override fun activePlaylistVersion(): String? = PlayerStatus.activePlaylistVersion
         override fun lastPlaybackError(): String? = PlayerStatus.lastPlaybackError
         override fun pendingPlayLogHours(): Int = PlayerStatus.pendingPlayLogHours
+        override fun audioPercent(): Int? = runCatching {
+            PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).audioVolumePercent ?: 0
+        }.getOrNull()
+        override fun appliedVolumeRequestId(): String? = lastVolumeRequestId
+    }
+
+    /** The last `setVolume` applied; in memory is enough — re-applying a repeat is harmless. */
+    @Volatile private var lastVolumeRequestId: String? = null
+
+    /**
+     * Receptor sets the volume the same way `SET_AUDIO` does over adb: store it, re-apply the
+     * kiosk's audio policy, unmute or mute the player. Like a remote change in the maintenance
+     * window, it stands until the next deliberate change.
+     */
+    private fun handleDeviceCommands(commands: List<hu.receptor.player.data.network.dto.PlayerCommand>) {
+        commands.filterIsInstance<hu.receptor.player.data.network.dto.PlayerCommand.SetVolume>()
+            .lastOrNull()
+            ?.takeIf { it.requestId != lastVolumeRequestId }
+            ?.let { cmd ->
+                PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this)).audioVolumePercent =
+                    cmd.percent.takeIf { it > 0 }
+                hu.receptor.player.kiosk.KioskController(this).applyPolicies()
+                PlayoutController.setAudible(cmd.percent > 0)
+                lastVolumeRequestId = cmd.requestId
+                log.i(TAG, "Volume set to ${cmd.percent}% from Receptor (${cmd.requestId})")
+            }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY

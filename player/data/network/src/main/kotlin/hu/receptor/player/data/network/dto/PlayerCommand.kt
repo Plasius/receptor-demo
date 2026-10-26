@@ -33,8 +33,22 @@ sealed interface PlayerCommand {
         val height: Int,
     ) : PlayerCommand
 
+    /**
+     * Set this screen's sound level, 0..100 (0 = silent), as an operator chose it in Receptor.
+     *
+     * A one-off command rather than a value the player enforces: a technician's remote change
+     * in the maintenance window must stand until the next deliberate change, wherever it
+     * comes from. The player reports the level it is at, and the last [requestId] it applied,
+     * in every heartbeat — which is how the server knows to stop sending it.
+     */
+    data class SetVolume(
+        override val requestId: String,
+        val percent: Int,
+    ) : PlayerCommand
+
     companion object {
         const val TYPE_SCREENSHOT = "screenshot"
+        const val TYPE_SET_VOLUME = "setVolume"
         const val DEFAULT_WIDTH = 320
         const val DEFAULT_HEIGHT = 180
 
@@ -47,8 +61,14 @@ sealed interface PlayerCommand {
         private fun parse(element: JsonElement): PlayerCommand? {
             val obj = element as? JsonObject ?: return null
             val type = obj.string("type") ?: return null
-            if (type != TYPE_SCREENSHOT) return null
             val requestId = obj.string("requestId")?.takeIf { it.isNotBlank() } ?: return null
+            if (type == TYPE_SET_VOLUME) {
+                // No default: a volume command without a valid level is dropped, never guessed.
+                val percent = runCatching { obj["percent"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                    ?.takeIf { it in 0..100 } ?: return null
+                return SetVolume(requestId, percent)
+            }
+            if (type != TYPE_SCREENSHOT) return null
             return Screenshot(
                 requestId = requestId,
                 width = obj.dimension("width", DEFAULT_WIDTH),

@@ -57,4 +57,25 @@ class PlayerCommandTest {
     @Test fun `an empty list is normal`() {
         assertThat(parse("[]")).isEmpty()
     }
+
+    @Test fun `reads a setVolume command`() {
+        val cmd = parse("""[{"type":"setVolume","requestId":"v1","percent":35}]""").single()
+        assertThat(cmd).isEqualTo(PlayerCommand.SetVolume("v1", 35))
+    }
+
+    @Test fun `zero is a valid level - silent`() {
+        assertThat(parse("""[{"type":"setVolume","requestId":"v2","percent":0}]""").single())
+            .isEqualTo(PlayerCommand.SetVolume("v2", 0))
+    }
+
+    @Test fun `a setVolume without a valid level is dropped, never guessed`() {
+        assertThat(parse("""[{"type":"setVolume","requestId":"v3"}]""")).isEmpty()
+        assertThat(parse("""[{"type":"setVolume","requestId":"v4","percent":150}]""")).isEmpty()
+        assertThat(parse("""[{"type":"setVolume","requestId":"v5","percent":"loud"}]""")).isEmpty()
+    }
+
+    @Test fun `screenshot and volume commands arrive together`() {
+        val cmds = parse("""[{"type":"screenshot","requestId":"s1"},{"type":"setVolume","requestId":"v6","percent":10}]""")
+        assertThat(cmds.map { it.requestId }).containsExactly("s1", "v6").inOrder()
+    }
 }

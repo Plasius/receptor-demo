@@ -483,7 +483,10 @@ class KioskActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Volume keys — remote or panel — only work in the maintenance window; what is left
         // there is kept for good (KioskController.keepMaintenanceVolume).
-        if (event.keyCode in VOLUME_KEYS && !isUnderMaintenance) return true
+        if (event.keyCode in VOLUME_KEYS) {
+            if (!isUnderMaintenance) return true
+            volumeChangedInWindow = true
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
 
         // Once the prompt is open, any key is accepted — including an injected one, which is
@@ -615,6 +618,7 @@ class KioskActivity : AppCompatActivity() {
         maintenanceBanner.visibility = View.VISIBLE
         escapeHandler.removeCallbacks(relockRunnable)
         escapeHandler.postDelayed(relockRunnable, KIOSK_SUSPEND_MS)
+        volumeChangedInWindow = false
         watchMaintenanceVolume()
     }
 
@@ -628,14 +632,22 @@ class KioskActivity : AppCompatActivity() {
      */
     private var volumeWatcher: BroadcastReceiver? = null
 
+    /**
+     * Whether the volume actually moved during this window. The re-lock save is only a
+     * backstop for a change the watcher missed: saving whatever the stream reads would undo a
+     * level set some other way meanwhile — e.g. silenced over adb or from Receptor while the
+     * window was open, with the stream still at its old step behind the mute.
+     */
+    private var volumeChangedInWindow = false
+
     private fun watchMaintenanceVolume() {
         if (volumeWatcher != null) return
         val watcher = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val stream = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1)
                 if (stream == android.media.AudioManager.STREAM_MUSIC && isUnderMaintenance) {
+                    volumeChangedInWindow = true
                     kiosk.keepMaintenanceVolume()
-        stopWatchingVolume()
                 }
             }
         }
@@ -656,7 +668,9 @@ class KioskActivity : AppCompatActivity() {
     private val relockRunnable = Runnable {
         kioskSuspendedUntilMs = 0
         maintenanceBanner.visibility = View.GONE
-        kiosk.keepMaintenanceVolume()
+        if (volumeChangedInWindow) kiosk.keepMaintenanceVolume()
+        volumeChangedInWindow = false
+        stopWatchingVolume()
         // Hides the vendor launcher and restores the HOME preference along with everything
         // else, so the unit returns to exactly the state it was provisioned into.
         kiosk.applyPolicies()

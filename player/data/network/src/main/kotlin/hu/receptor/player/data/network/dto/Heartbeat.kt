@@ -26,6 +26,10 @@ data class HeartbeatRequest(
     val lastPlaybackError: String? = null,
     /** Also accepted and discarded server-side. */
     val pendingPlayLogHours: Int,
+    /** The screen's sound level right now, 0..100 — including a technician's remote change. */
+    val audioPercent: Int? = null,
+    /** The last `setVolume` command applied; the server stops re-sending it once echoed. */
+    val appliedVolumeRequestId: String? = null,
 )
 
 @Serializable

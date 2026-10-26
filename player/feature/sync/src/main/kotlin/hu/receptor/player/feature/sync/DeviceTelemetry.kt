@@ -26,4 +26,8 @@ interface PlayerStatusSource {
     fun lastPlaybackError(): String?
     /** Distinct hours buffered but not yet acknowledged. */
     fun pendingPlayLogHours(): Int
+    /** The sound level right now, 0..100, or null where the app cannot read it. */
+    fun audioPercent(): Int? = null
+    /** The last `setVolume` command applied, echoed so the server stops re-sending it. */
+    fun appliedVolumeRequestId(): String? = null
 }
