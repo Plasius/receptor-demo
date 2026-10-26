@@ -672,3 +672,66 @@ describe("per-screen renditions", () => {
     expect(row.mediaAssetId).toBe(master.id);
   });
 });
+
+describe("remote volume (heartbeat setVolume, player v67+)", () => {
+  async function withPendingVolume(percent: number, requestedAt = new Date()) {
+    const ctx = await registeredDevice();
+    await prisma.device.update({
+      where: { id: ctx.device.id },
+      data: { volumeRequestId: `vol-${randomUUID()}`, volumeRequestPercent: percent, volumeRequestedAt: requestedAt },
+    });
+    const device = await prisma.device.findUniqueOrThrow({ where: { id: ctx.device.id } });
+    return { ...ctx, requestId: device.volumeRequestId! };
+  }
+
+  it("repeats the setVolume command on every heartbeat until the player confirms it", async () => {
+    const { secret, requestId } = await withPendingVolume(35);
+    for (let i = 0; i < 2; i++) {
+      const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+      expect(hb.commands).toContainEqual({ type: "setVolume", requestId, percent: 35 });
+    }
+  });
+
+  it("clears the command when appliedVolumeRequestId matches, and stores the reported level", async () => {
+    const { secret, device, requestId } = await withPendingVolume(35);
+    const hb = await (
+      await heartbeat(post(`${BASE}/heartbeat`, { audioPercent: 35, appliedVolumeRequestId: requestId }, secret))
+    ).json();
+    expect(hb.commands.some((c: { type: string }) => c.type === "setVolume")).toBe(false);
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.audioPercent).toBe(35);
+    expect(after.volumeRequestId).toBeNull();
+  });
+
+  it("does not let a stale confirmation cancel a newer command", async () => {
+    const { secret, requestId } = await withPendingVolume(80);
+    const hb = await (
+      await heartbeat(post(`${BASE}/heartbeat`, { audioPercent: 35, appliedVolumeRequestId: "an-older-request" }, secret))
+    ).json();
+    expect(hb.commands).toContainEqual({ type: "setVolume", requestId, percent: 80 });
+  });
+
+  it("keeps a technician's on-site change (audioPercent) without any pending command", async () => {
+    const { secret, device } = await registeredDevice();
+    await heartbeat(post(`${BASE}/heartbeat`, { audioPercent: 0 }, secret));
+    expect((await prisma.device.findUniqueOrThrow({ where: { id: device.id } })).audioPercent).toBe(0);
+  });
+
+  it("drops a command the player has not confirmed within 5 minutes", async () => {
+    const { secret } = await withPendingVolume(50, new Date(Date.now() - 6 * 60_000));
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.commands.some((c: { type: string }) => c.type === "setVolume")).toBe(false);
+  });
+
+  it("still accepts heartbeats from older players without the new fields", async () => {
+    const { secret } = await registeredDevice();
+    const res = await heartbeat(post(`${BASE}/heartbeat`, { appVersion: "60" }, secret));
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects an out-of-range audioPercent", async () => {
+    const { secret } = await registeredDevice();
+    const res = await heartbeat(post(`${BASE}/heartbeat`, { audioPercent: 140 }, secret));
+    expect(res.status).toBe(422);
+  });
+});

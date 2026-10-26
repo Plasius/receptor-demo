@@ -36,6 +36,10 @@ export const heartbeatRequestSchema = z.object({
   networkType: z.enum(["wifi", "ethernet", "cellular"]).optional(),
   lastPlaybackError: z.string().max(500).nullish(),
   pendingPlayLogHours: z.coerce.number().int().nonnegative().optional(),
+  /** Screen volume right now (0–100), incl. a technician's change with the remote. Player v67+. */
+  audioPercent: z.coerce.number().int().min(0).max(100).optional(),
+  /** The last setVolume command the player applied; clears the pending command when it matches. */
+  appliedVolumeRequestId: z.string().max(100).optional(),
 });
 
 export const playLogEntrySchema = z.object({

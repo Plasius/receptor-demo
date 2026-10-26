@@ -587,6 +587,10 @@ export type PlayerRow = {
   lastPlaybackError: string | null;
   hasPendingRegistrationToken: boolean;
   registrationTokenExpiresAt: Date | null;
+  /** Volume the player last reported (0–100), null until a v67+ player reports it. */
+  audioPercent: number | null;
+  /** Target of a remote volume command still waiting for the player's confirmation. */
+  pendingVolumePercent: number | null;
 };
 
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -647,6 +651,8 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       lastPlaybackError: d.lastPlaybackError,
       hasPendingRegistrationToken: Boolean(d.registrationToken && !d.registrationTokenUsedAt),
       registrationTokenExpiresAt: d.registrationTokenExpiresAt,
+      audioPercent: d.audioPercent,
+      pendingVolumePercent: pendingVolumeCommand(d, now)?.percent ?? null,
     };
   });
 }
@@ -1071,6 +1077,19 @@ export function pendingScreenshotRequestId(
   if (!device.screenshotRequestId || !device.screenshotRequestedAt) return null;
   if (now.getTime() - device.screenshotRequestedAt.getTime() > SCREENSHOT_REQUEST_TTL_MS) return null;
   return device.screenshotRequestId;
+}
+
+/** A remote volume command the device has not confirmed within this long is dropped (as for screenshots). */
+export const VOLUME_REQUEST_TTL_MS = 5 * 60 * 1000;
+
+/** The setVolume command to hand to the device, or null when none is pending or it has aged out. */
+export function pendingVolumeCommand(
+  device: { volumeRequestId: string | null; volumeRequestPercent: number | null; volumeRequestedAt: Date | null },
+  now: Date = new Date(),
+): { requestId: string; percent: number } | null {
+  if (!device.volumeRequestId || device.volumeRequestPercent === null || !device.volumeRequestedAt) return null;
+  if (now.getTime() - device.volumeRequestedAt.getTime() > VOLUME_REQUEST_TTL_MS) return null;
+  return { requestId: device.volumeRequestId, percent: device.volumeRequestPercent };
 }
 
 /** JPEG magic bytes (SOI + start of the next marker). Cheap guard so the table never holds arbitrary uploads. */

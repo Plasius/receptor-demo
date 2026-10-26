@@ -7,6 +7,7 @@ import {
   buildPlaylistSlots,
   hashPlaylist,
   pendingScreenshotRequestId,
+  pendingVolumeCommand,
   SCREENSHOT_WIDTH_PX,
   SCREENSHOT_HEIGHT_PX,
 } from "@/server/signage/queries";
@@ -62,8 +63,19 @@ export async function POST(req: Request) {
       lastScreenOn: h.screenOn ?? undefined,
       lastNetworkType: h.networkType ?? undefined,
       lastPlaybackError: h.lastPlaybackError ?? null,
+      audioPercent: h.audioPercent ?? undefined,
     },
   });
+
+  // The player confirms a volume command by echoing its requestId; only the
+  // currently pending one is cleared, so a stale echo never cancels a newer command.
+  let pendingVolume = updated;
+  if (h.appliedVolumeRequestId && updated.volumeRequestId === h.appliedVolumeRequestId) {
+    pendingVolume = await prisma.device.update({
+      where: { id: device.id },
+      data: { volumeRequestId: null, volumeRequestPercent: null, volumeRequestedAt: null },
+    });
+  }
 
   // Returned so a device running stale content can react within one heartbeat
   // rather than waiting out its full playlist poll interval (FM-59).
@@ -79,7 +91,10 @@ export async function POST(req: Request) {
   // request needs no push channel and no extra polling. The same command is
   // repeated on every heartbeat until the upload clears it (or it expires), so
   // the player must treat requestId as the dedupe key.
-  const commands: { type: "screenshot"; requestId: string; width: number; height: number }[] = [];
+  const commands: (
+    | { type: "screenshot"; requestId: string; width: number; height: number }
+    | { type: "setVolume"; requestId: string; percent: number }
+  )[] = [];
   const screenshotRequestId = pendingScreenshotRequestId(updated, now);
   if (screenshotRequestId) {
     commands.push({
@@ -89,6 +104,8 @@ export async function POST(req: Request) {
       height: SCREENSHOT_HEIGHT_PX,
     });
   }
+  const volume = pendingVolumeCommand(pendingVolume, now);
+  if (volume) commands.push({ type: "setVolume", ...volume });
 
   return NextResponse.json({
     serverTime: now.toISOString(),

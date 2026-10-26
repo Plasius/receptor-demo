@@ -84,6 +84,8 @@ export default async function LejatszokPage() {
       registrationTokenExpiresAt: runtime.registrationTokenExpiresAt
         ? runtime.registrationTokenExpiresAt.toISOString()
         : null,
+      audioPercent: runtime.audioPercent,
+      pendingVolumePercent: runtime.pendingVolumePercent,
       bandwidthLast7DaysBytes: bandwidth.last7DaysBytes,
       bandwidthLast30DaysBytes: bandwidth.last30DaysBytes,
     };

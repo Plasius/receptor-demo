@@ -397,6 +397,14 @@ model Device {
   /// (cleared then) or the request ages out (SCREENSHOT_REQUEST_TTL_MS).
   screenshotRequestId   String?
   screenshotRequestedAt DateTime?
+  /// Screen volume 0–100 as the player last reported it (heartbeat
+  /// audioPercent) — includes changes made on site with the remote.
+  audioPercent          Int?
+  /// Pending remote volume command (heartbeat `setVolume`), cleared when the
+  /// player reports it applied (appliedVolumeRequestId); expires after 5 min.
+  volumeRequestId       String?
+  volumeRequestPercent  Int?
+  volumeRequestedAt     DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from "vitest";
+import { prisma } from "@/server/db/client";
+import { createTestDevice, createTestDeviceType, createTestLocation, createTestNetwork } from "./fixtures";
+
+vi.mock("@/server/auth/guard", () => ({ requirePermission: async () => ({ id: null, role: "admin" }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const { setVolumeAction } = await import("@/server/signage/actions");
+
+async function registered() {
+  const network = await createTestNetwork();
+  const location = await createTestLocation(network.id, "active");
+  const device = await createTestDevice({ locationId: location.id, deviceTypeId: (await createTestDeviceType()).id });
+  return prisma.device.update({ where: { id: device.id }, data: { playerSecretHash: "x".repeat(64) } });
+}
+
+describe("setVolumeAction", () => {
+  it("queues a command; a newer one replaces the pending one", async () => {
+    const d = await registered();
+    expect(await setVolumeAction(d.id, 35)).toEqual({ ok: true });
+    const first = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    await setVolumeAction(d.id, 60);
+    const second = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    expect(second.volumeRequestPercent).toBe(60);
+    expect(second.volumeRequestId).not.toBe(first.volumeRequestId);
+  });
+
+  it("refuses values outside 0–100 and unregistered screens", async () => {
+    const d = await registered();
+    expect((await setVolumeAction(d.id, 101)).ok).toBe(false);
+    expect((await setVolumeAction(d.id, -1)).ok).toBe(false);
+    await prisma.device.update({ where: { id: d.id }, data: { playerSecretHash: null } });
+    expect((await setVolumeAction(d.id, 50)).ok).toBe(false);
+  });
+});

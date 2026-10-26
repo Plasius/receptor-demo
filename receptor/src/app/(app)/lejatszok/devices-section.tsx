@@ -19,6 +19,7 @@ import {
   getRegistrationTokenAction,
   simulatePlayerReportAction,
   requestScreenshotAction,
+  setVolumeAction,
   getScreenshotStatusAction,
   type ScreenshotStatus,
 } from "@/server/signage/actions";
@@ -114,6 +115,8 @@ type Device = {
   registrationTokenExpiresAt: string | null;
   bandwidthLast7DaysBytes: number;
   bandwidthLast30DaysBytes: number;
+  audioPercent: number | null;
+  pendingVolumePercent: number | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -449,6 +452,89 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
 }
 
 /**
+ * Remote volume (player v67+): queues a heartbeat `setVolume` command. The
+ * level shown is what the player reports back — a technician may also change
+ * it on site with the remote — and "beállítás folyamatban" means the command
+ * is still waiting for the player's confirmation (it expires after 5 minutes).
+ */
+function VolumeDialog({ device }: { device: Device }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(device.pendingVolumePercent ?? device.audioPercent ?? 50);
+  const [pending, startTransition] = useTransition();
+
+  function save() {
+    startTransition(async () => {
+      const result = await setVolumeAction(device.id, value);
+      if (result.ok) {
+        toast.success(`Hangerő-beállítás elküldve (${value}%) — a lejátszó a következő életjelnél alkalmazza.`);
+        setOpen(false);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setValue(device.pendingVolumePercent ?? device.audioPercent ?? 50);
+      }}
+    >
+      <DialogTrigger render={<Button variant="outline" size="sm">Hangerő</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Hangerő — {device.assetId}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm">
+          Jelenlegi (a lejátszó szerint): <strong>{device.audioPercent === null ? "—" : `${device.audioPercent}%`}</strong>
+          {device.pendingVolumePercent !== null && (
+            <span className="text-amber-700 dark:text-amber-400">
+              {" "}
+              · beállítás folyamatban ({device.pendingVolumePercent}%)
+            </span>
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={value}
+            onChange={(e) => setValue(Number(e.target.value))}
+            className="flex-1"
+            aria-label="Hangerő"
+          />
+          <Input
+            type="number"
+            min={0}
+            max={100}
+            value={value}
+            onChange={(e) => setValue(Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))))}
+            className="w-20"
+          />
+          <span className="text-sm">%</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          0% = néma. Régebbi lejátszó (v67 előtti) a parancsot figyelmen kívül hagyja; a helyszínen távirányítóval is
+          állítható, ezért mindig a lejátszó által jelentett értéket mutatjuk.
+        </p>
+        {device.status === "offline" && (
+          <p className="text-xs text-destructive">Az eszköz jelenleg offline — a beállítás 5 percen belül lejár, ha nem tér vissza.</p>
+        )}
+        <DialogFooter>
+          <Button disabled={pending} onClick={save}>
+            Beállítás
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
  * Latest on-demand screenshot. Nothing polls: opening the dialog reads the
  * status once, "Új képernyőkép kérése" queues a command the device answers on
  * its next heartbeat, and "Frissítés" re-reads on demand.
@@ -766,6 +852,15 @@ export function DevicesSection({
                     <TableCell className="text-xs">
                       <p>tárhely: {gb(d.freeStorageBytes)}</p>
                       <p>üzemidő: {uptime(d.uptimeSec)}</p>
+                      <p>
+                        hangerő: {d.audioPercent === null ? "—" : `${d.audioPercent}%`}
+                        {d.pendingVolumePercent !== null && (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            {" "}
+                            · beállítás folyamatban ({d.pendingVolumePercent}%)
+                          </span>
+                        )}
+                      </p>
                       {d.networkType && <p>{d.networkType}</p>}
                       {d.lastPlaybackError && <p className="text-destructive">{d.lastPlaybackError}</p>}
                     </TableCell>
@@ -796,6 +891,7 @@ export function DevicesSection({
                           </Button>
                         )}
                         {d.status !== "unregistered" && <ScreenshotDialog device={d} canEdit={canEdit} />}
+                        {d.status !== "unregistered" && canEdit && <VolumeDialog device={d} />}
                         <Button
                           variant="outline"
                           size="sm"

@@ -366,6 +366,36 @@ export async function requestScreenshotAction(deviceId: string): Promise<ActionR
   return { ok: true };
 }
 
+/**
+ * Queues a remote volume change (0–100 %) for a screen. It reaches the player
+ * as a heartbeat `setVolume` command; a newer request replaces a pending one.
+ * Lejátszók shows the level the player reports back, not this value, since a
+ * technician can also change it on site with the remote.
+ */
+export async function setVolumeAction(deviceId: string, percent: number): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+    return { ok: false, error: "A hangerő 0 és 100 közötti egész szám lehet." };
+  }
+  const device = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+  if (!device.playerSecretHash) return { ok: false, error: "Az eszköz nincs regisztrálva." };
+
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: { volumeRequestId: randomUUID(), volumeRequestPercent: percent, volumeRequestedAt: new Date() },
+  });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Device",
+    entityId: deviceId,
+    changes: { hangerő: { old: device.audioPercent, new: percent } },
+  });
+  revalidatePath("/lejatszok");
+  return { ok: true };
+}
+
 export type ScreenshotStatus = { capturedAt: string | null; pendingSince: string | null };
 
 /** One-shot read for the dashboard dialog (on open / manual refresh) — never polled. */
