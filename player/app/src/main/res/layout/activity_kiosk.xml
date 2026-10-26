@@ -2,6 +2,7 @@
 <!--
   The render stack, bottom to top:
     videoPlane  SurfaceView, default z-order (below window), so the planes above draw over it
+    videoEdgeMask  8 px black over the video's top edge (RK3566 scaler artefact)
     blackPlane  opaque black, for empty slots with no fallback creative
     imagePlane  pre-decoded hardware bitmap for image slots
     statusText  diagnostics, hidden in normal operation
@@ -23,6 +24,16 @@
         android:id="@+id/videoPlane"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
+
+    <!-- Hides the grey rows the RK3566's hardware scaler adds above an upscaled video (6 grey
+         rows + 2 blending on a 2160×3840 panel; the creatives themselves have none). Above the
+         video only: the image and info planes draw over it, so they stay untouched. -->
+    <View
+        android:id="@+id/videoEdgeMask"
+        android:layout_width="match_parent"
+        android:layout_height="8px"
+        android:background="@color/black"
+        tools:ignore="PxUsage" />
 
     <View
         android:id="@+id/blackPlane"
