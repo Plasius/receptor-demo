@@ -22,10 +22,11 @@ val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIn
 // again without a site visit. Debug builds have none unless one is passed — they are debug-signed,
 // so they could never install a release build anyway, only fail at it three times.
 val releaseUpdateManifestUrl = "https://receptor.example.com/player-updates/manifest.json"
-// Video through a TextureView (GPU) rather than the SurfaceView's hardware layer (D50): it makes
-// video visible to screenshots and honours rotation flags. -Preceptor.videoTextureView=false
-// falls back to the hardware layer if a chip cannot composite video smoothly.
-val videoTextureView: Boolean = project.findProperty("receptor.videoTextureView") != "false"
+// Video on the SurfaceView's hardware layer by default: on the shipping RK3566 units it plays
+// portrait 4K, honours rotation flags and is visible to screenshots, at no GPU cost (D50).
+// -Preceptor.videoTextureView=true routes video through a TextureView (GPU) instead — needed
+// only on chips whose hardware layer screenshots cannot see, like the Amlogic demo panel.
+val videoTextureView: Boolean = project.findProperty("receptor.videoTextureView") == "true"
 val updateManifestUrlOverride: String? = project.findProperty("receptor.updateManifestUrl") as String?
 
 android {

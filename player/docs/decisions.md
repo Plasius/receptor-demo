@@ -1135,7 +1135,15 @@ protocol is unchanged: still one JPEG, same size box, same 128 KB cap (about 50 
 practice). Verified on the demo panel across a video→info slot change. Cost: the answer comes
 two seconds later, and a re-encode at lower quality re-shoots the strip.
 
-## D50 — Video renders through a TextureView by default
+## D50 — Video on the hardware layer by default; TextureView only where a chip needs it
+
+**Revised 2026-10-26 on the shipping unit (RK3566).** There the plain SurfaceView path plays
+portrait 4K natively, honours rotation flags and is visible to screenshots, so routing video
+through the GPU only added load and heat. Default is now the hardware layer;
+`-Preceptor.videoTextureView=true` keeps the GPU route for chips like the Amlogic demo panel,
+whose hardware layer screenshots cannot see. The original reasoning follows.
+
+### Original (2026-10-15): video renders through a TextureView by default
 
 On the demo panel's Amlogic chip, a SurfaceView's video goes through a hardware video layer
 that screenshots cannot read (always flat green) and that ignores a file's rotation flag (D45).
