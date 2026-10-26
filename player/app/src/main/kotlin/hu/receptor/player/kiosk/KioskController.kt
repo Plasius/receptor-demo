@@ -69,7 +69,13 @@ class KioskController(private val context: Context) {
         // rather than the mechanism the billing evidence depends on.
         attempt("automatic time") {
             dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, "1")
-            dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME_ZONE, "1")
+        }
+        // The time zone is fixed, not automatic: a Wi-Fi-only unit has no SIM to detect it
+        // from, and the shipping RK3566 firmware came set to Asia/Shanghai — which put the
+        // 03:00–05:00 self-update window at 20:00 Budapest time. Every screen is in Hungary.
+        attempt("time zone") {
+            dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME_ZONE, "0")
+            dpm.setTimeZone(admin, FLEET_TIME_ZONE)
         }
 
         // Rotation is deliberately NOT set here. DevicePolicyManager.setSystemSetting
@@ -391,6 +397,8 @@ class KioskController(private val context: Context) {
     }
 
     private companion object {
+        /** Every unit in the fleet is in Hungary. */
+        const val FLEET_TIME_ZONE = "Europe/Budapest"
         const val TAG = "KioskController"
 
         /** Applied on provisioning, cleared on release. Kept in one place so they match. */

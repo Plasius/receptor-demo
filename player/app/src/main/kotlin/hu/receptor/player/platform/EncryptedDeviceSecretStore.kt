@@ -58,8 +58,20 @@ class EncryptedDeviceSecretStore(
         prefs.edit().clear().commit()
     }
 
-    private fun openOrRecreate(): SharedPreferences =
-        try {
+    /** True when the keystore is unusable and the secret lives in plain app-private prefs. */
+    @Volatile var isPlain: Boolean = false
+        private set
+
+    private fun openOrRecreate(): SharedPreferences {
+        // A unit that has already fallen back keeps using its plain store: the keystore on
+        // that firmware is broken, and probing it again would only find a different (empty)
+        // encrypted store and "lose" the registration.
+        val plain = context.getSharedPreferences(PLAIN_FILE, Context.MODE_PRIVATE)
+        if (plain.contains(KEY_SECRET)) {
+            isPlain = true
+            return plain
+        }
+        return try {
             open()
         } catch (t: Throwable) {
             log.e(TAG, "Encrypted store unreadable; recreating and awaiting re-registration", t)
@@ -67,13 +79,18 @@ class EncryptedDeviceSecretStore(
             try {
                 open()
             } catch (fatal: Throwable) {
-                // Even a fresh store failed. Degrade to an in-memory store rather than
-                // crashing: the unit will keep playing whatever it has cached, and can be
-                // recovered remotely once the keystore is usable again.
-                log.e(TAG, "Encrypted store unavailable; falling back to memory only", fatal)
-                InMemoryPrefs()
+                // The keystore itself is broken — seen on the shipping RK3566 firmware
+                // (generateKey fails with -1000 on every call). An in-memory store, the old
+                // fallback, registered fine and then lost the secret on the next restart,
+                // stranding the unit and burning its single-use token. App-private prefs
+                // (device-protected, mode private) survive restarts; without a working
+                // keystore the secret cannot be encrypted at rest on this hardware anyway.
+                log.e(TAG, "Keystore unusable; storing the device secret unencrypted in app-private storage", fatal)
+                isPlain = true
+                plain
             }
         }
+    }
 
     private fun open(): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
@@ -91,6 +108,7 @@ class EncryptedDeviceSecretStore(
     private companion object {
         const val TAG = "SecretStore"
         const val FILE = "device_secret"
+        const val PLAIN_FILE = "device_secret_plain"
         const val KEY_DEVICE_ID = "deviceId"
         const val KEY_SECRET = "deviceSecret"
         const val KEY_ASSET_ID = "assetId"

@@ -39,6 +39,9 @@ class StatusReceiver : BroadcastReceiver() {
             "server" to (config.serverUrl ?: ""),
             "registered" to (secrets?.deviceId() != null),
             "assetId" to (secrets?.assetId() ?: ""),
+            // "plain" = the keystore is broken on this firmware and the secret is stored
+            // unencrypted in app-private storage (see EncryptedDeviceSecretStore).
+            "secretStorage" to (if (secrets?.isPlain == true) "plain" else "encrypted"),
             "deviceOwner" to dpm.isDeviceOwnerApp(context.packageName),
             "lockTask" to when (am.lockTaskModeState) {
                 ActivityManager.LOCK_TASK_MODE_LOCKED -> "LOCKED"
