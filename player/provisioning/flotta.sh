@@ -90,20 +90,24 @@ if [[ -z "$SERIAL" ]]; then
   # A legtöbb cím nem válaszol, ezért az xargs hibával tér vissza — ez itt a várt eset, nem
   # hiba (enélkül a "set -e" szó nélkül leállítaná a szkriptet). 2 mp: 1 mp-cel egyszer
   # már elmaradt egy kijelző.
-  JELOLTEK=$( { seq 1 254 | xargs -P 64 -I{} sh -c "nc -z -G 2 ${ALAP}.{} 5555 >/dev/null 2>&1 && echo ${ALAP}.{}" || true; } | sort -t. -k4 -n)
-  [[ -n "$JELOLTEK" ]] || hiba "nem található adb-t fogadó eszköz. Be van kapcsolva a hálózati hibakeresés?"
+  JELOLTEK=$( { seq 1 254 | xargs -P 64 -I{} sh -c "nc -z -G 2 ${ALAP}.{} 5555 >/dev/null 2>&1 && echo ${ALAP}.{}:5555" || true; } | sort -t. -k4 -n)
+  # Android 11+ "vezeték nélküli hibakeresés": véletlen port, a hálózaton hirdeti magát (mDNS).
+  # A szállított kijelzők (RK3566, Android 11) gyárilag így érhetők el, nem az 5555-ön.
+  MDNS=$("$ADB_BIN" mdns services 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | grep -E '^[0-9.]+:[0-9]+$' || true)
+  JELOLTEK=$(printf '%s\n%s\n' "$JELOLTEK" "$MDNS" | grep -v '^$' | sort -u || true)
+  [[ -n "$JELOLTEK" ]] || hiba "nem található adb-t fogadó eszköz. Be van kapcsolva a hálózati / vezeték nélküli hibakeresés?"
   UJAK=()
-  for ip in $JELOLTEK; do
-    "$ADB_BIN" connect "$ip:5555" >/dev/null 2>&1 || true
-    modell=$("$ADB_BIN" -s "$ip:5555" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
-    if "$ADB_BIN" -s "$ip:5555" shell pm list packages "$PACKAGE" 2>/dev/null | grep -q "$PACKAGE"; then
-      echo "  $ip  $modell  (már telepítve)"
+  for cel in $JELOLTEK; do
+    "$ADB_BIN" connect "$cel" >/dev/null 2>&1 || true
+    modell=$("$ADB_BIN" -s "$cel" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+    if "$ADB_BIN" -s "$cel" shell pm list packages "$PACKAGE" 2>/dev/null | grep -q "$PACKAGE"; then
+      echo "  $cel  $modell  (már telepítve)"
     else
-      echo "  $ip  $modell  (ÚJ)"; UJAK+=("$ip")
+      echo "  $cel  $modell  (ÚJ)"; UJAK+=("$cel")
     fi
   done
   case ${#UJAK[@]} in
-    1) SERIAL="${UJAK[0]}:5555" ;;
+    1) SERIAL="${UJAK[0]}" ;;
     0) hiba "nincs ÚJ kijelző a hálózaton. Egy már beállított kijelző ellenőrzéséhez adja meg: --serial <ip>:5555" ;;
     *) hiba "${#UJAK[@]} új kijelző is látszik — adja meg, melyiket: --serial <ip>:5555" ;;
   esac
@@ -144,7 +148,15 @@ FIOKOK=$(sh_ "dumpsys account | grep -m1 'Accounts:'" | grep -oE '[0-9]+' || ech
 # ---- 3. Telepítés, device owner, PIN, regisztráció -----------------------------------------
 szakasz "3. Telepítés"
 echo "  $(basename "$APK")"
-"${ADB[@]}" install -r "$APK" 2>&1 | tail -1 | sed 's/^/  /'
+# Ugyanazt (vagy újabbat) nem telepítjük újra: egy azonos verzió újratelepítése a DEMO-02-2-n
+# percekig látható ok nélkül elakadt. A mappa neve (dist/<versionCode>/) adja az APK verzióját.
+APK_VC=$(basename "$(dirname "$APK")" | grep -E '^[0-9]+$' || echo 0)
+VAN_VC=$(sh_ "dumpsys package $PACKAGE" | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2 || true)
+if [[ -n "$VAN_VC" && "$APK_VC" -gt 0 && "$VAN_VC" -ge "$APK_VC" ]]; then
+  ok "már telepítve: $VAN_VC (az APK: $APK_VC) — kihagyva"
+else
+  "${ADB[@]}" install -r "$APK" 2>&1 | tail -1 | sed 's/^/  /'
+fi
 sh_ "pm list packages $PACKAGE" | grep -q "$PACKAGE" || hiba "a telepítés nem sikerült"
 
 szakasz "4. Device owner (kioszk)"
@@ -161,6 +173,16 @@ fi
 #  - a lejátszó kivétele az akkumulátor-optimalizálás alól (24/7 üzem, hálózatról).
 sh_ "settings put system accelerometer_rotation 0" >/dev/null
 sh_ "dumpsys deviceidle whitelist +$PACKAGE" >/dev/null
+# Állandó hálózati adb (5555): a vezeték nélküli hibakeresés újraindításkor kikapcsol, és
+# minden bekapcsoláskor más portot kap — így újraindítás után a kijelző távolról elérhetetlen.
+# A szállított firmware-en a "su" root jogot ad, ezzel a port tartós. A novemberi lezárás zárja.
+if [[ "$(sh_ 'su 0 id' | grep -c 'uid=0')" == "1" ]]; then
+  sh_ "su 0 setprop persist.adb.tcp.port 5555" >/dev/null
+  [[ "$(sh_ 'getprop persist.adb.tcp.port')" == "5555" ]] && ok "hálózati adb tartósan az 5555-ös porton (újraindítás után is)" \
+    || figy "a tartós adb port beállítása nem sikerült"
+else
+  figy "nincs root (su) — újraindítás után az adb csak a helyszínen kapcsolható vissza"
+fi
 
 szakasz "5. Vészhelyzeti PIN"
 R=$(sh_ "am broadcast -a $PACKAGE.action.SET_ESCAPE_PIN -n $PACKAGE/.provisioning.EscapePinReceiver --es pin $PIN --include-stopped-packages" | grep -oE 'result=[0-9]+')
@@ -174,7 +196,15 @@ else
   sh_ "am broadcast -a $PACKAGE.action.PROVISION -n $PACKAGE/.provisioning.ProvisioningReceiver --es serverUrl '$SZERVER' --es token '$TOKEN' --include-stopped-packages" >/dev/null
   echo "  várakozás a regisztrációra…"
   for i in $(seq 1 30); do sleep 4; frissit; [[ "$(st registered)" == "true" ]] && break; done
-  [[ "$(st registered)" == "true" ]] || hiba "nem regisztrált 2 percen belül (érvényes a token? van internet?)"
+  if [[ "$(st registered)" != "true" ]]; then
+    if [[ "$(st provisioned)" == "true" && "$(st registration)" != "Registered" ]]; then
+      hiba "nem regisztrált 2 percen belül. Ha a token már fel volt használva vagy lejárt: kérjen újat a Lejátszók oldalon, írja be a táblázatba, majd
+       adb -s $SERIAL shell am broadcast -a $PACKAGE.action.RELEASE_KIOSK -n $PACKAGE/.provisioning.KioskReleaseReceiver
+       adb -s $SERIAL uninstall $PACKAGE
+       és futtassa újra ezt a szkriptet. (A lejátszó egy tokent csak egyszer fogad el.)"
+    fi
+    hiba "nem regisztrált 2 percen belül (érvényes a token? van internet?)"
+  fi
   ok "regisztrálva: $(st assetId)"
 fi
 [[ "$(st assetId)" == "$ASSET" ]] || figy "a Receptor szerint ez a kijelző '$(st assetId)', a táblázat szerint '$ASSET'"
@@ -196,6 +226,8 @@ ell "device owner"         "$(st deviceOwner)"   "true"
 ell "lejátszási lista"     "$(st playlistLoaded)" "true"
 ell "szerverkapcsolat"     "$(st heartbeatOk)"   "true"
 ell "PIN"                  "$(st pinSet)"        "true"
+ell "időzóna"              "$(sh_ 'getprop persist.sys.timezone')" "Europe/Budapest"
+[[ "$(st secretStorage)" == "plain" ]] && echo "  azonosító tárolása: titkosítatlan (a kijelző kulcstára hibás — várt a szállított firmware-en)"
 # A hangerőt a szkript nem állítja: új kijelzőn az alapérték 0% (néma), egy már beállított
 # kijelzőn pedig megmarad, amit Receptorból vagy a távirányítóval beállítottak. Csak kiírja.
 ok "hangerő: $(st audioPercent)% (Receptorban állítható)"
