@@ -52,13 +52,14 @@ class PlayerConfigStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_ESCAPE_PIN, value).apply()
 
     /**
-     * Sound level, 1..100, or null for silent (D46). A unit nobody has configured plays at
-     * [DEFAULT_AUDIO_PERCENT] — half volume, by operator decision 2026-10-22. Silence is an
-     * explicit per-screen choice (`SET_AUDIO` 0), stored as 0 so it survives updates.
+     * Sound level, 1..100, or null for silent (D46). A unit nobody has configured is at
+     * [DEFAULT_AUDIO_PERCENT] — silent, by operator decision 2026-10-26; the level is then set
+     * per screen from Receptor, over adb or with the remote in the maintenance window, and is
+     * stored so it survives updates.
      */
     var audioVolumePercent: Int?
-        get() = if (!prefs.contains(KEY_AUDIO)) DEFAULT_AUDIO_PERCENT
-        else prefs.getInt(KEY_AUDIO, 0).takeIf { it in 1..100 }
+        get() = (if (!prefs.contains(KEY_AUDIO)) DEFAULT_AUDIO_PERCENT else prefs.getInt(KEY_AUDIO, 0))
+            .takeIf { it in 1..100 }
         set(value) {
             prefs.edit().putInt(KEY_AUDIO, (value ?: 0).coerceIn(0, 100)).apply()
         }
@@ -85,6 +86,6 @@ class PlayerConfigStore(context: Context) {
         const val KEY_TOKEN = "registrationToken"
         const val KEY_ESCAPE_PIN = "escapePinHash"
         const val KEY_AUDIO = "audioVolumePercent"
-        const val DEFAULT_AUDIO_PERCENT = 50
+        const val DEFAULT_AUDIO_PERCENT = 0
     }
 }

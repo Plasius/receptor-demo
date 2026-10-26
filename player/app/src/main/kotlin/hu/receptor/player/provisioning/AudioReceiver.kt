@@ -12,7 +12,7 @@ import hu.receptor.player.playout.PlayoutController
 /**
  * Turns a screen's sound on at a level, or off (D46).
  *
- * `--ei volume 0..100`, where 0 is silent; an unconfigured unit plays at 50. Exported for adb like
+ * `--ei volume 0..100`, where 0 is silent; an unconfigured unit is silent. Exported for adb like
  * the other provisioning receivers; a screen in a public place should not get louder by any
  * route a passer-by can reach, and adb is not one.
  */

@@ -196,10 +196,9 @@ ell "device owner"         "$(st deviceOwner)"   "true"
 ell "lejátszási lista"     "$(st playlistLoaded)" "true"
 ell "szerverkapcsolat"     "$(st heartbeatOk)"   "true"
 ell "PIN"                  "$(st pinSet)"        "true"
-# A hangerőt a szkript nem állítja: új kijelzőn az alapérték 50%, egy már beállított kijelzőn
-# pedig megmarad, amit a technikus a távirányítóval beállított (újrafuttatáskor sem íródik felül).
-HANG="$(st audioPercent)"
-if [[ "${HANG:-0}" -gt 0 ]]; then ok "hang bekapcsolva: ${HANG}%"; else figy "a hang ki van kapcsolva (0%)"; HIBAK=$((HIBAK+1)); fi
+# A hangerőt a szkript nem állítja: új kijelzőn az alapérték 0% (néma), egy már beállított
+# kijelzőn pedig megmarad, amit Receptorból vagy a távirányítóval beállítottak. Csak kiírja.
+ok "hangerő: $(st audioPercent)% (Receptorban állítható)"
 # Az eszköz saját grep-je nem mindig tiszteli a -m1-et; a szűrés itt, a gépen történik.
 BT=$(sh_ "dumpsys bluetooth_manager" | grep -iE '^ *state:' | head -1 | awk '{print $2}')
 ell "Bluetooth kikapcsolva" "${BT:-OFF}" "OFF"

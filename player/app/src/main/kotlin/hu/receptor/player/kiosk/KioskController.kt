@@ -285,7 +285,7 @@ class KioskController(private val context: Context) {
     }
 
     /**
-     * Sound (D46). On by default (50%); silent only where a screen is set to 0, which
+     * Sound (D46). Silent by default; silent only where a screen is set to 0, which
      * needs nothing here: the volume restriction stops
      * passers-by changing the volume and, as a side effect, mutes the master volume. A screen
      * configured for sound drops that restriction, unmutes, and sets its level — re-asserted

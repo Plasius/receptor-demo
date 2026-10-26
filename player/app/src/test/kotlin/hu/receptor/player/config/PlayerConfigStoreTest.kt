@@ -71,10 +71,10 @@ class PlayerConfigStoreTest {
     }
 
     @Test
-    fun `half volume unless configured otherwise`() {
+    fun `silent unless a level is set`() {
         val store = store()
-        // Unconfigured: sound on at 50% (D46, 2026-10-22).
-        assertThat(store.audioVolumePercent).isEqualTo(50)
+        // Unconfigured: silent (D46, 2026-10-26).
+        assertThat(store.audioVolumePercent).isNull()
 
         store.audioVolumePercent = 60
         assertThat(store.audioVolumePercent).isEqualTo(60)

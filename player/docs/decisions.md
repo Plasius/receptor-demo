@@ -1023,12 +1023,13 @@ campaign start by decision; closing it is a self-update, not 25 site visits.
 with nothing typed, and when the hotspot went away it fell back to the other saved network in
 seconds. The Android 11+ failure seen on the vivo remains open.
 
-## D46 — Sound is a per-screen setting, on at 50% by default
+## D46 — Sound is a per-screen setting, silent by default
 
-**Changed 2026-10-22:** the default is now sound on at 50% (operator decision, replacing the
-earlier "silent for at least three months"). An unconfigured unit plays at half volume;
+**Changed 2026-10-26:** the default is silent again (operator decision); the level is set per
+screen from Receptor (`setVolume`, player v67+), over adb, or with the remote in the PIN window.
+**2026-10-22:** the default was briefly 50% (replacing "silent for at least three months").
 `SET_AUDIO` 0 still silences a single screen, and that choice is now stored so it survives
-updates. `flotta.sh` does not set the level (re-running it must not undo a hand-tuned volume); it only checks that sound is on. App updates keep the stored level. **Volume keys** (remote or panel) work only in the
+updates. `flotta.sh` does not set the level (re-running it must not undo a hand-tuned volume); it only reports the level. App updates keep the stored level. **Volume keys** (remote or panel) work only in the
 PIN maintenance window; the level left when the window closes is stored as the screen's level
 for good (all the way down = silent). While locked the kiosk swallows volume keys, and the
 one-minute tick puts back any change that reaches the mixer another way (verified on the demo
