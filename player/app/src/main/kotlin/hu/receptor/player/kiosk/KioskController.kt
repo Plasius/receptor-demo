@@ -41,12 +41,11 @@ class KioskController(private val context: Context) {
             dpm.setLockTaskPackages(admin, arrayOf(context.packageName))
         }
         attempt("persistent HOME") {
-            val filter = IntentFilter(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                addCategory(Intent.CATEGORY_DEFAULT)
-            }
+            // Undo the maintenance window's HOME pointer at the stock launcher first, or two
+            // persistent preferences would compete.
+            otherHomePackages().forEach { dpm.clearPackagePersistentPreferredActivities(admin, it) }
             dpm.addPersistentPreferredActivity(
-                admin, filter, ComponentName(context, KioskActivity::class.java)
+                admin, homeFilter(), ComponentName(context, KioskActivity::class.java)
             )
         }
         attempt("status bar disabled") { dpm.setStatusBarDisabled(admin, true) }
@@ -375,7 +374,34 @@ class KioskController(private val context: Context) {
         attempt("drop HOME preference") {
             dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
         }
+        // Dropping our preference is not enough on Android 10+: HOME is a role, and this app
+        // holds it, so Home led straight back to the kiosk (seen on the Android 11 units; the
+        // Android 9 demo panel has no roles). Point HOME at the stock launcher for the window;
+        // applyPolicies() takes it back at re-lock.
+        attempt("HOME to the stock launcher for maintenance") {
+            val launcher = homeActivities()
+                .firstOrNull { it.packageName != context.packageName && it.packageName != SETTINGS_PACKAGE }
+            if (launcher != null) {
+                dpm.addPersistentPreferredActivity(
+                    admin, homeFilter(), ComponentName(launcher.packageName, launcher.name)
+                )
+            }
+        }
     }
+
+    private fun homeFilter() = IntentFilter(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_HOME)
+        addCategory(Intent.CATEGORY_DEFAULT)
+    }
+
+    private fun homeActivities(): List<android.content.pm.ActivityInfo> =
+        context.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            android.content.pm.PackageManager.MATCH_ALL,
+        ).map { it.activityInfo }
+
+    private fun otherHomePackages(): List<String> =
+        homeActivities().map { it.packageName }.distinct().filterNot { it == context.packageName }
 
     /**
      * Steps out of lock task so a technician can reach Settings or answer the adb prompt.
@@ -399,6 +425,7 @@ class KioskController(private val context: Context) {
     private companion object {
         /** Every unit in the fleet is in Hungary. */
         const val FLEET_TIME_ZONE = "Europe/Budapest"
+        const val SETTINGS_PACKAGE = "com.android.settings"
         const val TAG = "KioskController"
 
         /** Applied on provisioning, cleared on release. Kept in one place so they match. */
