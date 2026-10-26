@@ -272,6 +272,9 @@ class PlayerService : Service() {
      */
     private fun ensurePlayoutVisible(reason: String) {
         if (!KioskController(this).isDeviceOwner) return
+        // A technician in the PIN window is using the device; pulling playout over them
+        // would make the window useless. It re-locks itself when the window closes.
+        if (hu.receptor.player.kiosk.KioskMaintenance.isOpen) return
         runCatching {
             startActivity(
                 Intent(this, KioskActivity::class.java)

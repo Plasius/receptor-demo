@@ -606,6 +606,7 @@ class KioskActivity : AppCompatActivity() {
     private fun suspendKiosk() {
         hideEscapePrompt()
         kioskSuspendedUntilMs = SystemClock.elapsedRealtime() + KIOSK_SUSPEND_MS
+        KioskMaintenance.openUntilElapsedMs = kioskSuspendedUntilMs
         kiosk.suspendLockTask(this)
         // Lock task alone leaves the technician stuck here: this app is the launcher and the
         // vendor's is hidden, so Home comes straight back. Give them somewhere to go.
@@ -667,6 +668,7 @@ class KioskActivity : AppCompatActivity() {
 
     private val relockRunnable = Runnable {
         kioskSuspendedUntilMs = 0
+        KioskMaintenance.openUntilElapsedMs = kioskSuspendedUntilMs
         maintenanceBanner.visibility = View.GONE
         if (volumeChangedInWindow) kiosk.keepMaintenanceVolume()
         volumeChangedInWindow = false
