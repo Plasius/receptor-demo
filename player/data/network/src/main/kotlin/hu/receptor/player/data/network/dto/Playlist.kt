@@ -76,4 +76,18 @@ data class PlaylistResponse(
     val nextPollSeconds: Int,
     val loop: LoopDto,
     val slots: List<SlotDto>,
+    /**
+     * Future loops, each from its `effectiveFrom` until the next (player-api 2026-10-27).
+     * Lets a unit that is offline when a campaign starts switch on time by its own clock.
+     */
+    val upcoming: List<UpcomingDto> = emptyList(),
+)
+
+@Serializable
+data class UpcomingDto(
+    /** UTC instant the loop starts, e.g. `2026-10-31T23:00:00.000Z` (1 Nov 00:00 Budapest). */
+    val effectiveFrom: String,
+    val playlistVersion: String,
+    val loop: LoopDto,
+    val slots: List<SlotDto>,
 )

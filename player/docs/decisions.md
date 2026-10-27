@@ -1157,3 +1157,16 @@ Cost: every frame is read and drawn by the GPU instead of going straight to a di
 10-minute A/B (CPU, GPU load, temperature, dropped frames) on the demo panel, then the same at
 real 4K on unit #1. `-Preceptor.videoTextureView=false` restores the hardware layer.
 External displays keep their SurfaceView for now.
+
+## D51 — Future loops are pre-loaded and switched by the unit's own clock
+
+Some units sit without Wi-Fi for weeks, and an offline unit cannot fetch a new playlist when a
+campaign starts. So the playlist carries `upcoming` (player-api 2026-10-27): every future loop
+with the UTC instant it takes effect. The player downloads all their creatives after the
+current loop (never holding the current one back; missing ones are retried on every poll,
+even an unchanged one), stores the whole playlist JSON, and on its one-minute tick publishes
+whichever loop is active by the corrected clock — the engine swaps at the next loop boundary.
+After a reboot the stored schedule is rebuilt, so a unit offline over 1 November still starts
+November on time. The units have a battery-backed RTC (hym8563) that sets the clock at boot
+without network, which this depends on. Plays from a pre-loaded loop are logged as usual and
+uploaded when the unit is next online (accepted up to 60 days late).

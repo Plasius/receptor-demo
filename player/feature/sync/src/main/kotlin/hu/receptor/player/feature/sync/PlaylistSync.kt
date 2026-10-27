@@ -67,6 +67,12 @@ class PlaylistSync(
     private val log: PlayerLog,
 ) {
 
+    /**
+     * False while a future loop's creatives are still missing. Checked on every poll, even an
+     * "unchanged" one: a unit about to go offline must have them before it loses the network.
+     */
+    @Volatile private var upcomingComplete = true
+
     suspend fun poll(currentFingerprint: LoopFingerprint?): PlaylistOutcome {
         val api = apiSource.current() ?: return PlaylistOutcome.NotProvisioned
         val media = mediaSource.current() ?: return PlaylistOutcome.NotProvisioned
@@ -81,7 +87,8 @@ class PlaylistSync(
             },
         )
 
-        val loop = LoopBuilder.build(response)
+        val schedule = LoopBuilder.buildSchedule(response)
+        val loop = schedule.current
 
         LoopBuilder.geometryAnomaly(loop)?.let {
             // Not fatal: an odd loop still plays, and black is worse. But silent geometry
@@ -91,7 +98,9 @@ class PlaylistSync(
         }
 
         if (loop.fingerprint == currentFingerprint) {
-            // The entire point. Nothing below this line runs, so no media traffic occurs.
+            // The entire point. Nothing below this line runs, so no media traffic occurs —
+            // unless a future loop's creatives are still missing from an earlier attempt.
+            if (!upcomingComplete) fetchUpcoming(media, schedule)
             return PlaylistOutcome.Unchanged(loop.fingerprint, response.nextPollSeconds)
         }
 
@@ -108,6 +117,9 @@ class PlaylistSync(
                     TAG,
                     "Loop ready: ${result.downloaded} downloaded, ${result.cacheHits} already cached",
                 )
+                // After the current loop, never before it: a broken future creative must not
+                // hold back what should play now.
+                fetchUpcoming(media, schedule)
                 PlaylistOutcome.ReadyToSwap(
                     loop, response.nextPollSeconds,
                     rawJson = runCatching {
@@ -121,6 +133,23 @@ class PlaylistSync(
                 log.w(TAG, "Loop incomplete, keeping current: ${result.failures}")
                 PlaylistOutcome.DownloadsPending(loop, result.failures)
             }
+        }
+    }
+
+    private suspend fun fetchUpcoming(media: hu.receptor.player.data.media.MediaRepository, schedule: hu.receptor.player.core.model.LoopSchedule) {
+        val needed = schedule.upcomingOnlyMedia()
+        if (schedule.upcoming.isEmpty()) {
+            upcomingComplete = true
+            return
+        }
+        val result = media.ensureAvailable(needed)
+        upcomingComplete = result.allAvailable
+        val firstAt = schedule.upcoming.first().effectiveFromMs
+        if (result.allAvailable) {
+            log.i(TAG, "Upcoming: ${schedule.upcoming.size} future loop(s) ready, first at " +
+                java.time.Instant.ofEpochMilli(firstAt) + " (${result.downloaded} downloaded)")
+        } else {
+            log.w(TAG, "Upcoming: creatives still missing, retrying next poll: ${result.failures}")
         }
     }
 

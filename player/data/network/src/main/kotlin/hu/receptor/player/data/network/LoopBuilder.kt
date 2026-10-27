@@ -1,5 +1,7 @@
 package hu.receptor.player.data.network
 
+import hu.receptor.player.core.model.ScheduledLoop
+import hu.receptor.player.core.model.LoopSchedule
 import hu.receptor.player.core.model.Loop
 import hu.receptor.player.core.model.LoopFingerprint
 import hu.receptor.player.core.model.LoopSlot
@@ -25,6 +27,23 @@ import hu.receptor.player.data.network.dto.PlaylistResponse
  * log can classify the row.
  */
 object LoopBuilder {
+
+    /**
+     * The current loop and every future one the server sent. An upcoming entry whose
+     * `effectiveFrom` cannot be read is dropped (and the rest kept) rather than guessed: a loop
+     * switching at the wrong moment would misattribute plays.
+     */
+    fun buildSchedule(response: PlaylistResponse): LoopSchedule = LoopSchedule(
+        current = build(response),
+        upcoming = response.upcoming.mapNotNull { u ->
+            val at = runCatching { java.time.Instant.parse(u.effectiveFrom).toEpochMilli() }.getOrNull()
+                ?: return@mapNotNull null
+            ScheduledLoop(
+                at,
+                build(response.copy(playlistVersion = u.playlistVersion, loop = u.loop, slots = u.slots, upcoming = emptyList())),
+            )
+        }.sortedBy { it.effectiveFromMs },
+    )
 
     fun build(response: PlaylistResponse): Loop {
         val slots = response.slots

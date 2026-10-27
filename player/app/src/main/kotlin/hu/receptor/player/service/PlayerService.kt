@@ -1,5 +1,6 @@
 package hu.receptor.player.service
 
+import hu.receptor.player.core.model.LoopSchedule
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -230,12 +231,11 @@ class PlayerService : Service() {
             screenshots = ScreenshotService(apiSource, ScreenCapture.source, log),
             onDeviceCommands = ::handleDeviceCommands,
             onLoopReady = { loop, rawJson ->
-                PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
-                // Handed to the Activity, which owns the render planes. It may not exist
-                // yet; the loop waits in the controller until it does.
-                PlayoutController.publish(loop)
-                preloadInfo(loop)
+                // The whole schedule — this loop plus any future ones — so the unit can switch
+                // on time by its own clock even if it is offline when that moment comes.
+                schedule = scheduleFrom(rawJson) ?: LoopSchedule(loop)
+                publishScheduled("playlist")
                 // Persisted so a restart resumes it without waiting for a poll — which is
                 // what makes offline playout actually work.
                 scope.launch { loopStoreLazy.get().saveActive(loop, rawJson = rawJson, atMs = wallClock.nowMs()) }
@@ -313,6 +313,8 @@ class PlayerService : Service() {
                 // An offline unit asks for its provisioned Wi-Fi explicitly, because some
                 // firmware gives up auto-joining a network after one failed attempt.
                 wifiKeeper.tick(System.currentTimeMillis())
+                // Switches to a pre-loaded future loop when its time comes, online or not.
+                publishScheduled("clock")
                 // Volume is changed only in the maintenance window; anything that moves it while
                 // locked (the panel's own buttons, via firmware) is put back within a minute.
                 hu.receptor.player.kiosk.KioskController(this@PlayerService).enforceVolumeWhileLocked()
@@ -371,22 +373,49 @@ class PlayerService : Service() {
     private fun restoreLastLoop() {
         scope.launch {
             val store = loopStoreLazy.get()
-            // The playlist as received rebuilds the loop exactly — rotation lists included.
-            // The column-by-column copy is the fallback for loops saved by older builds.
-            val loop = runCatching {
-                store.loadActiveRawJson()?.let { raw ->
-                    hu.receptor.player.data.network.LoopBuilder.build(
-                        hu.receptor.player.data.network.PlayerJson.create().decodeFromString(
-                            hu.receptor.player.data.network.dto.PlaylistResponse.serializer(), raw,
-                        )
-                    )
-                }
-            }.getOrNull() ?: runCatching { store.loadActive() }.getOrNull() ?: return@launch
-            PlayerStatus.activePlaylistVersion = loop.playlistVersion.raw
-            PlayoutController.publish(loop)
-            preloadInfo(loop)
-            log.i(TAG, "Resumed stored loop ${loop.fingerprint} (${loop.slots.size} slots)")
+            // The playlist as received rebuilds the schedule exactly — rotation lists and
+            // future loops included. The column-by-column copy is the fallback for loops
+            // saved by older builds.
+            val restored = runCatching { store.loadActiveRawJson()?.let(::scheduleFrom) }.getOrNull()
+                ?: runCatching { store.loadActive() }.getOrNull()?.let { LoopSchedule(it) }
+                ?: return@launch
+            schedule = restored
+            log.i(TAG, "Resumed stored schedule: current ${restored.current.fingerprint}, ${restored.upcoming.size} upcoming")
+            publishScheduled("restore")
         }
+    }
+
+    /** Everything the server sent: the current loop and the future ones. */
+    @Volatile private var schedule: LoopSchedule? = null
+    @Volatile private var publishedFingerprint: hu.receptor.player.core.model.LoopFingerprint? = null
+
+    private fun scheduleFrom(rawJson: String): LoopSchedule? =
+        rawJson.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching {
+                hu.receptor.player.data.network.LoopBuilder.buildSchedule(
+                    hu.receptor.player.data.network.PlayerJson.create().decodeFromString(
+                        hu.receptor.player.data.network.dto.PlaylistResponse.serializer(), raw,
+                    )
+                )
+            }.onFailure { log.w(TAG, "Stored playlist unreadable; using the loop alone", it) }.getOrNull()
+        }
+
+    /**
+     * Hands playout whichever loop the schedule says is active now. Called on a new playlist,
+     * on restore, and on every one-minute tick — the tick is what switches an offline unit to
+     * a future loop when its time comes. The engine swaps at the next loop boundary.
+     */
+    private fun publishScheduled(reason: String) {
+        val s = schedule ?: return
+        val active = s.activeAt(correctedClock.nowMs())
+        if (active.fingerprint == publishedFingerprint) return
+        publishedFingerprint = active.fingerprint
+        PlayerStatus.activePlaylistVersion = active.playlistVersion.raw
+        // Handed to the Activity, which owns the render planes. It may not exist yet; the
+        // loop waits in the controller until it does.
+        PlayoutController.publish(active)
+        preloadInfo(active)
+        if (active !== s.current) log.i(TAG, "Scheduled loop now active ($reason): ${active.fingerprint}")
     }
 
     /**
