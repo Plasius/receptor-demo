@@ -93,7 +93,21 @@ if [[ -z "$SERIAL" ]]; then
   JELOLTEK=$( { seq 1 254 | xargs -P 64 -I{} sh -c "nc -z -G 2 ${ALAP}.{} 5555 >/dev/null 2>&1 && echo ${ALAP}.{}:5555" || true; } | sort -t. -k4 -n)
   # Android 11+ "vezeték nélküli hibakeresés": véletlen port, a hálózaton hirdeti magát (mDNS).
   # A szállított kijelzők (RK3566, Android 11) gyárilag így érhetők el, nem az 5555-ön.
-  MDNS=$("$ADB_BIN" mdns services 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | grep -E '^[0-9.]+:[0-9]+$' || true)
+  # Az adb saját mDNS-felderítése szeszélyes (egyszer látja, egyszer nem): többször kérdezzük,
+  # és a macOS dns-sd-jét is megkérdezzük tartaléknak.
+  MDNS=""
+  for _ in 1 2 3 4 5; do
+    MDNS=$("$ADB_BIN" mdns services 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | grep -E '^[0-9.]+:[0-9]+$' || true)
+    [[ -n "$MDNS" ]] && break; sleep 2
+  done
+  if [[ -z "$MDNS" ]] && command -v dns-sd >/dev/null; then
+    for nev in $( (dns-sd -B _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | sort -u); do
+      cim=$( (dns-sd -L "$nev" _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | grep -oE 'can be reached at [^ ]+' | awk '{print $NF}' | head -1)
+      host=${cim%:*}; port=${cim##*:}
+      ip=$( (dns-sd -G v4 "$host" & P=$!; sleep 2; kill $P) 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | tail -1)
+      [[ -n "$ip" && -n "$port" ]] && MDNS=$(printf '%s\n%s:%s' "$MDNS" "$ip" "$port")
+    done
+  fi
   JELOLTEK=$(printf '%s\n%s\n' "$JELOLTEK" "$MDNS" | grep -v '^$' | sort -u || true)
   [[ -n "$JELOLTEK" ]] || hiba "nem található adb-t fogadó eszköz. Be van kapcsolva a hálózati / vezeték nélküli hibakeresés?"
   UJAK=()
