@@ -2,16 +2,16 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import { logger } from "@/server/logger";
 import { monthRange } from "@/lib/dates";
-import { computeCampaignNetworkAggregates } from "@/server/signage/queries";
+import { PLAY_LOG_RETENTION_DAYS, computeCampaignNetworkAggregates } from "@/server/signage/queries";
 import { writeEvidencePack, evidencePackExists } from "@/server/signage/evidence-pack";
 
 /**
  * Rolls raw hourly PlayLog rows into CampaignPlayAggregate.
  *
- * Runs daily over the current AND previous month: the current month so the
- * rollup is never more than a day stale, the previous one because late
- * uploads from a device that was offline across the month boundary keep
- * arriving after it closes.
+ * Runs daily over every month a late upload can still land in: play logs are
+ * accepted up to PLAY_LOG_RETENTION_DAYS (60) late — a screen without Wi-Fi
+ * plays pre-loaded loops for weeks and reports afterwards — so that is the
+ * current month plus up to two before it.
  *
  * Once the previous month is closed, its evidence pack is written too — the
  * purge later refuses to delete any month without one, and producing it while
@@ -19,10 +19,16 @@ import { writeEvidencePack, evidencePackExists } from "@/server/signage/evidence
  */
 export async function runPlayLogAggregate(): Promise<void> {
   const now = new Date();
-  const current = monthRange(now.getUTCFullYear(), now.getUTCMonth());
   const previous = monthRange(now.getUTCFullYear(), now.getUTCMonth() - 1);
+  const oldestLate = new Date(now.getTime() - PLAY_LOG_RETENTION_DAYS * 24 * 3600_000);
+  const periods = [];
+  for (let back = 0; ; back++) {
+    const period = monthRange(now.getUTCFullYear(), now.getUTCMonth() - back);
+    periods.unshift(period);
+    if (period.start <= oldestLate) break;
+  }
 
-  for (const period of [previous, current]) {
+  for (const period of periods) {
     const rows = await computeCampaignNetworkAggregates(period.start, period.end);
 
     for (const row of rows) {

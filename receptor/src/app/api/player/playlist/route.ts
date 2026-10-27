@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { authenticateDevice } from "@/server/signage/player-auth";
 import {
-  getActiveCampaignsForLocation,
-  buildPlaylistSlots,
-  hashPlaylist,
+  resolveDevicePlaylist,
   computePlaysPerHourPerSlot,
   loopDurationOf,
+  type PlaylistSlot,
 } from "@/server/signage/queries";
 import { hasCapability, INFO_CAPABILITY } from "@/server/info/config";
 import { withoutInfoScreens } from "@/server/info/playlist";
@@ -36,12 +35,18 @@ export async function GET(req: Request) {
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
 
-  const bookings = await getActiveCampaignsForLocation(device.locationId, now, device.screen);
-  const resolved = buildPlaylistSlots(loop, bookings, now);
-  const playlistVersion = hashPlaylist(loop, resolved);
+  const resolved = await resolveDevicePlaylist(device, loop, now);
+  const playlistVersion = resolved.playlistVersion;
   // Info screens go only to builds that can draw them (see server/info/playlist.ts).
   const canRenderInfo = hasCapability(req.headers.get("x-player-capabilities"), INFO_CAPABILITY);
-  const slots = canRenderInfo ? resolved : withoutInfoScreens(resolved);
+  const forPlayer = (s: PlaylistSlot[]) => (canRenderInfo ? s : withoutInfoScreens(s));
+  const slots = forPlayer(resolved.slots);
+  const describeLoop = (s: PlaylistSlot[]) => ({
+    slotCount: s.length,
+    slotDurationSec: loop.slotDurationSec,
+    loopDurationSec: loopDurationOf(s),
+    playsPerHourPerSlot: computePlaysPerHourPerSlot(s.length, loop.slotDurationSec),
+  });
 
   return NextResponse.json({
     playlistVersion,
@@ -51,12 +56,13 @@ export async function GET(req: Request) {
     // The packed loop: unbooked slots are left out (buildPlaylistSlots), so
     // these describe what the screen actually plays, not the network's grid.
     // Nothing booked → no slots at all; nothing is filled in automatically.
-    loop: {
-      slotCount: slots.length,
-      slotDurationSec: loop.slotDurationSec,
-      loopDurationSec: loopDurationOf(slots),
-      playsPerHourPerSlot: computePlaysPerHourPerSlot(slots.length, loop.slotDurationSec),
-    },
+    loop: describeLoop(slots),
     slots,
+    // Pre-loaded future loops (next 60 days), so a screen offline for weeks
+    // still switches on time; every media file in them is downloadable now.
+    upcoming: resolved.upcoming.map((u) => {
+      const s = forPlayer(u.slots);
+      return { effectiveFrom: u.effectiveFrom.toISOString(), playlistVersion: u.playlistVersion, loop: describeLoop(s), slots: s };
+    }),
   });
 }

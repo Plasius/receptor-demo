@@ -735,3 +735,76 @@ describe("remote volume (heartbeat setVolume, player v67+)", () => {
     expect(res.status).toBe(422);
   });
 });
+
+describe("upcoming (pre-loaded future loops)", () => {
+  const dayMs = 24 * 3600_000;
+
+  async function screenWithSchedule() {
+    const { budapestDay } = await import("@/lib/budapest-time");
+    const ctx = await registeredDevice();
+    const today = budapestDay(new Date());
+    const day = (n: number) => new Date(today.getTime() + n * dayMs);
+    const client = await createTestClient();
+    const now = await createTestBooking({
+      networkId: ctx.network.id, clientId: client.id, slotIndex: 0, startDate: day(-1), endDate: day(5), mediaName: "Most futó",
+    });
+    const november = await createTestBooking({
+      networkId: ctx.network.id, clientId: client.id, slotIndex: 1, startDate: day(5), endDate: day(20), mediaName: "Novemberi",
+    });
+    return { ...ctx, now, november, day };
+  }
+
+  it("carries each future loop from 00:00 Budapest, while the top level stays what plays now", async () => {
+    const { budapestDayStart } = await import("@/lib/budapest-time");
+    const { secret, now, november, day } = await screenWithSchedule();
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+
+    expect(body.slots.map((s: { campaignId: string }) => s.campaignId)).toEqual([now.id]);
+    expect(body.upcoming).toHaveLength(2);
+    expect(body.upcoming[0].effectiveFrom).toBe(budapestDayStart(day(5)).toISOString());
+    expect(body.upcoming[0].slots.map((s: { campaignId: string }) => s.campaignId)).toEqual([november.id]);
+    expect(body.upcoming[0].loop).toMatchObject({ slotCount: 1, loopDurationSec: 10, playsPerHourPerSlot: 360 });
+    expect(body.upcoming[1].effectiveFrom).toBe(budapestDayStart(day(20)).toISOString());
+    expect(body.upcoming[1].slots).toEqual([]);
+  });
+
+  it("makes upcoming media downloadable now, before the campaign starts", async () => {
+    const { secret, network, day } = await screenWithSchedule();
+    const dir = mkdtempSync(path.join(tmpdir(), "receptor-upcoming-"));
+    const bytes = Buffer.from(`future creative ${randomUUID()}`);
+    const contentHash = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(path.join(dir, "f.mp4"), bytes);
+    const asset = await prisma.mediaAsset.create({
+      data: { filename: "future.mp4", contentHash, mimeType: "video/mp4", sizeBytes: bytes.length, storagePath: path.join(dir, "f.mp4"), mediaType: "video", durationSec: 10, widthPx: 1920, heightPx: 1080 },
+    });
+    const later = await createTestBooking({
+      networkId: network.id, clientId: (await createTestClient()).id, slotIndex: 2, startDate: day(10), endDate: day(15),
+    });
+    await prisma.campaign.update({ where: { id: later.id }, data: { mediaAssetId: asset.id } });
+
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    const ids = body.upcoming.flatMap((u: { slots: { media: { id: string } | null }[] }) => u.slots.map((s) => s.media?.id));
+    expect(ids).toContain(asset.id);
+    const res = await media(get(`${BASE}/media/${asset.id}`, secret), { params: Promise.resolve({ id: asset.id }) });
+    expect(res.status).toBe(200);
+  });
+
+  it("changes the top-level version when only the future changes, and the heartbeat agrees", async () => {
+    const { secret, network, day } = await screenWithSchedule();
+    const before = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    await createTestBooking({
+      networkId: network.id, clientId: (await createTestClient()).id, slotIndex: 3, startDate: day(30), endDate: day(40),
+    });
+    const after = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(after.playlistVersion).not.toBe(before.playlistVersion);
+    expect(after.slots).toEqual(before.slots); // what plays now is unchanged
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.playlistVersion).toBe(after.playlistVersion);
+  });
+
+  it("sends an empty upcoming list when nothing changes within 60 days", async () => {
+    const { secret } = await registeredDevice();
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(body.upcoming).toEqual([]);
+  });
+});

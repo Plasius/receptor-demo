@@ -3,9 +3,7 @@ import { prisma } from "@/server/db/client";
 import { authenticateDevice, clientIpFrom } from "@/server/signage/player-auth";
 import { heartbeatRequestSchema } from "@/server/signage/schemas";
 import {
-  getActiveCampaignsForLocation,
-  buildPlaylistSlots,
-  hashPlaylist,
+  resolveDevicePlaylist,
   pendingScreenshotRequestId,
   pendingVolumeCommand,
   SCREENSHOT_WIDTH_PX,
@@ -84,8 +82,8 @@ export async function POST(req: Request) {
     slotDurationSec: device.slotDurationSec,
     programmaticSlotIndex: device.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now, device.screen), now);
-  const playlistVersion = hashPlaylist(loop, slots);
+  // Same version as GET /playlist, upcoming loops included.
+  const { playlistVersion } = await resolveDevicePlaylist(device, loop, now);
 
   // Commands ride the heartbeat the device already sends, so an operator
   // request needs no push channel and no extra polling. The same command is

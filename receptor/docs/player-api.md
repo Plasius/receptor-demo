@@ -9,6 +9,19 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-27 (not breaking — offline screens):**
+
+- New optional playlist field `upcoming`: the complete future loops for the next 60 days, each
+  with the instant it takes over (`effectiveFrom`), its own `playlistVersion`, `loop` and
+  `slots` (same shapes as the top level). A screen without Wi-Fi switches to them on its own
+  clock. `[]` when nothing changes. See "Upcoming loops" in §3.
+- The top-level `loop`/`slots` are unchanged (what plays now). The top-level `playlistVersion`
+  now also changes when `upcoming` changes.
+- Campaign days are Budapest calendar days: a campaign starting 1 November plays from
+  2026-10-31T23:00:00Z (00:00 local), not 01:00 local as before.
+- Every media id in `upcoming` can be downloaded now. Play logs are unchanged; hours up to
+  60 days old are still accepted and counted in the monthly aggregates.
+
 **2026-10-26 (not breaking — player v67+):**
 
 - New heartbeat command `setVolume` (`{ "type": "setVolume", "requestId": "…", "percent": 35 }`,
@@ -139,8 +152,9 @@ mismatch is logged as a warning but does **not** reject the registration.
 
 The server resolves the loop geometry from the device's network (`Device → Location → Network`),
 then builds the slot list from the bookings **on the device's own screen** (`BookingScreen` rows
-for its location, whose `Booking` is valid for the current day: `status != cancelled`,
-`startDate <= today < endDate`). Bookings are sold per screen, so two screens in the same
+for its location, whose campaign is valid for the current day: not cancelled,
+`startDate <= today < endDate`). Days are **Budapest calendar days**: a campaign dated 1 November
+starts at 00:00 Budapest time (2026-10-31T23:00:00Z in winter, 22:00Z in summer). Bookings are sold per screen, so two screens in the same
 network can play different loops.
 
 **Only booked slots are sent.** Unbooked slots are left out and the remaining ones are packed
@@ -160,6 +174,7 @@ programmatic slot is the one exception — it is kept even when unsold (section 
   "generatedAt": "2026-09-01T10:00:00.000Z",
   "serverTime": "2026-09-01T10:00:00.000Z",
   "nextPollSeconds": 300,
+  // "upcoming": [ … ]                 // future loops, see "Upcoming loops" below
   "loop": {
     "slotCount": 6,                     // slots sent (booked), not the network maximum
     "slotDurationSec": 10,
@@ -256,6 +271,39 @@ The play-log evidence model (§5) already fits this without changes: one `PlayLo
 — when a slot rotates through more than one creative inside an hour, the player reports whichever
 one held the majority of that hour's airtime as the row's `mediaAssetId`. No evidence-model change
 was needed for local rotation.
+
+### Upcoming loops (`upcoming`)
+
+So that a screen without network keeps playing the right campaigns, the playlist also carries
+every future loop for the next **60 days**:
+
+```jsonc
+"upcoming": [
+  {
+    "effectiveFrom": "2026-10-31T23:00:00.000Z",  // 00:00 Budapest, 1 November
+    "playlistVersion": "sha256:…",                // this loop's own version
+    "loop": { "slotCount": 2, "slotDurationSec": 10, "loopDurationSec": 20, "playsPerHourPerSlot": 180 },
+    "slots": [ /* same shape as the top-level slots */ ]
+  }
+]
+```
+
+- One entry per moment in the window when this device's loop changes (a campaign starting or
+  ending, a booking change). Days on which nothing changes produce no entry.
+- Each entry is the **complete** loop, valid from its `effectiveFrom` until the next entry's;
+  the list is sorted ascending. An entry may have `slots: []` (nothing booked from then on).
+- Omitted or `[]` when nothing changes within 60 days. The top-level `loop`/`slots` are always
+  what plays **now**; `upcoming` never changes them.
+- The top-level `playlistVersion` covers `upcoming` too, so a booking added for next month
+  triggers a fetch now. A device with no upcoming changes keeps the version it had before.
+- Every media file in `upcoming` is downloadable now from `/api/player/media/:id`. Download them
+  together with the current loop (same "all or nothing" rule), so the switch needs no network.
+- **Player:** at `effectiveFrom` (by its own clock) switch to that entry's loop as if it had been
+  fetched, and report that entry's `playlistVersion` in the heartbeat. Once online, the
+  heartbeat's version then differs from the server's, which triggers a normal fetch; a fresh
+  playlist always replaces the stored schedule.
+- Play logs are unchanged: an offline screen uploads its hours when it reconnects; hours up to
+  60 days old are accepted (§5) and counted in the monthly aggregates.
 
 ---
 

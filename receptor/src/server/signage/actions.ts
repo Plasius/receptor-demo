@@ -21,9 +21,7 @@ import { generateRegistrationToken } from "@/server/signage/player-auth";
 import { monthRange } from "@/lib/dates";
 import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 import {
-  getActiveCampaignsForLocation,
-  buildPlaylistSlots,
-  hashPlaylist,
+  resolveDevicePlaylist,
   computePlaysPerHourPerSlot,
   SIMULATED_PLAY_MARKER,
   pendingScreenshotRequestId,
@@ -278,11 +276,11 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     slotDurationSec: network.slotDurationSec,
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
-  const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(device.locationId, now, {
-      widthPx: device.resolutionWidth,
-      heightPx: device.resolutionHeight,
-    }), now);
-  const playlistVersion = hashPlaylist(loop, slots);
+  const { slots, playlistVersion } = await resolveDevicePlaylist(
+    { locationId: device.locationId, screen: { widthPx: device.resolutionWidth, heightPx: device.resolutionHeight } },
+    loop,
+    now,
+  );
   // Plays per hour of the loop this screen really runs (empty slots dropped).
   const perHour = Math.round(computePlaysPerHourPerSlot(slots.length, network.slotDurationSec));
 

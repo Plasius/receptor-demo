@@ -4,6 +4,7 @@ import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
 import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 import { pickForScreen, type Size } from "@/server/signage/rendition-pick";
+import { addDays, budapestDay, budapestDayStart } from "@/lib/budapest-time";
 
 /**
  * Signage / CMS layer: loop maths, playlist resolution and device status.
@@ -140,6 +141,8 @@ export type PlaylistBooking = {
   mediaSequence: PlaylistMediaSource[];
   /** How many full network-loop cycles each mediaSequence item plays before rotating. */
   mediaRotationLoops: number;
+  /** Exclusive end day (date-only, like startDate). Optional for hand-built test bookings. */
+  endDate?: Date;
 };
 
 /**
@@ -358,19 +361,32 @@ export async function getDeviceNetwork(deviceId: string) {
 }
 
 /**
- * Campaigns a given screen (location) plays on a given day, with their
- * per-screen slot and bound media. A campaign only plays on the screens it was
- * sold for — two screens on the same network can run different loops.
+ * Campaigns a given screen (location) plays on the Budapest day of `date`,
+ * with their per-screen slot and bound media. A campaign only plays on the
+ * screens it was sold for — two screens on the same network can run
+ * different loops. Campaign days are Budapest calendar days, so a campaign
+ * from 1 November starts at 00:00 Budapest time (lib/budapest-time.ts).
  */
 export async function getActiveCampaignsForLocation(
   locationId: string,
   date: Date,
   screen: Size,
 ): Promise<PlaylistBooking[]> {
+  const day = budapestDay(date);
+  return activeOnDay(await loadLocationCampaigns(locationId, day, day, screen), day);
+}
+
+/** Bookings (campaigns) on a screen overlapping the days [fromDay, toDay], with media resolved for the screen. */
+async function loadLocationCampaigns(
+  locationId: string,
+  fromDay: Date,
+  toDay: Date,
+  screen: Size,
+): Promise<(PlaylistBooking & { endDate: Date })[]> {
   const rows = await prisma.campaignScreen.findMany({
     where: {
       locationId,
-      campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, startDate: { lte: date }, endDate: { gt: date } },
+      campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, startDate: { lte: toDay }, endDate: { gt: fromDay } },
     },
     include: {
       campaign: {
@@ -389,12 +405,89 @@ export async function getActiveCampaignsForLocation(
     id: c.id,
     slotIndex,
     startDate: c.startDate,
+    endDate: c.endDate,
     // A campaign is its own booking: the wire contract keeps both ids, equal.
     campaignId: c.id,
     mediaAsset: c.mediaAsset ? toSource(c.mediaAsset) : null,
     mediaSequence: c.media.map((m) => toSource(m.mediaAsset)),
     mediaRotationLoops: c.mediaRotationLoops,
   }));
+}
+
+function activeOnDay<T extends PlaylistBooking & { endDate: Date }>(bookings: T[], day: Date): T[] {
+  return bookings.filter((b) => b.startDate <= day && b.endDate > day);
+}
+
+/** How far ahead pre-loaded loops ("upcoming") reach. */
+export const UPCOMING_WINDOW_DAYS = 60;
+
+export type UpcomingLoop = {
+  /** UTC instant the loop starts (00:00 Budapest on the day it takes effect). */
+  effectiveFrom: Date;
+  playlistVersion: string;
+  slots: PlaylistSlot[];
+};
+
+export type DevicePlaylist = {
+  /** What plays now. */
+  slots: PlaylistSlot[];
+  /** Every later change within the window, each the complete loop until the next. */
+  upcoming: UpcomingLoop[];
+  /** Covers now AND upcoming, so a changed future schedule also makes players re-fetch. */
+  playlistVersion: string;
+};
+
+/**
+ * The loop a screen plays now plus every future loop within
+ * UPCOMING_WINDOW_DAYS, so a screen that goes offline for weeks (no site
+ * Wi-Fi) still switches to next month's campaigns on its own.
+ *
+ * A change can only happen at the start of a Budapest day (campaigns start and
+ * end on whole days); consecutive days with an identical loop are merged.
+ * Shared by the playlist route, the heartbeat and Lejátszók, so all three
+ * agree on the version.
+ */
+export async function resolveDevicePlaylist(
+  device: { locationId: string; screen: Size },
+  loop: NetworkLoop,
+  now: Date = new Date(),
+): Promise<DevicePlaylist> {
+  const today = budapestDay(now);
+  const lastDay = addDays(today, UPCOMING_WINDOW_DAYS);
+  const bookings = await loadLocationCampaigns(device.locationId, today, lastDay, device.screen);
+
+  const slots = buildPlaylistSlots(loop, activeOnDay(bookings, today), now);
+  const currentVersion = hashPlaylist(loop, slots);
+
+  // Days where some booking starts or ends: the only days the loop can change.
+  const boundaryDays = [
+    ...new Set(
+      bookings
+        .flatMap((b) => [b.startDate.getTime(), b.endDate.getTime()])
+        .filter((t) => t > today.getTime() && t <= lastDay.getTime()),
+    ),
+  ].sort((x, y) => x - y);
+
+  const upcoming: UpcomingLoop[] = [];
+  let previousVersion = currentVersion;
+  for (const t of boundaryDays) {
+    const day = new Date(t);
+    const effectiveFrom = budapestDayStart(day);
+    const daySlots = buildPlaylistSlots(loop, activeOnDay(bookings, day), effectiveFrom);
+    const version = hashPlaylist(loop, daySlots);
+    if (version === previousVersion) continue; // e.g. one campaign ends as an identical one starts
+    upcoming.push({ effectiveFrom, playlistVersion: version, slots: daySlots });
+    previousVersion = version;
+  }
+
+  const playlistVersion =
+    upcoming.length === 0
+      ? currentVersion
+      : `sha256:${createHash("sha256")
+          .update(JSON.stringify([currentVersion, ...upcoming.map((u) => [u.effectiveFrom.toISOString(), u.playlistVersion])]))
+          .digest("hex")}`;
+
+  return { slots, upcoming, playlistVersion };
 }
 
 type MediaWithRenditions = PlaylistMediaSource & {
@@ -620,8 +713,8 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
     const screen = { widthPx: d.resolutionWidth, heightPx: d.resolutionHeight };
-    const slots = buildPlaylistSlots(loop, await getActiveCampaignsForLocation(d.locationId, now, screen), now);
-    versionByScreen.set(screenKey(d), hashPlaylist(loop, slots));
+    const { playlistVersion } = await resolveDevicePlaylist({ locationId: d.locationId, screen }, loop, now);
+    versionByScreen.set(screenKey(d), playlistVersion);
   }
 
   return devices.map((d) => {
