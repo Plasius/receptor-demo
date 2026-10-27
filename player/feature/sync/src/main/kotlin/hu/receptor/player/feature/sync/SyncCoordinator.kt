@@ -74,6 +74,9 @@ class SyncCoordinator(
         val deactivated: Boolean = false,
         val pendingPlayLogHours: Int = 0,
         val lastError: String? = null,
+        /** Future loops in the last playlist, and whether their creatives are all local (D51). */
+        val upcomingLoops: Int = 0,
+        val upcomingReady: Boolean = true,
     )
 
     fun start(scope: CoroutineScope) {
@@ -105,7 +108,9 @@ class SyncCoordinator(
                 continue
             }
 
-            when (val outcome = sync.poll(_state.value.activeFingerprint)) {
+            val outcome = sync.poll(_state.value.activeFingerprint)
+            _state.value = _state.value.copy(upcomingLoops = sync.upcomingLoops, upcomingReady = sync.upcomingReady)
+            when (outcome) {
                 is PlaylistOutcome.Unchanged -> {
                     backoff.reset()
                     lastNextPollSeconds = outcome.nextPollSeconds

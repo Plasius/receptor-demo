@@ -36,6 +36,8 @@ object PlayerStatus {
     @Volatile var lastPlaybackError: String? = null
     /** Filled in by Phase 4. */
     @Volatile var pendingPlayLogHours: Int = 0
+    @Volatile var upcomingLoops: Int = 0
+    @Volatile var upcomingReady: Boolean = true
 
     /** What this box's decoders can actually do. Belongs in the fleet record. */
     @Volatile var decoderSummary: String? = null
@@ -68,6 +70,8 @@ object PlayerStatus {
                         s.consecutiveHeartbeatFailures == 0,
                 )
                 pendingPlayLogHours = s.pendingPlayLogHours
+                upcomingLoops = s.upcomingLoops
+                upcomingReady = s.upcomingReady
                 serverPlaylistVersion = s.serverPlaylistVersion
                 clockOffsetMs = s.clockOffsetMs
             }

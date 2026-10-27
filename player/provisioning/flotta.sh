@@ -257,14 +257,16 @@ for p in cn.huidu.lcd.player; do
 done
 # Jövőbeli listák (D51): egy Wi-Fi nélküli kijelző csak az előre letöltött listákra tud
 # magától átváltani (pl. november 1.), ezért itt, még a hotspot alatt, meg kell lennie.
-upcoming_sor () { "${ADB[@]}" logcat -d 2>/dev/null | tr -d '\r' | grep -E 'PlaylistSync.*Upcoming:' | tail -1 || true; }
+# A lejátszó maga jelenti (STATUS: upcomingLoops, upcomingReady) — nem a naplóból olvassuk,
+# mert az a sok dekóder-üzenet miatt hamar kifut (DEMO-12-2-n így tévesen "nincs"-et mutatott).
 for i in $(seq 1 60); do
-  U=$(upcoming_sor)
-  [[ -z "$U" || "$U" == *"ready"* ]] && break
+  frissit
+  [[ -z "$(st upcomingLoops)" || "$(st upcomingLoops)" == "0" || "$(st upcomingReady)" == "true" ]] && break
   sleep 5
 done
-if [[ "$U" == *"ready"* ]]; then ok "jövőbeli listák letöltve: ${U#*Upcoming: }"
-elif [[ -z "$U" ]]; then echo "  jövőbeli lista: nincs (a Receptor most nem küld ütemezett váltást)"
+if [[ -z "$(st upcomingLoops)" ]]; then echo "  jövőbeli listák: ez a lejátszóverzió még nem jelenti (v80 előtti)"
+elif [[ "$(st upcomingLoops)" == "0" ]]; then echo "  jövőbeli lista: nincs (a Receptor most nem küld ütemezett váltást)"
+elif [[ "$(st upcomingReady)" == "true" ]]; then ok "jövőbeli listák letöltve: $(st upcomingLoops) db"
 else figy "jövőbeli listák kreatívjai még hiányoznak — ne hagyja el a hotspotot, futtassa újra"; HIBAK=$((HIBAK+1)); fi
 [[ -n "$(st lastPlaybackError)" ]] && figy "utolsó lejátszási hiba: $(st lastPlaybackError)"
 echo "  dekóder: $(st decoder)"

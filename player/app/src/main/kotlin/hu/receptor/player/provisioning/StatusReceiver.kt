@@ -41,6 +41,9 @@ class StatusReceiver : BroadcastReceiver() {
             "assetId" to (secrets?.assetId() ?: ""),
             // "plain" = the keystore is broken on this firmware and the secret is stored
             // unencrypted in app-private storage (see EncryptedDeviceSecretStore).
+            // Future loops (D51): count, and whether all their creatives are downloaded.
+            "upcomingLoops" to PlayerStatus.upcomingLoops,
+            "upcomingReady" to PlayerStatus.upcomingReady,
             "secretStorage" to (if (secrets?.isPlain == true) "plain" else "encrypted"),
             "deviceOwner" to dpm.isDeviceOwnerApp(context.packageName),
             "lockTask" to when (am.lockTaskModeState) {

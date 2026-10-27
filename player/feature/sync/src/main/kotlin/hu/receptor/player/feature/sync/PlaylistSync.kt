@@ -73,6 +73,11 @@ class PlaylistSync(
      */
     @Volatile private var upcomingComplete = true
 
+    /** How many future loops the last playlist carried, and whether all their creatives are local. */
+    @Volatile var upcomingLoops: Int = 0
+        private set
+    val upcomingReady: Boolean get() = upcomingComplete
+
     suspend fun poll(currentFingerprint: LoopFingerprint?): PlaylistOutcome {
         val api = apiSource.current() ?: return PlaylistOutcome.NotProvisioned
         val media = mediaSource.current() ?: return PlaylistOutcome.NotProvisioned
@@ -89,6 +94,7 @@ class PlaylistSync(
 
         val schedule = LoopBuilder.buildSchedule(response)
         val loop = schedule.current
+        upcomingLoops = schedule.upcoming.size
 
         LoopBuilder.geometryAnomaly(loop)?.let {
             // Not fatal: an odd loop still plays, and black is worse. But silent geometry
