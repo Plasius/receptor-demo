@@ -101,10 +101,13 @@ if [[ -z "$SERIAL" ]]; then
     [[ -n "$MDNS" ]] && break; sleep 2
   done
   if [[ -z "$MDNS" ]] && command -v dns-sd >/dev/null; then
-    for nev in $( (dns-sd -B _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | sort -u); do
-      cim=$( (dns-sd -L "$nev" _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | grep -oE 'can be reached at [^ ]+' | awk '{print $NF}' | head -1)
+    # Minden lépés "|| true": a szkript szigorú módban fut, és egy üres keresés (grep találat
+    # nélkül) különben szó nélkül leállítaná — a DEMO-02-3-nál pontosan ez történt.
+    NEVEK=$( { (dns-sd -B _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | awk '/_adb-tls-connect/ {print $NF}' | sort -u; } || true)
+    for nev in $NEVEK; do
+      cim=$( { (dns-sd -L "$nev" _adb-tls-connect._tcp local. & P=$!; sleep 3; kill $P) 2>/dev/null | grep -oE 'can be reached at [^ ]+' | awk '{print $NF}' | head -1; } || true)
       host=${cim%:*}; port=${cim##*:}
-      ip=$( (dns-sd -G v4 "$host" & P=$!; sleep 2; kill $P) 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | tail -1)
+      ip=$( { (dns-sd -G v4 "$host" & P=$!; sleep 2; kill $P) 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^0\.' | tail -1; } || true)
       [[ -n "$ip" && -n "$port" ]] && MDNS=$(printf '%s\n%s:%s' "$MDNS" "$ip" "$port")
     done
   fi
