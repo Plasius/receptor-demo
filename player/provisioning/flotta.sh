@@ -255,6 +255,17 @@ for p in cn.huidu.lcd.player; do
   sh_ "pm list packages -u $p" | grep -q "$p" || continue
   sh_ "pm list packages $p" | grep -q "$p" && { figy "$p nincs elrejtve"; HIBAK=$((HIBAK+1)); } || ok "$p elrejtve"
 done
+# Jövőbeli listák (D51): egy Wi-Fi nélküli kijelző csak az előre letöltött listákra tud
+# magától átváltani (pl. november 1.), ezért itt, még a hotspot alatt, meg kell lennie.
+upcoming_sor () { "${ADB[@]}" logcat -d 2>/dev/null | tr -d '\r' | grep -E 'PlaylistSync.*Upcoming:' | tail -1 || true; }
+for i in $(seq 1 60); do
+  U=$(upcoming_sor)
+  [[ -z "$U" || "$U" == *"ready"* ]] && break
+  sleep 5
+done
+if [[ "$U" == *"ready"* ]]; then ok "jövőbeli listák letöltve: ${U#*Upcoming: }"
+elif [[ -z "$U" ]]; then echo "  jövőbeli lista: nincs (a Receptor most nem küld ütemezett váltást)"
+else figy "jövőbeli listák kreatívjai még hiányoznak — ne hagyja el a hotspotot, futtassa újra"; HIBAK=$((HIBAK+1)); fi
 [[ -n "$(st lastPlaybackError)" ]] && figy "utolsó lejátszási hiba: $(st lastPlaybackError)"
 echo "  dekóder: $(st decoder)"
 "${ADB[@]}" exec-out screencap -p > "$MAPPA/kepernyo.png" 2>/dev/null && ok "képernyőkép: $MAPPA/kepernyo.png"
@@ -268,6 +279,39 @@ if [[ -n "${WIFI_SSID:-}" ]]; then
     || { figy "a Wi-Fi mentése nem sikerült ($R)"; HIBAK=$((HIBAK+1)); }
 else
   figy "nincs megadva helyszíni Wi-Fi — a kijelző a mostani hálózaton marad"
+fi
+
+# ---- 9. Újraindítás és ellenőrzés -----------------------------------------------------------
+# Rutinszerűen: egy újraindítás után derül ki, hogy minden megmarad-e (regisztráció, kioszk,
+# tartós adb port) — a helyszínen, nem napokkal később.
+szakasz "9. Újraindítás és ellenőrzés"
+if [[ "$HIBAK" -eq 0 ]]; then
+  IP="${SERIAL%:*}"
+  sh_ "reboot" >/dev/null 2>&1 || true
+  echo "  újraindítás… (kb. 1 perc)"
+  sleep 40
+  UJRA=""
+  for i in $(seq 1 24); do
+    "$ADB_BIN" connect "$IP:5555" 2>/dev/null | grep -q "connected to" && { UJRA="$IP:5555"; break; }
+    sleep 5
+  done
+  if [[ -z "$UJRA" ]]; then
+    figy "az adb nem jött vissza az $IP:5555-ön 2 percen belül"; HIBAK=$((HIBAK+1))
+  else
+    ok "adb visszajött: $UJRA"
+    SERIAL="$UJRA"; ADB=("$ADB_BIN" -s "$SERIAL")
+    for i in $(seq 1 36); do
+      frissit
+      [[ "$(st heartbeatOk)" == "true" && "$(st playlistLoaded)" == "true" && "$(st lockTask)" == "LOCKED" ]] && break
+      sleep 5
+    done
+    ell "újraindítás után: regisztrálva"      "$(st registered)"     "true"
+    ell "újraindítás után: zárolt kioszk"     "$(st lockTask)"       "LOCKED"
+    ell "újraindítás után: lejátszási lista"  "$(st playlistLoaded)" "true"
+    ell "újraindítás után: szerverkapcsolat"  "$(st heartbeatOk)"    "true"
+  fi
+else
+  echo "  kihagyva: előbb a fenti eltéréseket kell rendezni"
 fi
 
 # ---- 6. Nyugta ----------------------------------------------------------------------------------
