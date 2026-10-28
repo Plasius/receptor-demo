@@ -2,29 +2,34 @@
 
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
-import markerIconPng from "leaflet/dist/images/marker-icon.png";
-import markerIcon2xPng from "leaflet/dist/images/marker-icon-2x.png";
-import markerShadowPng from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
 import { Badge } from "@/components/ui/badge";
 import { hu } from "@/lib/hu";
+import type { PinState } from "./pin-state";
 
-// Leaflet's default marker icon resolves its image paths relative to the
-// page bundle, which breaks under Next.js's asset handling — so the package's
-// own images are imported as static assets and passed explicitly.
-// A static image import is either a URL string or a { src } object depending
-// on the bundler, so accept both — an undefined iconUrl crashes the whole map.
-const assetUrl = (img: string | { src: string }) => (typeof img === "string" ? img : img.src);
-const markerIcon = new L.Icon({
-  // Bundled from the leaflet package rather than hot-linked from a CDN (CSP: img-src 'self').
-  iconUrl: assetUrl(markerIconPng),
-  iconRetinaUrl: assetUrl(markerIcon2xPng),
-  shadowUrl: assetUrl(markerShadowPng),
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+/** One colour per state, worst first in the legend: offline, stale playlist, fine, not reporting. */
+// `z` stacks worse states on top, so a problem screen sharing a spot with others is never hidden.
+const PIN: Record<PinState, { color: string; label: string; z: number }> = {
+  offline: { color: "#dc2626", label: "Offline", z: 3000 },
+  stale: { color: "#f59e0b", label: "Online, elavult lejátszási lista", z: 2000 },
+  ok: { color: "#16a34a", label: "Online, naprakész lista", z: 1000 },
+  unknown: { color: "#9ca3af", label: "Nincs regisztrálva / nincs adat", z: 0 },
+};
+
+// Drawn as an inline SVG divIcon rather than Leaflet's default PNG marker, so
+// the colour can carry the device's state (and no image import is needed).
+const icons = Object.fromEntries(
+  (Object.keys(PIN) as PinState[]).map((state) => [
+    state,
+    L.divIcon({
+      className: "",
+      html: `<svg width="26" height="38" viewBox="0 0 26 38" xmlns="http://www.w3.org/2000/svg"><path d="M13 1C6.4 1 1 6.3 1 12.9 1 22 13 37 13 37s12-15 12-24.1C25 6.3 19.6 1 13 1z" fill="${PIN[state].color}" stroke="#fff" stroke-width="2"/><circle cx="13" cy="13" r="4.5" fill="#fff"/></svg>`,
+      iconSize: [26, 38],
+      iconAnchor: [13, 37],
+      popupAnchor: [0, -32],
+    }),
+  ]),
+) as Record<PinState, L.DivIcon>;
 
 export type MappableDevice = {
   id: string;
@@ -32,6 +37,7 @@ export type MappableDevice = {
   locationName: string;
   networkName: string;
   active: boolean;
+  state: PinState;
   latitude: number;
   longitude: number;
 };
@@ -69,22 +75,25 @@ export function DeviceMap({
     // markers, its own popups), which otherwise escapes this container and
     // floats above the app's own dialogs (z-50) — isolation contains all of
     // Leaflet's stacking inside this box instead of leaking past it.
-    <div className="h-[600px] overflow-hidden rounded-md border isolate">
+    <div className="space-y-2">
+      <div className="h-[600px] overflow-hidden rounded-md border isolate">
       <MapContainer center={center} zoom={12} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         {devices.map((d) => (
-          <Marker key={d.id} position={[d.latitude, d.longitude]} icon={markerIcon}>
+          <Marker key={d.id} position={[d.latitude, d.longitude]} icon={icons[d.state]} zIndexOffset={PIN[d.state].z}>
             <Popup>
               <div className="space-y-1">
                 <p className="font-mono text-xs font-medium">{d.assetId}</p>
                 <p className="text-sm">{d.locationName}</p>
                 <p className="text-xs text-muted-foreground">{d.networkName}</p>
-                <Badge variant={d.active ? "default" : "outline"}>
-                  {d.active ? hu.common.active : hu.common.inactive}
-                </Badge>
+                <p className="flex items-center gap-1.5 text-xs">
+                  <span className="inline-block size-2.5 rounded-full" style={{ background: PIN[d.state].color }} />
+                  {PIN[d.state].label}
+                </p>
+                {!d.active && <Badge variant="outline">{hu.common.inactive}</Badge>}
                 <button type="button" className="block text-xs underline" onClick={() => onSelect(d.id)}>
                   {hu.common.edit}
                 </button>
@@ -93,6 +102,15 @@ export function DeviceMap({
           </Marker>
         ))}
       </MapContainer>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {(Object.keys(PIN) as PinState[]).map((state) => (
+          <span key={state} className="flex items-center gap-1.5">
+            <span className="inline-block size-2.5 rounded-full" style={{ background: PIN[state].color }} />
+            {PIN[state].label} ({devices.filter((d) => d.state === state).length})
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

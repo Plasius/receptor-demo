@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import { pinState } from "./pin-state";
 import Link from "next/link";
 import { toast } from "sonner";
 import { List, Map as MapIcon } from "lucide-react";
@@ -795,6 +796,7 @@ export function DevicesSection({
                 locationName: d.locationName,
                 networkName: d.networkName,
                 active: d.active,
+                state: pinState(d),
                 latitude: d.latitude,
                 longitude: d.longitude,
               }))}
