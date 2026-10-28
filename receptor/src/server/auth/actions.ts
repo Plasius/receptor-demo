@@ -8,6 +8,7 @@ import { writeAuditLog } from "@/server/audit/log";
 import { verifyPassword } from "@/server/auth/password";
 import { createSession, destroySession } from "@/server/auth/session";
 import { homePathFor } from "@/lib/roles";
+import { hasSecondFactor, isTrustedBrowser, startPendingLogin, twoFactorEnforced } from "@/server/auth/two-factor";
 import { LOGIN_LIMITS, clearFailures, lockedForSec, recordFailure } from "@/server/auth/rate-limit";
 
 /** An e-mail address (CMS users) or a user id (partner portal logins). */
@@ -76,6 +77,13 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
   }
 
   clearFailures(emailKey);
+
+  // Two-factor (production only): password alone is not enough unless this browser is trusted.
+  if (twoFactorEnforced() && (await hasSecondFactor(user.id)) && !(await isTrustedBrowser(user.id))) {
+    await startPendingLogin(user.id);
+    redirect("/login/masodik-lepes");
+  }
+
   await createSession(user.id);
   await writeAuditLog({
     userId: user.id,

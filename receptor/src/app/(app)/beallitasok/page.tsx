@@ -6,11 +6,21 @@ import { hu } from "@/lib/hu";
 import { UsersSection } from "./users-section";
 import { CompanySettingsForm } from "./company-settings-form";
 import { BackupSection } from "./backup-section";
+import { TwoFactorSection } from "./two-factor-section";
+import { twoFactorEnforced } from "@/server/auth/two-factor";
 
 export default async function BeallitasokPage() {
-  await requirePermission("manageSettings");
+  const actor = await requirePermission("manageSettings");
 
-  const [users, settings] = await Promise.all([
+  const [me, users, settings] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: actor.id },
+      include: {
+        passkeys: { orderBy: { createdAt: "asc" } },
+        trustedDevices: { where: { expiresAt: { gt: new Date() } }, orderBy: { lastUsedAt: "desc" } },
+        _count: { select: { recoveryCodes: { where: { usedAt: null } } } },
+      },
+    }),
     // Partner portal logins are managed on the Partnerek page.
     prisma.user.findMany({ where: { partnerId: null }, orderBy: { createdAt: "asc" } }),
     getSettings(),
@@ -19,6 +29,23 @@ export default async function BeallitasokPage() {
   return (
     <div className="space-y-8">
       <PageHeader title={hu.nav.beallitasok} description="Felhasználók, cégadatok és integrációs kulcsok." />
+      <TwoFactorSection
+        enforced={twoFactorEnforced()}
+        totpEnabled={me.totpEnabledAt !== null}
+        recoveryCodesLeft={me._count.recoveryCodes}
+        passkeys={me.passkeys.map((p) => ({
+          id: p.id,
+          name: p.name,
+          createdAt: p.createdAt.toISOString(),
+          lastUsedAt: p.lastUsedAt?.toISOString() ?? null,
+        }))}
+        trustedDevices={me.trustedDevices.map((t) => ({
+          id: t.id,
+          label: t.label,
+          lastUsedAt: t.lastUsedAt.toISOString(),
+          expiresAt: t.expiresAt.toISOString(),
+        }))}
+      />
       <CompanySettingsForm settings={settings} />
       <BackupSection />
       <UsersSection

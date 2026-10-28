@@ -36,6 +36,12 @@ model User {
   /// operator can look it up on the Partnerek page. Sign-in still checks
   /// passwordHash; this copy is never used to authenticate.
   passwordEncrypted String?
+  /// Two-factor login (docs/plan-2fa.md; enforced only where TWO_FACTOR="on").
+  /// TOTP secret, encrypted with the settings key; enabled once confirmed.
+  totpSecretEncrypted String?
+  totpEnabledAt       DateTime?
+  /// Last accepted TOTP time step — a code is never accepted twice.
+  totpLastStep        Int?
   /// Portal rights, set by the operator on the permission screen.
   canUpload      Boolean  @default(true)
   receivesReport Boolean  @default(false)
@@ -61,9 +67,75 @@ model User {
   locationAccess             UserLocationAccess[]
   networkAccess              UserNetworkAccess[]
   partnerSpots               Campaign[]              @relation("CampaignPartnerOwner")
+  recoveryCodes              RecoveryCode[]
+  passkeys                   PasskeyCredential[]
+  trustedDevices             TrustedDevice[]
+  authChallenges             AuthChallenge[]
 
   @@index([email])
   @@index([partnerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Two-factor login (docs/plan-2fa.md)
+// ─────────────────────────────────────────────────────────────────────────
+
+/// Single-use backup codes for the second step (bcrypt-hashed, shown once).
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// A passkey (e.g. Touch ID on a Mac, synced by iCloud Keychain) used as the second step.
+model PasskeyCredential {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// base64url credential id from the authenticator.
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      Int       @default(0)
+  /// Comma-separated transports reported at registration ("internal,hybrid").
+  transports   String    @default("")
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
+}
+
+/// "Trust this computer for 30 days": id = SHA-256 of the random cookie token.
+model TrustedDevice {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
+}
+
+/// Short-lived login state: a password-checked login waiting for its second
+/// step (id = SHA-256 of the pending cookie), or a passkey challenge.
+/// kind: "pending_login" | "passkey_register" | "passkey_login"
+model AuthChallenge {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  challenge String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, kind])
 }
 
 // ─────────────────────────────────────────────────────────────────────────
