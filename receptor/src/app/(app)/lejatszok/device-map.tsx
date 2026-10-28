@@ -12,11 +12,14 @@ import { hu } from "@/lib/hu";
 // Leaflet's default marker icon resolves its image paths relative to the
 // page bundle, which breaks under Next.js's asset handling — so the package's
 // own images are imported as static assets and passed explicitly.
+// A static image import is either a URL string or a { src } object depending
+// on the bundler, so accept both — an undefined iconUrl crashes the whole map.
+const assetUrl = (img: string | { src: string }) => (typeof img === "string" ? img : img.src);
 const markerIcon = new L.Icon({
   // Bundled from the leaflet package rather than hot-linked from a CDN (CSP: img-src 'self').
-  iconUrl: markerIconPng.src,
-  iconRetinaUrl: markerIcon2xPng.src,
-  shadowUrl: markerShadowPng.src,
+  iconUrl: assetUrl(markerIconPng),
+  iconRetinaUrl: assetUrl(markerIcon2xPng),
+  shadowUrl: assetUrl(markerShadowPng),
   iconSize: [25, 41],
   iconAnchor: [12, 41],
   popupAnchor: [1, -34],
