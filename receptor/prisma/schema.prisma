@@ -79,6 +79,11 @@ model User {
 model Partner {
   id        String   @id @default(cuid())
   name      String   @unique
+  /// Short name in the partner's login address: /belepes/<slug> (e.g. "retail").
+  slug      String?  @unique
+  /// Logo on the partner's login page and portal (PNG/JPEG/WEBP under storage/logos/).
+  logoPath  String?
+  logoMime  String?
   clientId  String   @unique
   client    Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
   active    Boolean  @default(true)
