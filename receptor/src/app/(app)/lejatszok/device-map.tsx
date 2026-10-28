@@ -70,12 +70,24 @@ export function DeviceMap({
       ? [devices.reduce((s, d) => s + d.latitude, 0) / devices.length, devices.reduce((s, d) => s + d.longitude, 0) / devices.length]
       : BUDAPEST_CENTER;
 
+  const legend = (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {(Object.keys(PIN) as PinState[]).map((state) => (
+        <span key={state} className="flex items-center gap-1.5">
+          <span className="inline-block size-2.5 rounded-full" style={{ background: PIN[state].color }} />
+          {PIN[state].label} ({devices.filter((d) => d.state === state).length})
+        </span>
+      ))}
+    </div>
+  );
+
   return (
     // isolate: Leaflet's internal panes use z-index up to ~700 (tiles,
     // markers, its own popups), which otherwise escapes this container and
     // floats above the app's own dialogs (z-50) — isolation contains all of
     // Leaflet's stacking inside this box instead of leaking past it.
     <div className="space-y-2">
+      {legend}
       <div className="h-[600px] overflow-hidden rounded-md border isolate">
       <MapContainer center={center} zoom={12} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
         <TileLayer
@@ -103,14 +115,7 @@ export function DeviceMap({
         ))}
       </MapContainer>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {(Object.keys(PIN) as PinState[]).map((state) => (
-          <span key={state} className="flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-full" style={{ background: PIN[state].color }} />
-            {PIN[state].label} ({devices.filter((d) => d.state === state).length})
-          </span>
-        ))}
-      </div>
+      {legend}
     </div>
   );
 }
