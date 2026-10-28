@@ -57,3 +57,4 @@ prisma/dev.db*
 /backups/
 /deploy/restore-test.log
 
+.staging-demo-logins.txt
