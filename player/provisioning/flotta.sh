@@ -259,9 +259,12 @@ done
 # magától átváltani (pl. november 1.), ezért itt, még a hotspot alatt, meg kell lennie.
 # A lejátszó maga jelenti (STATUS: upcomingLoops, upcomingReady) — nem a naplóból olvassuk,
 # mert az a sok dekóder-üzenet miatt hamar kifut (DEMO-12-2-n így tévesen "nincs"-et mutatott).
+# A "0" csak egy kis várakozás után hihető: frissítés után a lejátszó első lista-lekérése még
+# nem futott le, és addig 0-t jelent (DEMO-02-2-nél így tévesen "nincs"-et mutatott).
 for i in $(seq 1 60); do
   frissit
-  [[ -z "$(st upcomingLoops)" || "$(st upcomingLoops)" == "0" || "$(st upcomingReady)" == "true" ]] && break
+  [[ -z "$(st upcomingLoops)" || "$(st upcomingReady)" == "true" && "$(st upcomingLoops)" != "0" ]] && break
+  [[ "$(st upcomingLoops)" == "0" && "$i" -ge 12 ]] && break
   sleep 5
 done
 if [[ -z "$(st upcomingLoops)" ]]; then echo "  jövőbeli listák: ez a lejátszóverzió még nem jelenti (v80 előtti)"
@@ -297,7 +300,11 @@ if [[ "$HIBAK" -eq 0 ]]; then
     "$ADB_BIN" connect "$IP:5555" 2>/dev/null | grep -q "connected to" && { UJRA="$IP:5555"; break; }
     sleep 5
   done
-  if [[ -z "$UJRA" ]]; then
+  if [[ -z "$UJRA" && -n "${WIFI_SSID:-}" ]]; then
+    # Várt eset: újraindítás után a kijelző a most elmentett helyszíni Wi-Fi-re állhat át, ahol ez a
+    # gép (a hotspoton) már nem éri el. Nem hiba — a Lejátszók oldalon kell látszania online-nak.
+    ok "újraindítás után a kijelző a helyszíni Wi-Fi-re ('$WIFI_SSID') váltott — innen nem érhető el; ellenőrizze a Lejátszók oldalon"
+  elif [[ -z "$UJRA" ]]; then
     figy "az adb nem jött vissza az $IP:5555-ön 2 percen belül"; HIBAK=$((HIBAK+1))
   else
     ok "adb visszajött: $UJRA"
