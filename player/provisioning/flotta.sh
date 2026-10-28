@@ -81,6 +81,11 @@ ADB_BIN="$(find_adb || true)"; [[ -n "$ADB_BIN" ]] || hiba "az 'adb' nem találh
 
 # ---- 1. Megkeresés -----------------------------------------------------------------------
 szakasz "1. A kijelző megkeresése"
+# Friss adb-szerver minden futáskor: ha a laptop közben Wi-Fi-t váltott (pl. helyszíni hálózat →
+# hotspot), a régi szerver elavult útvonalat tart, és nyitott port mellett is „No route to host”-ot
+# ad (DEMO-14-1). Az újraindítás egy másodperc, és ezt kizárja.
+"$ADB_BIN" kill-server >/dev/null 2>&1 || true
+"$ADB_BIN" start-server >/dev/null 2>&1 || true
 if [[ -z "$SERIAL" ]]; then
   IF=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
   SAJAT=$(ipconfig getifaddr "$IF" 2>/dev/null || true)
