@@ -750,7 +750,15 @@ export function DevicesSection({
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>{hu.nav.lejatszok}</CardTitle>
+            <CardTitle>
+              {hu.nav.lejatszok}{" "}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">
+                <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                  {devices.filter((d) => d.status === "online").length}
+                </span>{" "}
+                / {devices.length} online
+              </span>
+            </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
               Törzsadat, beruházás és futásidejű állapot — ugyanaz a képernyő, egy sorban.
             </p>
