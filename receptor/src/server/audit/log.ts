@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
 
-type AuditAction = "create" | "update" | "delete" | "login" | "login_failed";
+type AuditAction = "create" | "update" | "delete" | "login" | "login_failed" | "reveal_password";
 
 type AuditParams = {
   userId: string | null;

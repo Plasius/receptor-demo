@@ -32,6 +32,10 @@ model User {
   /// Partner portal logins only: whose network they belong to.
   partnerId      String?
   partner        Partner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// Partner logins only: the password, encrypted (settings key), so the
+  /// operator can look it up on the Partnerek page. Sign-in still checks
+  /// passwordHash; this copy is never used to authenticate.
+  passwordEncrypted String?
   /// Portal rights, set by the operator on the permission screen.
   canUpload      Boolean  @default(true)
   receivesReport Boolean  @default(false)
