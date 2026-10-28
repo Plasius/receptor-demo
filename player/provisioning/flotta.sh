@@ -116,7 +116,9 @@ if [[ -z "$SERIAL" ]]; then
   UJAK=()
   for cel in $JELOLTEK; do
     "$ADB_BIN" connect "$cel" >/dev/null 2>&1 || true
-    modell=$("$ADB_BIN" -s "$cel" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+    modell=$("$ADB_BIN" -s "$cel" shell getprop ro.product.model 2>/dev/null | tr -d '\r' || true)
+    # Nem válaszoló cél (pl. párosítást kér, vagy elavult mDNS-hirdetés): kihagyjuk, nem állunk le.
+    [[ -z "$modell" ]] && { echo "  $cel  (nem válaszol — kihagyva; ha ez a kijelző: Vezeték nélküli hibakeresés → engedélyezés a képernyőn)"; continue; }
     if "$ADB_BIN" -s "$cel" shell pm list packages "$PACKAGE" 2>/dev/null | grep -q "$PACKAGE"; then
       echo "  $cel  $modell  (már telepítve)"
     else
