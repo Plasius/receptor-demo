@@ -9,6 +9,8 @@ import { hu } from "@/lib/hu";
 import { listPlayers, getDeviceBandwidthUsage } from "@/server/signage/queries";
 import { DevicesSection } from "./devices-section";
 import { DeviceTypesSection } from "./device-types-section";
+import { UptimeSection } from "./uptime-section";
+import { getUptimeHistory } from "@/server/signage/uptime";
 
 export default async function LejatszokPage() {
   const user = await requireUser();
@@ -34,6 +36,7 @@ export default async function LejatszokPage() {
   ]);
 
   const playersById = new Map(players.map((p) => [p.id, p]));
+  const uptime = await getUptimeHistory(devicesRaw.map((d) => d.id), now);
 
   const devices = devicesRaw.map((d) => {
     const runtime = playersById.get(d.id)!;
@@ -100,6 +103,7 @@ export default async function LejatszokPage() {
       <Tabs defaultValue="lejatszok">
         <TabsList>
           <TabsTrigger value="lejatszok">{hu.nav.lejatszok}</TabsTrigger>
+          <TabsTrigger value="uzemido">Üzemidő (7 nap)</TabsTrigger>
           <TabsTrigger value="eszkoztipusok">{hu.nav.eszkoztipusok}</TabsTrigger>
         </TabsList>
 
@@ -111,6 +115,18 @@ export default async function LejatszokPage() {
             documents={costInvoiceDocuments.map((doc) => ({ id: doc.id, name: doc.filename }))}
             canEdit={canEdit}
             canSimulate={process.env.NODE_ENV !== "production"}
+          />
+        </TabsContent>
+
+        <TabsContent value="uzemido" className="pt-4">
+          <UptimeSection
+            history={uptime}
+            rows={devicesRaw.map((d) => ({
+              deviceId: d.id,
+              assetId: d.assetId,
+              locationName: d.location.name,
+              networkName: d.location.network.name,
+            }))}
           />
         </TabsContent>
 

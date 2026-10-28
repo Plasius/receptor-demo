@@ -9,6 +9,7 @@ import {
   SCREENSHOT_WIDTH_PX,
   SCREENSHOT_HEIGHT_PX,
 } from "@/server/signage/queries";
+import { recordHeartbeat } from "@/server/signage/uptime";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -64,6 +65,9 @@ export async function POST(req: Request) {
       audioPercent: h.audioPercent ?? undefined,
     },
   });
+
+  // Uptime history (Lejátszók): this 5-minute block had a heartbeat.
+  await recordHeartbeat(device.id, now);
 
   // The player confirms a volume command by echoing its requestId; only the
   // currently pending one is cleared, so a stale echo never cancels a newer command.

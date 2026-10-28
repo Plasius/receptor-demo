@@ -5,6 +5,7 @@ import { jobHandlers } from "@/server/jobs/handlers";
 import { enqueueJob } from "@/server/jobs/queue";
 import { logger } from "@/server/logger";
 import { enqueueRenditionJob } from "@/server/signage/renditions";
+import { purgeUptimeHistory } from "@/server/signage/uptime";
 
 const MAX_BATCH = 10;
 
@@ -144,6 +145,11 @@ export function startScheduler(): void {
 
   cron.schedule("* * * * *", () => {
     processPendingJobs().catch((e) => logger.error({ err: e }, "job feldolgozási hiba"));
+  });
+
+  // Uptime history keeps 7 days; a small hourly delete keeps the table bounded.
+  cron.schedule("17 * * * *", () => {
+    purgeUptimeHistory().catch((e) => logger.error({ err: e }, "üzemidő-előzmény takarítási hiba"));
   });
 
   cron.schedule("0 3 * * *", () => {

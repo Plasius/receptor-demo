@@ -498,12 +498,25 @@ model Device {
 
   @@index([locationId])
   @@index([deviceTypeId])
+  uptimeBuckets              DeviceUptimeBucket[]
 }
 
 /// Napi lebontású, eszközönkénti kiszolgált bájtszám a lejátszó média-
 /// végpontjáról (docs/player-api.md §9 sávszélesség-költségvetés). Napi
 /// granularitás elég a "miért fogy a mobilnet-keret" kérdéshez, és
 /// eszközönként ~365 sor/év — nincs szükség purge-ra, mint a PlayLog-nál.
+/// Uptime history: one row per device per 5-minute block in which at least
+/// one heartbeat arrived. A missing block = no heartbeat = offline. Kept for 7
+/// days (purged hourly). Never related to the device's credentials.
+model DeviceUptimeBucket {
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  bucketStart DateTime
+
+  @@id([deviceId, bucketStart])
+  @@index([bucketStart])
+}
+
 model DeviceBandwidthLog {
   id          String   @id @default(cuid())
   deviceId    String

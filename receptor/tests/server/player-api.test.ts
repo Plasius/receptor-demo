@@ -206,6 +206,17 @@ describe("GET /api/player/playlist", () => {
 });
 
 describe("POST /api/player/heartbeat", () => {
+  it("records the uptime block for the history (and nothing about credentials)", async () => {
+    const { secret, device } = await registeredDevice();
+    const before = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect((await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).status).toBe(200);
+    expect(await prisma.deviceUptimeBucket.count({ where: { deviceId: device.id } })).toBe(1);
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.playerSecretHash).toBe(before.playerSecretHash);
+    expect(after.registeredAt?.getTime()).toBe(before.registeredAt?.getTime());
+  });
+
+
   it("records liveness and self-reported health", async () => {
     const { secret, device } = await registeredDevice();
     const res = await heartbeat(
