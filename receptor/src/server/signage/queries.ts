@@ -376,13 +376,24 @@ export async function getActiveCampaignsForLocation(
   return activeOnDay(await loadLocationCampaigns(locationId, day, day, screen), day);
 }
 
+/** A rotation item with its own optional play window (partner store videos). */
+type DatedSource = { source: PlaylistMediaSource; startDate: Date | null; endDate: Date | null };
+
+type LoadedBooking = PlaylistBooking & {
+  endDate: Date;
+  /** Rotation items with their windows; mediaSequence is filtered from these per day. */
+  items: DatedSource[];
+  /** A partner's own spot: left out of the loop on a day it has nothing to show. */
+  partner: boolean;
+};
+
 /** Bookings (campaigns) on a screen overlapping the days [fromDay, toDay], with media resolved for the screen. */
 async function loadLocationCampaigns(
   locationId: string,
   fromDay: Date,
   toDay: Date,
   screen: Size,
-): Promise<(PlaylistBooking & { endDate: Date })[]> {
+): Promise<LoadedBooking[]> {
   const rows = await prisma.campaignScreen.findMany({
     where: {
       locationId,
@@ -401,21 +412,37 @@ async function loadLocationCampaigns(
 
   const toSource = (m: MediaWithRenditions) => mediaSourceForScreen(m, screen);
 
-  return rows.map(({ slotIndex, campaign: c }) => ({
-    id: c.id,
-    slotIndex,
-    startDate: c.startDate,
-    endDate: c.endDate,
-    // A campaign is its own booking: the wire contract keeps both ids, equal.
-    campaignId: c.id,
-    mediaAsset: c.mediaAsset ? toSource(c.mediaAsset) : null,
-    mediaSequence: c.media.map((m) => toSource(m.mediaAsset)),
-    mediaRotationLoops: c.mediaRotationLoops,
-  }));
+  return rows.map(({ slotIndex, campaign: c }) => {
+    const items = c.media.map((m) => ({ source: toSource(m.mediaAsset), startDate: m.startDate, endDate: m.endDate }));
+    return {
+      id: c.id,
+      slotIndex,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      // A campaign is its own booking: the wire contract keeps both ids, equal.
+      campaignId: c.id,
+      mediaAsset: c.mediaAsset ? toSource(c.mediaAsset) : null,
+      mediaSequence: items.map((i) => i.source),
+      mediaRotationLoops: c.mediaRotationLoops,
+      items,
+      partner: c.partnerId !== null,
+    };
+  });
 }
 
-function activeOnDay<T extends PlaylistBooking & { endDate: Date }>(bookings: T[], day: Date): T[] {
-  return bookings.filter((b) => b.startDate <= day && b.endDate > day);
+/**
+ * The bookings that play on `day`, each with only the rotation items whose own
+ * window covers that day. A partner spot left with nothing to show drops out,
+ * so the loop shortens rather than showing black.
+ */
+function activeOnDay(bookings: LoadedBooking[], day: Date): LoadedBooking[] {
+  return bookings
+    .filter((b) => b.startDate <= day && b.endDate > day)
+    .map((b) => {
+      const items = b.items.filter((i) => (!i.startDate || i.startDate <= day) && (!i.endDate || i.endDate > day));
+      return { ...b, mediaSequence: items.map((i) => i.source) };
+    })
+    .filter((b) => !b.partner || b.mediaSequence.length > 0 || b.mediaAsset !== null);
 }
 
 /** How far ahead pre-loaded loops ("upcoming") reach. */
@@ -460,11 +487,16 @@ export async function resolveDevicePlaylist(
   const currentVersion = hashPlaylist(loop, slots);
 
   // Days where some booking starts or ends: the only days the loop can change.
+  // Rotation items with their own window (partner videos) can change it too.
   const boundaryDays = [
     ...new Set(
       bookings
-        .flatMap((b) => [b.startDate.getTime(), b.endDate.getTime()])
-        .filter((t) => t > today.getTime() && t <= lastDay.getTime()),
+        .flatMap((b) => [
+          b.startDate.getTime(),
+          b.endDate.getTime(),
+          ...b.items.flatMap((i) => [i.startDate?.getTime(), i.endDate?.getTime()]),
+        ])
+        .filter((t): t is number => t !== undefined && t > today.getTime() && t <= lastDay.getTime()),
     ),
   ].sort((x, y) => x - y);
 
@@ -591,6 +623,8 @@ export type MediaLibraryRow = {
 /** Media library with usage, so an operator can see what a creative is bound to before deleting it. */
 export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
   const assets = await prisma.mediaAsset.findMany({
+    // Partner uploads are watched on the Partnerek page, not listed here.
+    where: { partnerId: null },
     orderBy: { createdAt: "desc" },
     include: {
       uploadedBy: true,

@@ -21,10 +21,20 @@ datasource db {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
+  /// Partner logins sign in with this user id instead of an e-mail address
+  /// (their `email` is an internal placeholder, never shown).
+  username     String?  @unique
   passwordHash String
   name         String
+  /// admin | finance | operator | viewer — or partner_central | partner_store (portal only).
   role         String   @default("viewer")
   active       Boolean  @default(true)
+  /// Partner portal logins only: whose network they belong to.
+  partnerId      String?
+  partner        Partner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// Portal rights, set by the operator on the permission screen.
+  canUpload      Boolean  @default(true)
+  receivesReport Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -44,8 +54,61 @@ model User {
   cashFlowEntriesUpdated     CashFlowEntry[]
   assumptionsUpdated         Assumption[]
   cashFlowComments           CashFlowComment[]
+  locationAccess             UserLocationAccess[]
+  networkAccess              UserNetworkAccess[]
+  partnerSpots               Campaign[]              @relation("CampaignPartnerOwner")
 
   @@index([email])
+  @@index([partnerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Partner networks (private networks such as Retail, PartnerTwo, PartnerThree)
+// ─────────────────────────────────────────────────────────────────────────
+
+/// A partner owns one or more networks. On them Minta Média sells some slots and
+/// the partner fills the rest itself through the partner portal (/portal).
+/// Its spots are ordinary Campaign rows (partnerId set) so playout, offline
+/// loops and proof of play need no special case; they are billed to nobody and
+/// kept out of Kampányok and invoicing. `clientId` is the internal client the
+/// partner's spots hang off (Campaign.clientId is required).
+model Partner {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  clientId  String   @unique
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  networks  Network[]
+  users     User[]
+  campaigns Campaign[]
+  media     MediaAsset[]
+}
+
+/// A store login's screens: exactly these locations, nothing else.
+model UserLocationAccess {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, locationId])
+  @@index([locationId])
+}
+
+/// A central login's networks: every screen on these networks.
+model UserNetworkAccess {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  networkId String
+  network   Network @relation(fields: [networkId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, networkId])
+  @@index([networkId])
 }
 
 model Session {
@@ -118,6 +181,12 @@ model Network {
   /// "5 direct + 1 programmatic" rule so slotCount stays configurable per
   /// network (REQ-M13-02) — Demobox is 6x10s, Mallscreen is 4x15s.
   programmaticSlotIndex Int?
+  /// The partner that owns this network, if it is a partner (private) network.
+  partnerId             String?
+  partner               Partner?    @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// Slot indexes the partner fills itself, comma-separated ("2,3,4,5"); the
+  /// rest are sold by Minta Média. Empty on our own networks.
+  partnerSlots          String      @default("")
   active                Boolean     @default(true)
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
@@ -129,6 +198,7 @@ model Network {
   landlordPaymentLines   LandlordPaymentLine[]
   playLogs               PlayLog[]
   cashFlowLineItems      CashFlowLineItem[]
+  userAccess             UserNetworkAccess[]
 }
 
 /// status: "planned" | "active" | "suspended" | "closed"
@@ -174,6 +244,7 @@ model Location {
   statusHistory          LocationStatusHistory[]
   landlordPaymentLines   LandlordPaymentLine[]
   campaignScreens        CampaignScreen[]
+  userAccess             UserLocationAccess[]
 
   @@index([networkId])
 }
@@ -480,6 +551,7 @@ model Client {
   campaigns      Campaign[]
   financeEntries FinanceEntry[]
   invoices       Invoice[]
+  partner        Partner?
 
   @@index([name])
 }
@@ -536,6 +608,14 @@ model Campaign {
   proofImagePath String?
   proofImageMime String?
 
+  /// Set on a partner's own spot (filled from the partner portal): never
+  /// invoiced, not listed under Kampányok, uses only the network's partner slots.
+  partnerId      String?
+  partner        Partner?  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// The store login whose spot this is; null for a partner central spot.
+  partnerOwnerId String?
+  partnerOwner   User?     @relation("CampaignPartnerOwner", fields: [partnerOwnerId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -549,6 +629,7 @@ model Campaign {
   @@index([clientId])
   @@index([networkId, startDate, endDate])
   @@index([mediaAssetId])
+  @@index([partnerId])
 }
 
 /// Egy kampány egy képernyője (helyszíne) és az ott automatikusan kiosztott
@@ -593,6 +674,9 @@ model MediaAsset {
   hasAudio     Boolean  @default(false)
   uploadedById String?
   uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  /// Uploaded by a partner through the portal; kept out of Médiatár.
+  partnerId    String?
+  partner      Partner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -640,6 +724,11 @@ model CampaignMedia {
   mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
   /// 0-based order within the rotation.
   position     Int
+  /// Optional play window of this item inside its campaign (date-only, end
+  /// exclusive, Budapest days). Partner store videos each have their own
+  /// start and end day; outside it the item is left out of the rotation.
+  startDate    DateTime?
+  endDate      DateTime?
   createdAt    DateTime   @default(now())
 
   @@unique([campaignId, position])

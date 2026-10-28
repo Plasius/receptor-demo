@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { prisma } from "@/server/db/client";
-import type { Role } from "@/lib/roles";
+import type { AnyRole } from "@/lib/roles";
 
 const SESSION_COOKIE = "receptor_session";
 const SESSION_TTL_DAYS = 14;
@@ -12,8 +12,10 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string;
-  role: Role;
+  role: AnyRole;
   active: boolean;
+  /// Partner portal logins only.
+  partnerId: string | null;
 };
 
 /**
@@ -86,7 +88,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     id: session.user.id,
     email: session.user.email,
     name: session.user.name,
-    role: session.user.role as Role,
+    role: session.user.role as AnyRole,
     active: session.user.active,
+    partnerId: session.user.partnerId,
   };
 });

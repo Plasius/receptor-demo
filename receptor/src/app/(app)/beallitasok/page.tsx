@@ -11,7 +11,8 @@ export default async function BeallitasokPage() {
   await requirePermission("manageSettings");
 
   const [users, settings] = await Promise.all([
-    prisma.user.findMany({ orderBy: { createdAt: "asc" } }),
+    // Partner portal logins are managed on the Partnerek page.
+    prisma.user.findMany({ where: { partnerId: null }, orderBy: { createdAt: "asc" } }),
     getSettings(),
   ]);
 

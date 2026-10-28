@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth/session";
+import { homePathFor } from "@/lib/roles";
 import { hu } from "@/lib/hu";
 import { LoginForm } from "./login-form";
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
-  if (user) redirect("/dashboard");
+  if (user) redirect(homePathFor(user.role));
 
   return (
     <div className="flex flex-1 items-center justify-center px-4">

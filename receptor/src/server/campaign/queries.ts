@@ -61,6 +61,8 @@ export type CampaignListRow = {
 /** Kampányok listája: hálózat, képernyőszám, hirdetési és ügynökségi díj. */
 export async function listCampaigns(): Promise<CampaignListRow[]> {
   const campaigns = await prisma.campaign.findMany({
+    // A partner's own spots are managed in the partner portal, not here.
+    where: { partnerId: null },
     include: {
       client: true,
       network: true,

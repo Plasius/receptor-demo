@@ -51,8 +51,26 @@ export const PERMISSIONS = {
 
 export type Permission = keyof (typeof PERMISSIONS)["admin"];
 
-export function can(role: Role, permission: Permission): boolean {
-  return PERMISSIONS[role][permission];
+/**
+ * Partner portal logins (/portal). They hold no CMS permission at all: the
+ * CMS guard refuses them outright, and the portal checks their own access
+ * (src/server/partner/access.ts).
+ */
+export const PARTNER_ROLES = ["partner_central", "partner_store"] as const;
+export type PartnerRole = (typeof PARTNER_ROLES)[number];
+export type AnyRole = Role | PartnerRole;
+
+export function isPartnerRole(role: string): role is PartnerRole {
+  return (PARTNER_ROLES as readonly string[]).includes(role);
+}
+
+export const PARTNER_ROLE_LABELS_HU: Record<PartnerRole, string> = {
+  partner_central: "Központ",
+  partner_store: "Üzlet",
+};
+
+export function can(role: AnyRole, permission: Permission): boolean {
+  return isPartnerRole(role) ? false : PERMISSIONS[role][permission];
 }
 
 export const ROLE_LABELS_HU: Record<Role, string> = {
@@ -61,3 +79,8 @@ export const ROLE_LABELS_HU: Record<Role, string> = {
   operator: "Operátor",
   viewer: "Megtekintő",
 };
+
+/** Where a login lands: the partner portal for partner accounts, the CMS dashboard otherwise. */
+export function homePathFor(role: string): string {
+  return isPartnerRole(role) ? "/portal" : "/dashboard";
+}

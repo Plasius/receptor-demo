@@ -7,10 +7,12 @@ import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/audit/log";
 import { verifyPassword } from "@/server/auth/password";
 import { createSession, destroySession } from "@/server/auth/session";
+import { homePathFor } from "@/lib/roles";
 import { LOGIN_LIMITS, clearFailures, lockedForSec, recordFailure } from "@/server/auth/rate-limit";
 
+/** An e-mail address (CMS users) or a user id (partner portal logins). */
 const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  login: z.string().trim().toLowerCase().min(1).max(254),
   password: z.string().min(1).max(200),
 });
 
@@ -18,7 +20,7 @@ export type LoginState = {
   error: string | null;
 };
 
-const INVALID = "Hibás e-mail cím vagy jelszó.";
+const INVALID = "Hibás felhasználónév vagy jelszó.";
 
 /**
  * Compared against when the account does not exist (or is inactive), so every
@@ -35,17 +37,17 @@ async function clientIp(): Promise<string> {
 
 export async function loginAction(_prevState: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = loginSchema.safeParse({
-    email: formData.get("email"),
+    login: formData.get("login") ?? formData.get("email"),
     password: formData.get("password"),
   });
 
   if (!parsed.success) {
-    return { error: "Adja meg az e-mail címet és a jelszót." };
+    return { error: "Adja meg a felhasználónevet és a jelszót." };
   }
 
-  const { email, password } = parsed.data;
+  const { login, password } = parsed.data;
   const ip = await clientIp();
-  const emailKey = `email:${email}`;
+  const emailKey = `email:${login}`;
   const ipKey = `ip:${ip}`;
 
   const wait = Math.max(lockedForSec(emailKey), lockedForSec(ipKey));
@@ -53,7 +55,9 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     return { error: `Túl sok sikertelen próbálkozás. Próbálja újra ${Math.ceil(wait / 60)} perc múlva.` };
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = login.includes("@")
+    ? await prisma.user.findUnique({ where: { email: login } })
+    : await prisma.user.findUnique({ where: { username: login } });
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
 
   // Inactive accounts get the same answer as a wrong password: the form must
@@ -65,7 +69,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
       userId: user?.id ?? null,
       action: "login_failed",
       entityType: "User",
-      entityId: user?.id ?? email.slice(0, 120),
+      entityId: user?.id ?? login.slice(0, 120),
       changes: { ip: { old: null, new: ip } },
     });
     return { error: INVALID };
@@ -80,7 +84,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     entityId: user.id,
     changes: { ip: { old: null, new: ip } },
   });
-  redirect("/dashboard");
+  redirect(homePathFor(user.role));
 }
 
 export async function logoutAction(): Promise<void> {

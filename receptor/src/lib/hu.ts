@@ -30,6 +30,7 @@ export const hu = {
     cashflowNaplo: "Változási napló",
     mediatar: "Médiatár",
     lejatszok: "Lejátszók",
+    partnerek: "Partnerek",
     auditNaplo: "Audit napló",
     reklamado: "Reklámadó",
     beallitasok: "Beállítások",
@@ -67,7 +68,7 @@ export const hu = {
     reason: "Indoklás",
   },
   auth: {
-    email: "E-mail cím",
+    email: "E-mail cím vagy felhasználónév",
     password: "Jelszó",
     login: "Bejelentkezés",
     loginError: "Hibás e-mail cím vagy jelszó.",

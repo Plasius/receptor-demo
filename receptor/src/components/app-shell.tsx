@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent } from "lucide-react";
+import type { Role } from "@/lib/roles";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -88,6 +89,8 @@ const NAV_SECTIONS = [
       // is the site's playout configuration, and every location the network
       // menu ever needed to reference lives right there already).
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
+      // Partner networks: partners, their portal logins and permissions, upload monitoring.
+      { href: "/partnerek", label: hu.nav.partnerek, icon: Handshake, permission: "manageSettings" },
     ],
   },
   {
@@ -160,7 +163,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             </Avatar>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role]}</p>
+              <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role as Role]}</p>
             </div>
             <form action={logoutAction}>
               <Button variant="ghost" size="icon" type="submit" title={hu.nav.logout}>

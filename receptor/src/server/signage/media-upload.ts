@@ -29,8 +29,25 @@ const MAX_SIZE_BYTES = MAX_MEDIA_UPLOAD_BYTES;
  * than trusting whatever the operator types.
  */
 export async function uploadMedia(actor: SessionUser, formData: FormData): Promise<ActionResult> {
-  const file = formData.get("file");
-  const durationOverride = Number(formData.get("durationSec") ?? 0);
+  const result = await storeUploadedMedia(actor, formData.get("file"), {
+    durationOverride: Number(formData.get("durationSec") ?? 0),
+  });
+  return result.ok ? { ok: true, notice: result.notice } : result;
+}
+
+export type StoredMedia = { ok: true; assetId: string; notice?: string } | { ok: false; error: string };
+
+/**
+ * The upload pipeline itself: validate, probe, make playable, store, queue
+ * renditions. Shared by Médiatár and the partner portal; a partner upload is
+ * tagged with its partner, and re-uploading a partner's own file reuses it.
+ */
+export async function storeUploadedMedia(
+  actor: SessionUser,
+  file: FormDataEntryValue | null,
+  opts: { durationOverride?: number; partnerId?: string },
+): Promise<StoredMedia> {
+  const durationOverride = opts.durationOverride ?? 0;
 
   if (!(file instanceof File)) return { ok: false, error: "Válasszon ki egy fájlt." };
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
@@ -88,6 +105,7 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
   // Content-addressed storage means an identical re-upload is already on disk;
   // point the operator at the existing row rather than creating a duplicate.
   const existing = await prisma.mediaAsset.findUnique({ where: { contentHash } });
+  if (existing && opts.partnerId && existing.partnerId === opts.partnerId) return { ok: true, assetId: existing.id };
   if (existing) return { ok: false, error: `Ez a fájl már fel van töltve: ${existing.filename}` };
 
   const asset = await prisma.mediaAsset.create({
@@ -105,6 +123,7 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
       fps: probe.fps,
       hasAudio: !isImage && probe.hasAudio,
       uploadedById: actor.id,
+      partnerId: opts.partnerId ?? null,
     },
   });
 
@@ -112,5 +131,5 @@ export async function uploadMedia(actor: SessionUser, formData: FormData): Promi
   // Smaller copies for screens below this resolution are made in the
   // background (server/signage/renditions.ts); until then screens get the master.
   await enqueueRenditionJob(asset.id);
-  return { ok: true, notice };
+  return { ok: true, assetId: asset.id, notice };
 }

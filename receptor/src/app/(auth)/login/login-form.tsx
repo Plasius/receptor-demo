@@ -18,8 +18,8 @@ export function LoginForm() {
       <CardContent className="pt-6">
         <form action={formAction} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="email">{hu.auth.email}</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required autoFocus />
+            <Label htmlFor="login">{hu.auth.email}</Label>
+            <Input id="login" name="login" type="text" autoComplete="username" required autoFocus />
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">{hu.auth.password}</Label>

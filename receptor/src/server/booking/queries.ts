@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { daysInRange, daysBetween, overlapDays, toDateOnlyString } from "@/lib/dates";
+import { poolSlots, type SlotPool } from "@/lib/partner-slots";
 
 type Db = Pick<PrismaClient, "campaign" | "campaignScreen" | "location" | "network">;
 
@@ -62,13 +63,15 @@ export function sellableSlots(slotCount: number, programmaticSlotIndex: number |
  * flagged by status) so an operator can see them.
  *
  * `excludeCampaignId` is the booking being edited — its own slots count as free.
+ * `pool` picks the slots on offer: Minta Média's (default) or, on a partner
+ * network, the partner's own (partner portal spots).
  */
 export async function getScreenAvailability(
   db: Db,
   networkId: string,
   start: Date,
   end: Date,
-  opts: { excludeCampaignId?: string } = {},
+  opts: { excludeCampaignId?: string; pool?: SlotPool } = {},
 ): Promise<ScreenAvailability[]> {
   const network = await db.network.findUnique({ where: { id: networkId } });
   if (!network) return [];
@@ -92,7 +95,7 @@ export async function getScreenAvailability(
     }),
   ]);
 
-  const sellable = sellableSlots(network.slotCount, network.programmaticSlotIndex);
+  const sellable = poolSlots(network, opts.pool ?? "operator");
   const days = daysBetween(start, end);
 
   return locations
@@ -157,6 +160,7 @@ export async function writeCampaignScreens(
   db: Db,
   campaign: { id: string; networkId: string; startDate: Date; endDate: Date; status: string },
   locationIds: string[],
+  pool: SlotPool = "operator",
 ): Promise<SlotAssignment[]> {
   if (locationIds.length === 0) throw new Error("Válasszon legalább egy képernyőt.");
 
@@ -165,6 +169,7 @@ export async function writeCampaignScreens(
 
   const availability = await getScreenAvailability(db, campaign.networkId, campaign.startDate, campaign.endDate, {
     excludeCampaignId: campaign.id,
+    pool,
   });
 
   let assignments: SlotAssignment[];
@@ -282,12 +287,13 @@ export type ScreenOccupancyRow = {
  * not sellable, so it counts in neither).
  */
 export async function getScreenDayOccupancy(
-  network: { id: string; slotCount: number; programmaticSlotIndex: number | null },
+  network: { id: string; slotCount: number; programmaticSlotIndex: number | null; partnerSlots: string },
   locationIds: string[],
   rangeStart: Date,
   rangeEndExclusive: Date,
 ): Promise<ScreenOccupancyRow[]> {
-  const sellable = new Set(sellableSlots(network.slotCount, network.programmaticSlotIndex));
+  // Our sellable slots only: a partner's own slots are not ours to fill.
+  const sellable = new Set(poolSlots(network, "operator"));
   const days = daysInRange(rangeStart, rangeEndExclusive);
   const taken = await prisma.campaignScreen.findMany({
     where: {
@@ -322,7 +328,10 @@ export type CapacityResult = {
   occupancy: number; // 0..1
 };
 
-/** Kihasználtság: lefoglalt képernyő-slot-napok / összes képernyő-slot-nap egy időszakra. */
+/**
+ * Kihasználtság: lefoglalt képernyő-slot-napok / összes képernyő-slot-nap egy időszakra.
+ * Only Minta Média's own slots and campaigns count; a partner's slots and spots are not ours.
+ */
 export async function getCapacity(
   networkId: string,
   slotCount: number,
@@ -334,7 +343,7 @@ export async function getCapacity(
     prisma.campaignScreen.findMany({
       where: {
         location: { networkId },
-        campaign: { ...ACTIVE_BOOKING, startDate: { lt: rangeEnd }, endDate: { gt: rangeStart } },
+        campaign: { ...ACTIVE_BOOKING, partnerId: null, startDate: { lt: rangeEnd }, endDate: { gt: rangeStart } },
       },
       select: { campaign: { select: { startDate: true, endDate: true } } },
     }),
