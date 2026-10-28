@@ -122,11 +122,12 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
 
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-64 flex-col border-r bg-background md:flex">
+      {/* Pinned to the viewport: the name and logout at the bottom never scroll away. */}
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-background md:flex">
         <div className="flex h-16 items-center border-b px-6">
           <span className="text-lg font-semibold">{hu.app.name}</span>
         </div>
-        <nav className="flex-1 space-y-4 p-3">
+        <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
           {sections.map((section) => (
             <div key={section.label ?? "top"} className="space-y-1">
               {section.label && (
@@ -156,7 +157,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             </div>
           ))}
         </nav>
-        <div className="border-t p-3">
+        <div className="shrink-0 border-t p-3">
           <div className="flex items-center gap-3 rounded-md px-2 py-2">
             <Avatar className="size-8">
               <AvatarFallback>{initials(user.name)}</AvatarFallback>

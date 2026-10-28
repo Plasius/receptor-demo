@@ -184,9 +184,11 @@ model Network {
   /// The partner that owns this network, if it is a partner (private) network.
   partnerId             String?
   partner               Partner?    @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  /// Slot indexes the partner fills itself, comma-separated ("2,3,4,5"); the
-  /// rest are sold by Minta Média. Empty on our own networks.
-  partnerSlots          String      @default("")
+  /// How many campaigns the partner's central office / each store may run at
+  /// once on a screen (on every single day). The rest of the loop is
+  /// Minta Média's. Both 0 on our own networks. E.g. 6 slots = 2 + 2 + 2.
+  centralCapacity       Int         @default(0)
+  storeCapacity         Int         @default(0)
   active                Boolean     @default(true)
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt

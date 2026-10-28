@@ -209,8 +209,20 @@ function toPlaylistMedia(source: PlaylistMediaSource): PlaylistMedia {
  */
 export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[], now: Date): PlaylistSlot[] {
   const bySlot = new Map<number, PlaylistBooking>();
+  const displaced: PlaylistBooking[] = [];
   for (const b of bookings) {
-    if (b.slotIndex >= 0 && b.slotIndex < loop.slotCount) bySlot.set(b.slotIndex, b);
+    if (b.slotIndex < 0 || b.slotIndex >= loop.slotCount) continue;
+    if (bySlot.has(b.slotIndex)) displaced.push(b);
+    else bySlot.set(b.slotIndex, b);
+  }
+  // Partner campaigns are booked by per-day capacity, not by a fixed slot, so
+  // two may share an index on some day. Nothing is dropped: a clash moves to a
+  // free index (order within the loop carries no meaning).
+  for (const b of displaced) {
+    const free = Array.from({ length: loop.slotCount }, (_, i) => i).find(
+      (i) => !bySlot.has(i) && i !== loop.programmaticSlotIndex,
+    );
+    if (free !== undefined) bySlot.set(free, { ...b, slotIndex: free });
   }
 
   const kept = Array.from({ length: loop.slotCount }, (_, i) => i).filter(

@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       {staging && (
-        <div className="sticky top-0 z-[60] bg-amber-400 px-4 py-1 text-center text-xs font-semibold text-black">
+        <div className="bg-amber-400 px-4 py-1 text-center text-xs font-semibold text-black">
           STAGING — tesztkörnyezet, nem az éles rendszer. Számlázás és AI-kinyerés teszt módban.
         </div>
       )}
