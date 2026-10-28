@@ -1,9 +1,12 @@
 # Receptor
 
-A Minta Média Kft. vállalatirányítási rendszere: hálózatonkénti slot-alapú foglaltság
-(6 slot × 10 mp, hálózatonként állítható), pénzügyi nyilvántartás és dashboard,
-dokumentum-alapú AI-kinyerés (Gemini) szerződésekhez, és Számlázz.hu-integrált
-számlázás.
+A Minta Média Kft. DOOH-rendszere: kampányok és képernyőnkénti slot-foglaltság
+(6 slot × 10 mp, hálózatonként állítható), lejátszó-CMS az Android képernyőknek
+(lejátszási lista, médiatár, távoli parancsok, lejátszási igazolás), pénzügy és
+cash flow, Számlázz.hu-integrált számlázás, bérbeadói kifizetések.
+
+**Először olvasd:** [docs/architecture.md](docs/architecture.md) — hol mi van, a
+könnyen elrontható szabályok és a döntések naplója.
 
 ## Fejlesztői indítás
 
@@ -57,18 +60,22 @@ npm run start
 
 | Terület | Útvonal |
 |---|---|
-| Dashboard | `/dashboard` |
-| Foglaltság (slot-naptár) | `/foglaltsag` |
-| Pénzügy | `/penzugy` |
-| Dokumentumok (AI-kinyerés) | `/dokumentumok` |
-| Számlázás | `/szamlazas` |
-| Törzsadatok | `/torzsadatok` |
-| Beállítások | `/beallitasok` |
+| Áttekintés | `/dashboard` |
+| Ügyfelek | `/ugyfelek` |
+| Kampányok (+ Foglaltság fül, szabad helyek ellenőrzése) | `/kampanyok` |
+| Helyszínek | `/helyszinek` |
+| Cash flow / Pénzügy | `/penzugy` |
+| Számlázz.hu | `/szamlazas` |
+| Kampány kiszámlázás | `/kampany-szamlazas` |
+| Bérbeadói kifizetések | `/kifizetesek` |
+| Médiatár | `/mediatar` |
+| Lejátszók (lista + térkép) | `/lejatszok` |
+| Audit napló · Reklámadó · Beállítások | `/audit-naplo` · `/reklamado` · `/beallitasok` |
 
 ## Élesítés
 
-Lásd: [DEPLOY.md](./DEPLOY.md) — systemd, Caddy, biztonsági mentés, Docker nélküli
-otthoni szerveres telepítéshez.
+Lásd: [DEPLOY.md](./DEPLOY.md) — systemd, Caddy, biztonsági mentés, frissítés a
+`deploy/update.sh` szkripttel, staging-terv.
 
 ## Kód-konvenciók
 
