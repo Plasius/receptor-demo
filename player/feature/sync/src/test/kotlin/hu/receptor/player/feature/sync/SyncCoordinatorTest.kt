@@ -296,4 +296,17 @@ class SyncCoordinatorTest {
         runLoop(iterations = 1)
         assertThat(server.storedPlaybackError).isNull()
     }
+
+    @Test fun `a heartbeat with a newer playlist asks for one early poll`() {
+        assertThat(SyncCoordinator.shouldPollEarly("v2", running = "v1", alreadyNudged = null)).isTrue()
+        // The running loop is still v1 after the early poll failed: no second nudge for v2.
+        assertThat(SyncCoordinator.shouldPollEarly("v2", running = "v1", alreadyNudged = "v2")).isFalse()
+        // A further booking change is a new version, and earns its own early poll.
+        assertThat(SyncCoordinator.shouldPollEarly("v3", running = "v1", alreadyNudged = "v2")).isTrue()
+    }
+
+    @Test fun `a matching or missing server version never triggers an early poll`() {
+        assertThat(SyncCoordinator.shouldPollEarly("v1", running = "v1", alreadyNudged = null)).isFalse()
+        assertThat(SyncCoordinator.shouldPollEarly(null, running = "v1", alreadyNudged = null)).isFalse()
+    }
 }

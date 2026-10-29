@@ -13,11 +13,15 @@ import hu.receptor.player.data.network.DeviceSecretStore
 import hu.receptor.player.data.network.PlayerApiError
 import hu.receptor.player.data.network.dto.HeartbeatRequest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 /**
  * Owns the periodic conversation with the server.
@@ -149,9 +153,29 @@ class SyncCoordinator(
             if (serverInterval != null && intervalMs == DEFAULT_POLL_SEC * 1000L) {
                 intervalMs = serverInterval.coerceIn(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC) * 1000L
             }
-            sleeper.sleep(intervalMs)
+            sleepUnlessNudged(intervalMs)
         }
     }
+
+    /**
+     * Waits for the next poll, but wakes early when a heartbeat reports a playlist version
+     * other than the one playing (player-api §4: "if different from yours, fetch the
+     * playlist now"). Without it a booking change waits out the whole poll interval.
+     */
+    private suspend fun sleepUnlessNudged(ms: Long) = coroutineScope {
+        val wait = async { sleeper.sleep(ms) }
+        select {
+            wait.onAwait {}
+            pollNow.onReceive { log.i(TAG, "Heartbeat reports a new playlist; polling now") }
+        }
+        wait.cancel()
+    }
+
+    /** Conflated: several nudges during one wait still mean one early poll. */
+    private val pollNow = Channel<Unit>(Channel.CONFLATED)
+
+    /** The server version an early poll was last asked for; never asked for twice. */
+    @Volatile private var nudgedFor: String? = null
 
     @Volatile private var lastNextPollSeconds: Int? = null
 
@@ -307,6 +331,10 @@ class SyncCoordinator(
                 if (response.clockDriftWarning) {
                     log.w(TAG, "Server reports clock drift: ${response.clockOffsetSec}s")
                 }
+                if (shouldPollEarly(response.playlistVersion, status.activePlaylistVersion(), nudgedFor)) {
+                    nudgedFor = response.playlistVersion
+                    pollNow.trySend(Unit)
+                }
                 HeartbeatOutcome.Success(
                     nextHeartbeatSeconds =
                         response.nextHeartbeatSeconds.coerceIn(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC),
@@ -328,7 +356,15 @@ class SyncCoordinator(
         )
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * One early poll per server version. If that poll fails, or its downloads stall, the
+         * normal cadence and backoff take over — a heartbeat every minute must not turn into
+         * a playlist request every minute.
+         */
+        fun shouldPollEarly(serverVersion: String?, running: String?, alreadyNudged: String?): Boolean =
+            serverVersion != null && serverVersion != running && serverVersion != alreadyNudged
+
         const val TAG = "SyncCoordinator"
         const val DEFAULT_HEARTBEAT_SEC = 60
 
