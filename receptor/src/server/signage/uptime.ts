@@ -41,6 +41,8 @@ export async function purgeUptimeHistory(now = new Date()): Promise<number> {
 
 export type DeviceUptime = {
   deviceId: string;
+  /** Last 24 hours in 5-minute blocks, oldest first (288): true = heartbeat, false = none, null = not tracked / not finished yet. */
+  blocks: (boolean | null)[];
   /** One value per hour, oldest first: share of that hour's 5-minute blocks with a heartbeat (0–1), null before tracking began. */
   hours: (number | null)[];
   /** Up share over the tracked part of the window, 0–1; null if nothing tracked yet. */
@@ -50,6 +52,8 @@ export type DeviceUptime = {
 export type UptimeHistory = {
   /** Start of the first hour column. */
   windowStart: Date;
+  /** Start of the first 5-minute block of the 24-hour view (a whole hour, 23 hours before the current one). */
+  dayStart: Date;
   /** When history begins (the feature's first recorded block, or the window start). */
   trackedFrom: Date;
   devices: DeviceUptime[];
@@ -81,11 +85,19 @@ export async function getUptimeHistory(deviceIds: string[], now = new Date()): P
     byDevice.set(r.deviceId, set);
   }
 
+  const dayStart = new Date(currentHour - 23 * HOUR_MS);
+
   return {
     windowStart,
+    dayStart,
     trackedFrom,
     devices: deviceIds.map((deviceId) => {
       const seen = byDevice.get(deviceId) ?? new Set<number>();
+      const blocks = Array.from({ length: 24 * BUCKETS_PER_HOUR }, (_, i) => {
+        const t = dayStart.getTime() + i * UPTIME_BUCKET_MS;
+        if (t < trackedFrom.getTime() || t >= nowBucket) return null;
+        return seen.has(t);
+      });
       let upTotal = 0;
       let trackedTotal = 0;
       const hours = Array.from({ length: UPTIME_DAYS * 24 }, (_, h) => {
@@ -103,7 +115,7 @@ export async function getUptimeHistory(deviceIds: string[], now = new Date()): P
         trackedTotal += tracked;
         return tracked === 0 ? null : up / tracked;
       });
-      return { deviceId, hours, uptime: trackedTotal === 0 ? null : upTotal / trackedTotal };
+      return { deviceId, blocks, hours, uptime: trackedTotal === 0 ? null : upTotal / trackedTotal };
     }),
   };
 }

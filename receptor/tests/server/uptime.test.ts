@@ -37,7 +37,11 @@ describe("uptime history", () => {
     const idx = (iso: string) => (new Date(iso).getTime() - h.windowStart.getTime()) / H;
     expect(a.hours[idx("2026-10-28T10:00:00Z")]).toBe(1);
     expect(b.hours[idx("2026-10-28T11:00:00Z")]).toBe(0.5);
-    expect(h.devices.every((d) => d.hours.length === 168)).toBe(true);
+    expect(h.devices.every((d) => d.hours.length === 168 && d.blocks.length === 288)).toBe(true);
+    const block = (iso: string) => (new Date(iso).getTime() - h.dayStart.getTime()) / 300_000;
+    expect(b.blocks[block("2026-10-28T10:55:00Z")]).toBe(true);
+    expect(b.blocks[block("2026-10-28T11:10:00Z")]).toBe(false);
+    expect(b.blocks[block("2026-10-28T12:30:00Z")]).toBeNull(); // the current block is not finished
     expect(b.uptime!).toBeLessThan(a.uptime!);
   });
 

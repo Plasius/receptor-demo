@@ -103,7 +103,7 @@ export default async function LejatszokPage() {
       <Tabs defaultValue="lejatszok">
         <TabsList>
           <TabsTrigger value="lejatszok">{hu.nav.lejatszok}</TabsTrigger>
-          <TabsTrigger value="uzemido">Üzemidő (7 nap)</TabsTrigger>
+          <TabsTrigger value="uzemido">Üzemidő</TabsTrigger>
           <TabsTrigger value="eszkoztipusok">{hu.nav.eszkoztipusok}</TabsTrigger>
         </TabsList>
 
@@ -120,7 +120,12 @@ export default async function LejatszokPage() {
 
         <TabsContent value="uzemido" className="pt-4">
           <UptimeSection
-            history={uptime}
+            history={{
+              windowStart: uptime.windowStart.toISOString(),
+              dayStart: uptime.dayStart.toISOString(),
+              trackedFrom: uptime.trackedFrom.toISOString(),
+              devices: uptime.devices,
+            }}
             rows={devicesRaw.map((d) => ({
               deviceId: d.id,
               assetId: d.assetId,
