@@ -118,7 +118,7 @@ export async function saveAlertSettingsAction(input: {
 export async function sendTestAlertMailAction(): Promise<ActionResult> {
   const actor = await requirePermission("manageSettings");
   if (!mailEnabled()) {
-    return { ok: false, error: "Ezen a szerveren nincs e-mail küldés beállítva (staging/fejlesztés, vagy hiányzik az SMTP_USER / SMTP_PASS)." };
+    return { ok: false, error: "Ezen a szerveren nincs e-mail küldés beállítva (staging/fejlesztés, vagy hiányzik az SMTP_HOST)." };
   }
   const { recipients } = await getAlertSettings();
   const sent = await sendMail(

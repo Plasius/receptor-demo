@@ -4,30 +4,36 @@ import { logger } from "@/server/logger";
 import { writeAuditLog } from "@/server/audit/log";
 
 /**
- * Outgoing e-mail (anti-theft alerts now, the partners' monthly report later).
- * Google Workspace SMTP as operator@example.com with an app password; the sender
- * is the Workspace alias noreply@example.com (docs/plan-anti-theft.md §1).
+ * Outgoing e-mail (anti-theft alerts now, the partners' monthly report later),
+ * sent from the Workspace alias noreply@example.com (docs/plan-anti-theft.md §1).
  *
- * Only production has SMTP_USER / SMTP_PASS. Staging is a copy of the
- * production database — partner addresses included — so it must never send:
- * without credentials, or with RECEPTOR_ENV=staging, a mail is only logged.
+ * Production uses the Google Workspace **SMTP relay** (SMTP_HOST=smtp-relay.gmail.com):
+ * no password — Google accepts mail from our server's IP addresses, set in the
+ * Admin console. Workspace no longer accepts password sign-in from apps. SMTP_USER /
+ * SMTP_PASS remain for any other provider that wants a login.
+ *
+ * Only production's .env has SMTP_HOST. Staging is a copy of the production
+ * database — partner addresses included — so it must never send: without
+ * SMTP_HOST, or with RECEPTOR_ENV=staging, a mail is only logged.
  */
 
 export type Mail = { to: string[]; subject: string; text: string };
 
 export function mailEnabled(): boolean {
-  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS) && process.env.RECEPTOR_ENV !== "staging";
+  return Boolean(process.env.SMTP_HOST) && process.env.RECEPTOR_ENV !== "staging";
 }
 
 let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 function getTransport() {
   transport ??= nodemailer.createTransport({
-    host: process.env.SMTP_HOST ?? "smtp.gmail.com",
+    host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT ?? 587),
     secure: false,
     requireTLS: true,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    // The relay checks who we are by IP; a real EHLO name avoids rejections.
+    name: process.env.SMTP_HELO ?? "receptor.example.com",
+    ...(process.env.SMTP_USER && process.env.SMTP_PASS ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } } : {}),
   });
   return transport;
 }
@@ -42,7 +48,7 @@ export async function sendMail(mail: Mail, entity: { type: string; id: string })
   }
   try {
     await getTransport().sendMail({
-      from: process.env.MAIL_FROM ?? `Receptor <${process.env.SMTP_USER}>`,
+      from: process.env.MAIL_FROM ?? "Receptor <noreply@example.com>",
       to,
       subject: mail.subject,
       text: mail.text,
