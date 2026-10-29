@@ -20,6 +20,15 @@ function cellColor(v: number | null): string {
   return "bg-red-600";
 }
 
+/** One sample value per colour band of cellColor, with what it means. */
+const LEGEND: [number | null, string][] = [
+  [1, "Végig üzemelt (99–100%)"],
+  [0.9, "Rövid kiesés (75–99%)"],
+  [0.5, "Hosszabb kiesés (1–75%)"],
+  [0, "Egész órában nem jelentkezett"],
+  [null, "Még nincs adat"],
+];
+
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(v >= 0.999 ? 0 : 1)}%`);
 
 /**
@@ -46,10 +55,17 @@ export function UptimeSection({ rows, history }: { rows: Row[]; history: UptimeH
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           A szívverések alapján: egy 5 perces szakasz akkor „üzemel”, ha jött belőle legalább egy szívverés. Óránként
-          egy oszlop; zöld = végig üzemelt, sárga/narancs = kiesés, piros = egész órában nem jelentkezett, szürke = még
-          nincs adat.
+          egy oszlop.
           {startedRecently && ` Az előzmény ${hourLabel.format(history.trackedFrom)} óta gyűlik.`}
         </p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
+          {LEGEND.map(([value, label]) => (
+            <span key={label} className="flex items-center gap-1.5">
+              <span className={`inline-block h-3 w-4 rounded-sm ${cellColor(value)}`} />
+              {label}
+            </span>
+          ))}
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="ml-[13rem] flex text-[10px] text-muted-foreground">
