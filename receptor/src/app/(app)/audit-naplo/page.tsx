@@ -5,7 +5,7 @@ import { listAuditLog } from "@/server/compliance/queries";
 import { AuditLogSection } from "./audit-log-section";
 
 export default async function AuditNaploPage() {
-  await requirePermission("manageSettings");
+  await requirePermission("viewAll");
 
   const auditLog = await listAuditLog();
 

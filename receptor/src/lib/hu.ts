@@ -78,7 +78,7 @@ export const hu = {
     admin: "Adminisztrátor",
     finance: "Pénzügy",
     operator: "Operátor",
-    viewer: "Megtekintő",
+    viewer: "Csak olvasás (megtekintő)",
   },
   network: {
     singular: "Hálózat",

@@ -396,7 +396,7 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
         if (!next) setEditTarget(null);
       }}
     >
-      <DialogTrigger render={<Button variant="outline" size="sm">Beruházás ({device.capex.length})</Button>} />
+      <DialogTrigger render={<Button readOnlySafe variant="outline" size="sm">Beruházás ({device.capex.length})</Button>} />
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Beruházás (CAPEX) — {device.assetId}</DialogTitle>
@@ -569,7 +569,7 @@ function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolea
         if (next) load();
       }}
     >
-      <DialogTrigger render={<Button variant="outline" size="sm">Képernyőkép</Button>} />
+      <DialogTrigger render={<Button readOnlySafe variant="outline" size="sm">Képernyőkép</Button>} />
       <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Képernyőkép — {device.assetId}</DialogTitle>
@@ -595,7 +595,7 @@ function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolea
           <p className="text-xs text-destructive">Az eszköz jelenleg offline — a kérés nem fog teljesülni, amíg vissza nem tér.</p>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={load}>
+          <Button readOnlySafe variant="outline" disabled={pending} onClick={load}>
             Frissítés
           </Button>
           {canEdit && (
@@ -766,6 +766,7 @@ export function DevicesSection({
           <div className="flex items-center gap-2">
             <div className="flex rounded-md border p-0.5">
               <Button
+                readOnlySafe
                 variant={view === "list" ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => setView("list")}
@@ -775,6 +776,7 @@ export function DevicesSection({
                 Lista
               </Button>
               <Button
+                readOnlySafe
                 variant={view === "map" ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => setView("map")}

@@ -1,5 +1,9 @@
+"use client"
+
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
+import { isValidElement } from "react"
+import { READ_ONLY_TITLE, useReadOnly } from "@/components/read-only"
 
 import { cn } from "@/lib/utils"
 
@@ -40,17 +44,30 @@ const buttonVariants = cva(
   }
 )
 
+/** A Button rendered as a link (`render={<a href>}` / `<Link>`) only navigates. */
+function isLink(render: ButtonPrimitive.Props["render"]): boolean {
+  return isValidElement<{ href?: unknown }>(render) && render.props.href !== undefined
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
+  readOnlySafe = false,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> & {
+    /** Still usable in a read-only session: it only shows or navigates, never changes data. */
+    readOnlySafe?: boolean
+  }) {
+  // Read-only sessions (see read-only.tsx): anything that might change data is greyed out.
+  const blocked = useReadOnly() && !readOnlySafe && props.nativeButton !== false && !isLink(props.render)
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      {...(blocked ? { disabled: true, title: READ_ONLY_TITLE } : {})}
     />
   )
 }

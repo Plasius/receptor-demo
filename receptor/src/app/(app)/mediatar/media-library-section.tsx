@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useReadOnly } from "@/components/read-only";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Upload, Play, Info } from "lucide-react";
@@ -77,6 +78,7 @@ function previewUrl(id: string): string {
 }
 
 export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
+  const readOnly = useReadOnly();
   const [pending, startTransition] = useTransition();
   const [isImage, setIsImage] = useState(false);
   const [preview, setPreview] = useState<MediaRow | null>(null);
@@ -153,6 +155,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                 type="file"
                 accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp"
                 required
+                disabled={readOnly}
                 className="max-w-sm"
                 onChange={(e) =>
                   setIsImage(
@@ -388,6 +391,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                         />
                       ) : (
                         <Button
+                          readOnlySafe
                           variant="ghost"
                           size="sm"
                           onClick={() => setPreview(a)}

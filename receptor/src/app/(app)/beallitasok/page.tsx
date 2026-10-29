@@ -8,9 +8,12 @@ import { CompanySettingsForm } from "./company-settings-form";
 import { BackupSection } from "./backup-section";
 import { TwoFactorSection } from "./two-factor-section";
 import { twoFactorEnforced } from "@/server/auth/two-factor";
+import { can } from "@/lib/roles";
 
 export default async function BeallitasokPage() {
-  const actor = await requirePermission("manageSettings");
+  // Viewers (read-only) see the page too; 2FA set-up and the full backup stay admin-only.
+  const actor = await requirePermission("viewAll");
+  const isAdmin = can(actor.role, "manageSettings");
 
   const [me, users, settings] = await Promise.all([
     prisma.user.findUniqueOrThrow({
@@ -29,25 +32,27 @@ export default async function BeallitasokPage() {
   return (
     <div className="space-y-8">
       <PageHeader title={hu.nav.beallitasok} description="Felhasználók, cégadatok és integrációs kulcsok." />
-      <TwoFactorSection
-        enforced={twoFactorEnforced()}
-        totpEnabled={me.totpEnabledAt !== null}
-        recoveryCodesLeft={me._count.recoveryCodes}
-        passkeys={me.passkeys.map((p) => ({
-          id: p.id,
-          name: p.name,
-          createdAt: p.createdAt.toISOString(),
-          lastUsedAt: p.lastUsedAt?.toISOString() ?? null,
-        }))}
-        trustedDevices={me.trustedDevices.map((t) => ({
-          id: t.id,
-          label: t.label,
-          lastUsedAt: t.lastUsedAt.toISOString(),
-          expiresAt: t.expiresAt.toISOString(),
-        }))}
-      />
+      {isAdmin && (
+        <TwoFactorSection
+          enforced={twoFactorEnforced()}
+          totpEnabled={me.totpEnabledAt !== null}
+          recoveryCodesLeft={me._count.recoveryCodes}
+          passkeys={me.passkeys.map((p) => ({
+            id: p.id,
+            name: p.name,
+            createdAt: p.createdAt.toISOString(),
+            lastUsedAt: p.lastUsedAt?.toISOString() ?? null,
+          }))}
+          trustedDevices={me.trustedDevices.map((t) => ({
+            id: t.id,
+            label: t.label,
+            lastUsedAt: t.lastUsedAt.toISOString(),
+            expiresAt: t.expiresAt.toISOString(),
+          }))}
+        />
+      )}
       <CompanySettingsForm settings={settings} />
-      <BackupSection />
+      {isAdmin && <BackupSection />}
       <UsersSection
         users={users.map((u) => ({
           id: u.id,

@@ -77,7 +77,7 @@ export const ROLE_LABELS_HU: Record<Role, string> = {
   admin: "Adminisztrátor",
   finance: "Pénzügy",
   operator: "Operátor",
-  viewer: "Megtekintő",
+  viewer: "Csak olvasás (megtekintő)",
 };
 
 /** Where a login lands: the partner portal for partner accounts, the CMS dashboard otherwise. */

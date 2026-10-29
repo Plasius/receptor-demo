@@ -85,10 +85,10 @@ export function UptimeSection({ rows, history }: { rows: Row[]; history: UptimeV
             </span>
           </CardTitle>
           <div className="flex rounded-md border p-0.5">
-            <Button size="sm" variant={view === "24h" ? "secondary" : "ghost"} onClick={() => setView("24h")}>
+            <Button readOnlySafe size="sm" variant={view === "24h" ? "secondary" : "ghost"} onClick={() => setView("24h")}>
               Utolsó 24 óra
             </Button>
-            <Button size="sm" variant={view === "7d" ? "secondary" : "ghost"} onClick={() => setView("7d")}>
+            <Button readOnlySafe size="sm" variant={view === "7d" ? "secondary" : "ghost"} onClick={() => setView("7d")}>
               7 nap
             </Button>
           </div>

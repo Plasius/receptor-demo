@@ -10,7 +10,7 @@ import { generateOrderPdf, OrderNotAvailableError } from "@/server/orders/order-
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requirePermission("manageCampaigns");
+    await requirePermission("viewAll");
   } catch {
     return NextResponse.json({ error: "Nincs jogosultság." }, { status: 403 });
   }

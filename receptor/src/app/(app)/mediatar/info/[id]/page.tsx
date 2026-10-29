@@ -22,7 +22,7 @@ export default async function InfoScreenPreviewPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePermission("manageMasterData");
+  await requirePermission("viewAll");
   const { id } = await params;
   const sp = await searchParams;
 

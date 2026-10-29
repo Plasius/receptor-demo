@@ -6,7 +6,7 @@ import { readStoredFile } from "@/server/storage/adapter";
 /** GET /api/campaigns/[id]/order/signed — the signed order kept on the campaign. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requirePermission("manageCampaigns");
+    await requirePermission("viewAll");
   } catch {
     return NextResponse.json({ error: "Nincs jogosultság." }, { status: 403 });
   }

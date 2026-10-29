@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth/session";
 import { AppShell } from "@/components/app-shell";
 import { isPartnerRole } from "@/lib/roles";
+import { ReadOnlyProvider } from "@/components/read-only";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -12,6 +13,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Staging runs a copy of production data on the same server; the bar makes
   // it impossible to mistake one for the other (DEPLOY.md §10).
   const staging = process.env.RECEPTOR_ENV === "staging";
+  // Viewers (e.g. management) see every page but change nothing.
+  const readOnly = user.role === "viewer";
   return (
     <>
       {staging && (
@@ -19,7 +22,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           STAGING — tesztkörnyezet, nem az éles rendszer. Számlázás és AI-kinyerés teszt módban.
         </div>
       )}
-      <AppShell user={user}>{children}</AppShell>
+      {readOnly && (
+        <div className="bg-sky-600 px-4 py-1 text-center text-xs font-semibold text-white">
+          Csak megtekintés — mindent láthatsz, de semmit nem tudsz módosítani.
+        </div>
+      )}
+      <ReadOnlyProvider readOnly={readOnly}>
+        <AppShell user={user}>{children}</AppShell>
+      </ReadOnlyProvider>
     </>
   );
 }

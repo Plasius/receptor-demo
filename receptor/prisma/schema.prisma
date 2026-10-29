@@ -45,6 +45,10 @@ model User {
   /// Portal rights, set by the operator on the permission screen.
   canUpload      Boolean  @default(true)
   receivesReport Boolean  @default(false)
+  /// Partner central logins: where the monthly report is e-mailed (operator-set).
+  /// No address, no e-mail — `email` above is only a placeholder for partners.
+  reportEmail    String?
+  reportMails    PartnerReportMail[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -602,6 +606,21 @@ model DeviceUptimeBucket {
 
   @@id([deviceId, bucketStart])
   @@index([bucketStart])
+}
+
+/// One monthly report e-mailed to one partner login — never sent twice.
+model PartnerReportMail {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partnerId String
+  /// YYYY-MM
+  month     String
+  to        String
+  sentAt    DateTime @default(now())
+
+  @@unique([userId, month])
+  @@index([partnerId, month])
 }
 
 /// An alert incident. kind: "offline" (silent beyond the threshold) |

@@ -4,7 +4,7 @@ import { ipHistoryCsv } from "@/server/signage/anti-theft";
 
 /** GET /api/devices/<id>/ip-history — one screen's IP history for the police (CSV). */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const actor = await requirePermission("manageMasterData");
+  const actor = await requirePermission("viewAll");
   const { id } = await ctx.params;
   const result = await ipHistoryCsv(id);
   if (!result) return new Response("Nincs ilyen eszköz.", { status: 404 });

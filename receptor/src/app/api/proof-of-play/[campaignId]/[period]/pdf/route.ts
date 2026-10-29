@@ -14,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ campaignId: string; period: string }> },
 ) {
   try {
-    await requirePermission("manageCampaigns");
+    await requirePermission("viewAll");
   } catch {
     return NextResponse.json({ error: "Nincs jogosultság." }, { status: 403 });
   }

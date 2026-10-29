@@ -17,7 +17,7 @@ import { writeAuditLog } from "@/server/audit/log";
  * SMTP_HOST, or with RECEPTOR_ENV=staging, a mail is only logged.
  */
 
-export type Mail = { to: string[]; subject: string; text: string };
+export type Mail = { to: string[]; subject: string; text: string; attachments?: { filename: string; content: Buffer }[] };
 
 export function mailEnabled(): boolean {
   return Boolean(process.env.SMTP_HOST) && process.env.RECEPTOR_ENV !== "staging";
@@ -52,6 +52,7 @@ export async function sendMail(mail: Mail, entity: { type: string; id: string })
       to,
       subject: mail.subject,
       text: mail.text,
+      attachments: mail.attachments,
     });
     await writeAuditLog({
       userId: null,

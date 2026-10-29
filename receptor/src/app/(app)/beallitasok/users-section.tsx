@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useReadOnly } from "@/components/read-only";
 import { toast } from "sonner";
 import {
   createUserAction,
@@ -50,6 +51,7 @@ type UserRow = {
 };
 
 export function UsersSection({ users }: { users: UserRow[] }) {
+  const readOnly = useReadOnly();
   const [createOpen, setCreateOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
   const [pending, startTransition] = useTransition();
@@ -165,6 +167,7 @@ export function UsersSection({ users }: { users: UserRow[] }) {
                   <Select
                     items={Object.fromEntries(ROLES.map((r) => [r, ROLE_LABELS_HU[r]]))}
                     defaultValue={u.role}
+                    disabled={readOnly}
                     onValueChange={(value: string | null) => value && handleRoleChange(u.id, value as Role)}
                   >
                     <SelectTrigger className="w-40">

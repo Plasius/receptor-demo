@@ -5,7 +5,7 @@ import { listMediaAssets } from "@/server/signage/queries";
 import { MediaLibrarySection } from "./media-library-section";
 
 export default async function MediatarPage() {
-  await requirePermission("manageMasterData");
+  await requirePermission("viewAll");
 
   const assets = await listMediaAssets();
 

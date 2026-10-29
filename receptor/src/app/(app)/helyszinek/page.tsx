@@ -10,7 +10,7 @@ import { LandlordsSection } from "./landlords-section";
 import { NetworksSection } from "./networks-section";
 
 export default async function HelyszinekPage() {
-  await requirePermission("manageMasterData");
+  await requirePermission("viewAll");
 
   const [networkSummaries, locations, frameworkContracts, landlordRows] = await Promise.all([
     getNetworkSummaries(),

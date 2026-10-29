@@ -4,7 +4,7 @@ import { assetRegisterCsv } from "@/server/signage/anti-theft";
 
 /** GET /api/devices/asset-register — every screen's identity for police / insurer (CSV). */
 export async function GET() {
-  const actor = await requirePermission("manageMasterData");
+  const actor = await requirePermission("viewAll");
   const csv = await assetRegisterCsv();
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Export", entityId: "eszkoznyilvantartas" });
   const day = new Date().toISOString().slice(0, 10);

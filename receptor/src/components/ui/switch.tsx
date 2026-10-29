@@ -3,6 +3,7 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
 
 import { cn } from "@/lib/utils"
+import { useReadOnly } from "@/components/read-only"
 
 function Switch({
   className,
@@ -11,6 +12,7 @@ function Switch({
 }: SwitchPrimitive.Root.Props & {
   size?: "sm" | "default"
 }) {
+  const readOnly = useReadOnly()
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
@@ -20,6 +22,7 @@ function Switch({
         className
       )}
       {...props}
+      {...(readOnly ? { disabled: true } : {})}
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"

@@ -64,7 +64,7 @@ const NAV_SECTIONS = [
       // Kampányok also carries Foglaltság (calendar) as a tab; Helyszínek also
       // carries Bérbeadók — folded in as tabs, not separate nav entries.
       { href: "/kampanyok", label: hu.nav.kampanyok, icon: Megaphone, permission: null },
-      { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "manageMasterData" },
+      { href: "/helyszinek", label: hu.nav.helyszinek, icon: Building2, permission: "viewAll" },
     ],
   },
   {
@@ -76,13 +76,13 @@ const NAV_SECTIONS = [
       { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
       { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
       { href: "/kampany-szamlazas", label: hu.nav.kampanySzamlazas, icon: CircleDollarSign, permission: null },
-      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "manageFinance" },
+      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "viewAll" },
     ],
   },
   {
     label: "CMS",
     items: [
-      { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "manageMasterData" },
+      { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "viewAll" },
       // Eszközök and Eszköztípusok live as tabs on Lejátszók (runtime state,
       // inventory/CAPEX, and device-type formats are the same screens, just
       // different views); Hálózatok lives as a tab on Helyszínek (a network
@@ -90,15 +90,15 @@ const NAV_SECTIONS = [
       // menu ever needed to reference lives right there already).
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
       // Partner networks: partners, their portal logins and permissions, upload monitoring.
-      { href: "/partnerek", label: hu.nav.partnerek, icon: Handshake, permission: "manageSettings" },
+      { href: "/partnerek", label: hu.nav.partnerek, icon: Handshake, permission: "viewAll" },
     ],
   },
   {
     label: "Rendszer",
     items: [
-      { href: "/audit-naplo", label: hu.nav.auditNaplo, icon: ClipboardList, permission: "manageSettings" },
-      { href: "/reklamado", label: hu.nav.reklamado, icon: Percent, permission: "manageSettings" },
-      { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "manageSettings" },
+      { href: "/audit-naplo", label: hu.nav.auditNaplo, icon: ClipboardList, permission: "viewAll" },
+      { href: "/reklamado", label: hu.nav.reklamado, icon: Percent, permission: "viewAll" },
+      { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "viewAll" },
     ],
   },
 ] as const;
@@ -167,7 +167,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
               <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role as Role]}</p>
             </div>
             <form action={logoutAction}>
-              <Button variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
+              <Button readOnlySafe variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
                 <LogOut className="size-4" />
               </Button>
             </form>
@@ -178,7 +178,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
         <header className="flex h-16 items-center justify-between border-b bg-background px-4 md:hidden">
           <span className="text-lg font-semibold">{hu.app.name}</span>
           <form action={logoutAction}>
-            <Button variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
+            <Button readOnlySafe variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
               <LogOut className="size-4" />
             </Button>
           </form>
