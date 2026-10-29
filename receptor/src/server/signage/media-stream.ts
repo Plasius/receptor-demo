@@ -1,7 +1,6 @@
 import "server-only";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 
 /** The fields of a MediaAsset needed to serve its bytes. */
@@ -25,6 +24,58 @@ export type StreamableAsset = {
  * Content is addressed by hash, so a given id's bytes never change — hence the
  * immutable cache header and the ETag being the content hash itself.
  */
+/**
+ * A file (or byte range) as a web stream that tolerates the client hanging
+ * up. `Readable.toWeb` throws ERR_INVALID_STATE ("Controller is already
+ * closed") as an uncaught exception when a player drops mid-download — common
+ * on 4G — so this wraps the file stream by hand: backpressure via pause/resume,
+ * and a cancel simply destroys the file stream.
+ */
+export function fileToWebStream(path: string, range?: { start: number; end: number }): ReadableStream<Uint8Array> {
+  const file = createReadStream(path, { ...range, highWaterMark: 256 * 1024 });
+  let done = false;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      file.on("data", (chunk) => {
+        if (done) return;
+        try {
+          controller.enqueue(new Uint8Array(chunk as Buffer));
+        } catch {
+          done = true;
+          file.destroy();
+          return;
+        }
+        if ((controller.desiredSize ?? 1) <= 0) file.pause();
+      });
+      file.on("end", () => {
+        if (done) return;
+        done = true;
+        try {
+          controller.close();
+        } catch {
+          /* already closed by a cancel */
+        }
+      });
+      file.on("error", (e) => {
+        if (done) return;
+        done = true;
+        try {
+          controller.error(e);
+        } catch {
+          /* already closed */
+        }
+      });
+    },
+    pull() {
+      if (!done) file.resume();
+    },
+    cancel() {
+      done = true;
+      file.destroy();
+    },
+  });
+}
+
 export async function streamMediaAsset(req: Request, asset: StreamableAsset): Promise<NextResponse> {
   const etag = `"${asset.contentHash}"`;
   if (req.headers.get("if-none-match") === etag) {
@@ -61,7 +112,7 @@ export async function streamMediaAsset(req: Request, asset: StreamableAsset): Pr
       return new NextResponse(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
     }
 
-    const stream = Readable.toWeb(createReadStream(asset.storagePath, { start, end })) as ReadableStream;
+    const stream = fileToWebStream(asset.storagePath, { start, end });
     return new NextResponse(stream, {
       status: 206,
       headers: {
@@ -72,7 +123,7 @@ export async function streamMediaAsset(req: Request, asset: StreamableAsset): Pr
     });
   }
 
-  const stream = Readable.toWeb(createReadStream(asset.storagePath)) as ReadableStream;
+  const stream = fileToWebStream(asset.storagePath);
   return new NextResponse(stream, {
     status: 200,
     headers: { ...baseHeaders, "Content-Length": String(size) },

@@ -1,9 +1,8 @@
-import { createReadStream } from "node:fs";
-import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { createFullBackup, BackupFailedError } from "@/server/backup/service";
+import { fileToWebStream } from "@/server/signage/media-stream";
 
 /**
  * GET /api/backup/full
@@ -26,7 +25,7 @@ export async function GET() {
     const backup = await createFullBackup();
     await writeAuditLog({ userId: actor.id, action: "create", entityType: "Backup", entityId: backup.filename });
 
-    const stream = Readable.toWeb(createReadStream(backup.path)) as ReadableStream;
+    const stream = fileToWebStream(backup.path);
     return new NextResponse(stream, {
       status: 200,
       headers: {
