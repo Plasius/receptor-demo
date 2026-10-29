@@ -8,9 +8,12 @@ vi.mock("@/server/signage/asn", () => ({
     if (!ip) return null;
     if (ip.startsWith("84.")) return { asn: 5483, provider: "Magyar Lumen" };
     if (ip.startsWith("37.")) return { asn: 21334, provider: "Vodafone Magyarorszag" };
+    if (ip.startsWith("85.")) return { asn: 9999, provider: "Magyar Lumen" }; // same company, other ASN
+    if (ip.startsWith("99.") && providerReady) return { asn: 5483, provider: "Magyar Lumen" };
     return null;
   },
 }));
+let providerReady = false;
 const mails: { to: string[]; subject: string; text: string }[] = [];
 vi.mock("@/server/mail/send", () => ({
   mailEnabled: () => true,
@@ -76,6 +79,25 @@ describe("stolen-screen alert", () => {
     // Every IP stretch is kept with its times (the police trail).
     const sessions = await prisma.deviceIpSession.findMany({ where: { deviceId: d.id }, orderBy: { firstAt: "asc" } });
     expect(sessions.map((s) => s.ip)).toEqual(["84.1.1.1", "84.9.9.9", "37.5.5.5", "37.5.5.6"]);
+  });
+
+  it("treats another ASN of the same company as home", async () => {
+    const d = await device();
+    await trackNetwork(d.id, "84.1.1.1", "cellular", new Date("2026-10-29T10:00:00Z"));
+    await trackNetwork(d.id, "85.1.1.1", "cellular", new Date("2026-10-29T10:05:00Z"));
+    expect(await prisma.deviceAlert.count({ where: { deviceId: d.id } })).toBe(0);
+  });
+
+  it("learns the baseline later if the provider was unknown at the first heartbeat", async () => {
+    const d = await device();
+    providerReady = false;
+    await trackNetwork(d.id, "99.1.1.1", "ethernet", new Date("2026-10-29T10:00:00Z"));
+    expect(await prisma.deviceNetworkSeen.count({ where: { deviceId: d.id } })).toBe(0);
+    providerReady = true;
+    await trackNetwork(d.id, "99.1.1.1", "ethernet", new Date("2026-10-29T10:06:00Z"));
+    expect(await prisma.deviceNetworkSeen.findMany({ where: { deviceId: d.id } })).toMatchObject([{ asn: 5483 }]);
+    await trackNetwork(d.id, "37.1.1.1", "wifi", new Date("2026-10-29T10:07:00Z"));
+    expect(await prisma.deviceAlert.count({ where: { deviceId: d.id } })).toBe(1);
   });
 
   it("never touches device credentials", async () => {

@@ -83,7 +83,14 @@ export async function trackNetwork(deviceId: string, ip: string | null, networkT
     const last = await prisma.deviceIpSession.findFirst({ where: { deviceId }, orderBy: { lastAt: "desc" } });
     if (last && last.ip === ip) {
       if (now.getTime() - last.lastAt.getTime() >= IP_TOUCH_MS) {
-        await prisma.deviceIpSession.update({ where: { id: last.id }, data: { lastAt: now } });
+        // No provider yet (e.g. the IP came in before the database finished
+        // downloading at start-up): try again, then check it as a new IP would be.
+        const provider = last.provider ? null : await lookupProvider(ip);
+        await prisma.deviceIpSession.update({
+          where: { id: last.id },
+          data: { lastAt: now, ...(provider ? { asn: provider.asn, provider: provider.provider } : {}) },
+        });
+        if (provider) await checkProvider(deviceId, ip, networkType, provider, now);
       }
       return;
     }
@@ -106,7 +113,8 @@ async function checkProvider(
   now: Date,
 ): Promise<void> {
   const known = await prisma.deviceNetworkSeen.findMany({ where: { deviceId } });
-  if (known.length === 0 || known.some((k) => k.asn === provider.asn)) {
+  // Same ASN, or the same company under another ASN (carriers renumber), is home.
+  if (known.length === 0 || known.some((k) => k.asn === provider.asn || k.provider === provider.provider)) {
     // The first provider a screen is seen on becomes its baseline.
     await prisma.deviceNetworkSeen.upsert({
       where: { deviceId_asn: { deviceId, asn: provider.asn } },
