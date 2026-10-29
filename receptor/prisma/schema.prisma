@@ -560,6 +560,17 @@ model Device {
   volumeRequestPercent  Int?
   volumeRequestedAt     DateTime?
 
+  // ── Anti-theft (docs/plan-anti-theft.md) ──────────────────────────────
+  /// Hardware identity as the player reports it (heartbeat `hardware`) — the
+  /// asset register for police / insurer. Display only, never compared.
+  hwSerial     String?
+  hwWifiMac    String?
+  hwEthMac     String?
+  hwModel      String?
+  hwReportedAt DateTime?
+  /// Set by the operator ("Lopás"); its IP history is then kept for good.
+  theftReportedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -571,6 +582,10 @@ model Device {
   @@index([locationId])
   @@index([deviceTypeId])
   uptimeBuckets              DeviceUptimeBucket[]
+  alerts                     DeviceAlert[]
+  networksSeen               DeviceNetworkSeen[]
+  ipSessions                 DeviceIpSession[]
+  events                     DeviceEvent[]
 }
 
 /// Napi lebontású, eszközönkénti kiszolgált bájtszám a lejátszó média-
@@ -587,6 +602,77 @@ model DeviceUptimeBucket {
 
   @@id([deviceId, bucketStart])
   @@index([bucketStart])
+}
+
+/// An alert incident. kind: "offline" (silent beyond the threshold) |
+/// "foreign_network" (heartbeat from a provider the screen never used).
+/// resolution: "back_online" | "accepted" | "theft" | null while open.
+model DeviceAlert {
+  id           String    @id @default(cuid())
+  deviceId     String
+  device       Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  kind         String
+  openedAt     DateTime  @default(now())
+  /// offline: the last heartbeat before the silence.
+  silentSince  DateTime?
+  ip           String?
+  asn          Int?
+  provider     String?
+  networkType  String?
+  mailedAt     DateTime?
+  closedAt     DateTime?
+  resolution   String?
+  resolvedById String?
+
+  @@index([deviceId, kind, closedAt])
+  @@index([closedAt])
+}
+
+/// The providers (ASNs) a screen normally reports from — its baseline.
+model DeviceNetworkSeen {
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  asn         Int
+  provider    String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@id([deviceId, asn])
+}
+
+/// Which public IP a screen used from when to when (one row per stretch on
+/// one IP). Kept 90 days; forever for a screen marked stolen.
+model DeviceIpSession {
+  id          String   @id @default(cuid())
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  ip          String
+  asn         Int?
+  provider    String?
+  networkType String?
+  firstAt     DateTime
+  lastAt      DateTime
+
+  @@index([deviceId, lastAt])
+  @@index([lastAt])
+}
+
+/// Tamper log as the player reports it (heartbeat `events`). No alerts.
+/// type: boot | shutdown_clean | power_loss | usb_attached | pin_ok | pin_failed (others kept as-is).
+model DeviceEvent {
+  id         String   @id @default(cuid())
+  deviceId   String
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  /// The player's own id for the event — dedupes resends.
+  eventId    String
+  type       String
+  at         DateTime
+  detail     String?
+  receivedAt DateTime @default(now())
+
+  @@unique([deviceId, eventId])
+  @@index([deviceId, at])
+  @@index([at])
 }
 
 model DeviceBandwidthLog {

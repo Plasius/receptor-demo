@@ -12,6 +12,11 @@ export const SETTING_KEYS = [
   "szamlazzhu.agentKey",
   "info.openWeatherApiKey",
   "info.bkkApiKey",
+  // Anti-theft alerts (Lejátszók → Lopásvédelem)
+  "alerts.offlineMinutes",
+  "alerts.quietFrom",
+  "alerts.quietTo",
+  "alerts.recipients",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

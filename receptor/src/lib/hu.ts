@@ -167,6 +167,8 @@ export const hu = {
       login_failed: "Sikertelen belépés",
       reveal_password: "Jelszó megtekintése",
       "2fa_failed": "Sikertelen második lépés",
+      mail_sent: "E-mail elküldve",
+      alert: "Riasztás",
     } as Record<string, string>,
   },
   deadline: {

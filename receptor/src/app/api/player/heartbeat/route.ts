@@ -10,6 +10,7 @@ import {
   SCREENSHOT_HEIGHT_PX,
 } from "@/server/signage/queries";
 import { recordHeartbeat } from "@/server/signage/uptime";
+import { recordDeviceEvents, recordHardware, trackNetwork } from "@/server/signage/anti-theft";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -48,11 +49,12 @@ export async function POST(req: Request) {
   const now = new Date();
   const clockOffsetSec = h.sentAt ? Math.round((now.getTime() - new Date(h.sentAt).getTime()) / 1000) : null;
 
+  const ip = clientIpFrom(req);
   const updated = await prisma.device.update({
     where: { id: device.id },
     data: {
       lastSeenAt: now,
-      lastSeenIp: clientIpFrom(req),
+      lastSeenIp: ip,
       playerAppVersion: h.appVersion ?? undefined,
       lastPlaylistVersion: h.playlistVersion ?? undefined,
       lastClockOffsetSec: clockOffsetSec,
@@ -68,6 +70,10 @@ export async function POST(req: Request) {
 
   // Uptime history (Lejátszók): this 5-minute block had a heartbeat.
   await recordHeartbeat(device.id, now);
+  // Anti-theft: IP history + stolen-screen alert, asset register, tamper log.
+  await trackNetwork(device.id, ip, h.networkType ?? null, now);
+  if (h.hardware) await recordHardware(device.id, h.hardware, now);
+  const acceptedEventIds = h.events ? await recordDeviceEvents(device.id, h.events) : undefined;
 
   // The player confirms a volume command by echoing its requestId; only the
   // currently pending one is cleared, so a stale echo never cancels a newer command.
@@ -116,5 +122,6 @@ export async function POST(req: Request) {
     nextHeartbeatSeconds: NEXT_HEARTBEAT_SECONDS,
     playlistVersion,
     commands,
+    ...(acceptedEventIds ? { acceptedEventIds } : {}),
   });
 }

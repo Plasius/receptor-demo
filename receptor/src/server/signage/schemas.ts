@@ -40,6 +40,27 @@ export const heartbeatRequestSchema = z.object({
   audioPercent: z.coerce.number().int().min(0).max(100).optional(),
   /** The last setVolume command the player applied; clears the pending command when it matches. */
   appliedVolumeRequestId: z.string().max(100).optional(),
+  /** Asset register (anti-theft): hardware identity, sent at boot and once a day. */
+  hardware: z
+    .object({
+      serial: z.string().max(64).optional(),
+      wifiMac: z.string().max(64).optional(),
+      ethMac: z.string().max(64).optional(),
+      model: z.string().max(64).optional(),
+    })
+    .optional(),
+  /** Tamper log (anti-theft): resent until the response lists the id in acceptedEventIds. */
+  events: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100),
+        type: z.string().min(1).max(40),
+        at: z.string().datetime(),
+        detail: z.string().max(200).optional(),
+      }),
+    )
+    .max(200)
+    .optional(),
 });
 
 export const playLogEntrySchema = z.object({

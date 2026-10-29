@@ -217,6 +217,18 @@ describe("POST /api/player/heartbeat", () => {
   });
 
 
+  it("stores the asset register and tamper events, acknowledging the events", async () => {
+    const { secret, device } = await registeredDevice();
+    const events = [{ id: "ev-1", type: "power_loss", at: "2026-10-29T08:00:00Z" }];
+    const res = await heartbeat(post(`${BASE}/heartbeat`, { hardware: { serial: "SN-1", ethMac: "AA:00:00:00:00:01" }, events }, secret));
+    expect((await res.json()).acceptedEventIds).toEqual(["ev-1"]);
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after).toMatchObject({ hwSerial: "SN-1", hwEthMac: "aa:00:00:00:00:01" });
+    expect(await prisma.deviceEvent.count({ where: { deviceId: device.id } })).toBe(1);
+    // Older players send neither field and get no acceptedEventIds.
+    expect((await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json()).acceptedEventIds).toBeUndefined();
+  });
+
   it("records liveness and self-reported health", async () => {
     const { secret, device } = await registeredDevice();
     const res = await heartbeat(

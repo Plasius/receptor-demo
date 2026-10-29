@@ -6,6 +6,8 @@ import { enqueueJob } from "@/server/jobs/queue";
 import { logger } from "@/server/logger";
 import { enqueueRenditionJob } from "@/server/signage/renditions";
 import { purgeUptimeHistory } from "@/server/signage/uptime";
+import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/anti-theft";
+import { refreshAsnDatabase } from "@/server/signage/asn";
 
 const MAX_BATCH = 10;
 
@@ -151,6 +153,20 @@ export function startScheduler(): void {
   cron.schedule("17 * * * *", () => {
     purgeUptimeHistory().catch((e) => logger.error({ err: e }, "üzemidő-előzmény takarítási hiba"));
   });
+
+  // Anti-theft: went-dark e-mails every 5 minutes; IP history / tamper log
+  // retention hourly; the offline IP → provider database checked daily
+  // (downloaded when missing or older than ~a month, also right at start).
+  cron.schedule("*/5 * * * *", () => {
+    checkOfflineDevices().catch((e) => logger.error({ err: e }, "lopásvédelem: kiesés-ellenőrzési hiba"));
+  });
+  cron.schedule("23 * * * *", () => {
+    purgeAntiTheftHistory().catch((e) => logger.error({ err: e }, "lopásvédelem: takarítási hiba"));
+  });
+  cron.schedule("40 4 * * *", () => {
+    refreshAsnDatabase().catch((e) => logger.error({ err: e }, "ASN adatbázis frissítési hiba"));
+  });
+  refreshAsnDatabase().catch((e) => logger.error({ err: e }, "ASN adatbázis frissítési hiba"));
 
   cron.schedule("0 3 * * *", () => {
     checkRecurringCosts().catch((e) => logger.error({ err: e }, "ismétlődő költség ellenőrzési hiba"));

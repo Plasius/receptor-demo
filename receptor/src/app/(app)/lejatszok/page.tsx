@@ -11,6 +11,9 @@ import { DevicesSection } from "./devices-section";
 import { DeviceTypesSection } from "./device-types-section";
 import { UptimeSection } from "./uptime-section";
 import { getUptimeHistory } from "@/server/signage/uptime";
+import { AntiTheftSection } from "./anti-theft-section";
+import { EVENT_LABELS, getAntiTheftView } from "@/server/signage/anti-theft";
+import { mailEnabled } from "@/server/mail/send";
 
 export default async function LejatszokPage() {
   const user = await requireUser();
@@ -36,7 +39,22 @@ export default async function LejatszokPage() {
   ]);
 
   const playersById = new Map(players.map((p) => [p.id, p]));
-  const uptime = await getUptimeHistory(devicesRaw.map((d) => d.id), now);
+  const [uptime, antiTheft] = await Promise.all([getUptimeHistory(devicesRaw.map((d) => d.id), now), getAntiTheftView()]);
+  const iso = (d: Date | null) => (d ? d.toISOString() : null);
+  const alertRow = (a: (typeof antiTheft.openAlerts)[number]) => ({
+    id: a.id,
+    deviceId: a.deviceId,
+    assetId: a.device.assetId,
+    locationName: a.device.location.name,
+    kind: a.kind,
+    openedAt: a.openedAt.toISOString(),
+    silentSince: iso(a.silentSince),
+    ip: a.ip,
+    provider: a.provider,
+    mailedAt: iso(a.mailedAt),
+    closedAt: iso(a.closedAt),
+    resolution: a.resolution,
+  });
 
   const devices = devicesRaw.map((d) => {
     const runtime = playersById.get(d.id)!;
@@ -104,6 +122,14 @@ export default async function LejatszokPage() {
         <TabsList>
           <TabsTrigger value="lejatszok">{hu.nav.lejatszok}</TabsTrigger>
           <TabsTrigger value="uzemido">Üzemidő</TabsTrigger>
+          <TabsTrigger value="lopasvedelem">
+            Lopásvédelem
+            {antiTheft.openAlerts.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-white">
+                {antiTheft.openAlerts.length}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="eszkoztipusok">{hu.nav.eszkoztipusok}</TabsTrigger>
         </TabsList>
 
@@ -132,6 +158,51 @@ export default async function LejatszokPage() {
               locationName: d.location.name,
               networkName: d.location.network.name,
             }))}
+          />
+        </TabsContent>
+
+        <TabsContent value="lopasvedelem" className="pt-4">
+          <AntiTheftSection
+            canEdit={canEdit}
+            canSettings={can(user.role, "manageSettings")}
+            view={{
+              openAlerts: antiTheft.openAlerts.map(alertRow),
+              recentAlerts: antiTheft.recentAlerts.map(alertRow),
+              devices: antiTheft.devices.map((d) => ({
+                id: d.id,
+                assetId: d.assetId,
+                locationName: d.location.name,
+                hwSerial: d.hwSerial,
+                hwWifiMac: d.hwWifiMac,
+                hwEthMac: d.hwEthMac,
+                hwModel: d.hwModel,
+                hwReportedAt: iso(d.hwReportedAt),
+                theftReportedAt: iso(d.theftReportedAt),
+                providers: d.networksSeen.map((n) => n.provider),
+                ipSessions: d.ipSessions.map((s) => ({
+                  ip: s.ip,
+                  provider: s.provider,
+                  networkType: s.networkType,
+                  firstAt: s.firstAt.toISOString(),
+                  lastAt: s.lastAt.toISOString(),
+                })),
+              })),
+              events: antiTheft.events.map((e) => ({
+                id: e.id,
+                assetId: e.device.assetId,
+                type: e.type,
+                label: EVENT_LABELS[e.type] ?? e.type,
+                at: e.at.toISOString(),
+                detail: e.detail,
+              })),
+              settings: {
+                offlineMinutes: antiTheft.settings.offlineMinutes,
+                quietFrom: antiTheft.settings.quietFrom ?? "",
+                quietTo: antiTheft.settings.quietTo ?? "",
+                recipients: antiTheft.settings.recipients.join(", "),
+              },
+              mailEnabled: mailEnabled(),
+            }}
           />
         </TabsContent>
 
