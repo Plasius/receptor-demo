@@ -299,7 +299,9 @@ fi
 szakasz "9. Újraindítás és ellenőrzés"
 if [[ "$HIBAK" -eq 0 ]]; then
   IP="${SERIAL%:*}"
-  sh_ "reboot" >/dev/null 2>&1 || true
+  # `svc power reboot`, nem a puszta `reboot`: az Android rendes leállítása, így a lejátszó
+  # tiszta leállást naplóz (shutdown_clean), nem áramszünetet (power_loss).
+  sh_ "svc power reboot" >/dev/null 2>&1 || true
   echo "  újraindítás… (kb. 1 perc)"
   sleep 40
   UJRA=""
