@@ -9,6 +9,16 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — failed plays are not delivery):**
+
+- `errorCount` is the number of the hour's `playCount` plays that failed on screen — a decoder
+  error, or (player 0.2.97+) a video slot that ran ≥3 s while the player advanced <0.5 s
+  (`NOTHING_RENDERED`). Receptor now counts **`playCount − errorCount`** as delivered in the 97%
+  guarantee, the monthly rollup / proof-of-play PDF and the partner report (`playedMs` reduced in
+  the same proportion). The raw row is stored unchanged as evidence.
+- `lastPlaybackError` is free text, shown as-is (it is the player's last anomaly since the app
+  started — e.g. `DECODER_ERROR: …`, `NOTHING_RENDERED: …`); Receptor keeps no prefix list.
+
 **2026-10-30 (not breaking — connection watchdog report, player v94+):**
 
 - New optional heartbeat field `connectivityRebootAt` (UTC ISO): when the player's connection

@@ -5,6 +5,7 @@ import {
   listPlayers,
   listMediaAssets,
   getCampaignDeliveryForMonth,
+  computeCampaignNetworkAggregates,
   recordDeviceBandwidth,
   getDeviceBandwidthUsage,
 } from "@/server/signage/queries";
@@ -271,6 +272,31 @@ describe("getCampaignDeliveryForMonth (FM-03: 97% guarantee)", () => {
     expect(row.deliveredPlays).toBe(43_200);
     expect(row.deliveryRatio).toBe(1);
     expect(row.belowGuarantee).toBe(false);
+  });
+
+  it("never counts failed plays (errorCount) as delivered — a black screen is not delivery", async () => {
+    const { campaign, network, devices } = await septemberCampaign(1);
+    await prisma.playLog.create({
+      data: {
+        deviceId: devices[0].id,
+        networkId: network.id,
+        campaignId: campaign.id,
+        slotIndex: 0,
+        hourStart: d("2026-09-15"),
+        playCount: 43_200,
+        playedMs: 432_000_000,
+        errorCount: 3_000, // e.g. a stuck decoder: the slot ran, nothing was on screen
+      },
+    });
+
+    const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
+    expect(row.deliveredPlays).toBe(40_200);
+    expect(row.belowGuarantee).toBe(true);
+    const [agg] = (await computeCampaignNetworkAggregates(september.start, september.end)).filter(
+      (a) => a.campaignId === campaign.id,
+    );
+    expect(agg.playCount).toBe(40_200);
+    expect(agg.playedMs).toBe(402_000_000);
   });
 
   it("flags a shortfall below 97% — the threshold that triggers pro-rata fee loss", async () => {

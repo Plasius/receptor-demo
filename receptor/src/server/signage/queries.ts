@@ -67,6 +67,23 @@ export function computeExpectedPlayCount(params: {
   return Math.round(playsPerHourPerSlot * hours * deviceCount);
 }
 
+/**
+ * What actually reached the screen from summed play-log rows. A play the
+ * player marked as failed (errorCount — a decoder error, or since player
+ * 0.2.97 a slot where nothing rendered) is never delivery, so it is taken off
+ * playCount; playedMs is reduced in the same proportion (a row is a whole hour
+ * and does not say how long each failed play ran).
+ */
+export function deliveredFromSums(sum: { playCount: number | null; errorCount: number | null; playedMs?: number | null }): {
+  plays: number;
+  playedMs: number;
+} {
+  const plays = sum.playCount ?? 0;
+  const good = Math.max(0, plays - (sum.errorCount ?? 0));
+  const ms = sum.playedMs ?? 0;
+  return { plays: good, playedMs: plays > 0 ? Math.round((ms * good) / plays) : 0 };
+}
+
 /** playCount / expectedPlayCount, clamped so a missing expectation never yields Infinity. */
 export function computeDeliveryRatio(playCount: number, expectedPlayCount: number): number {
   if (expectedPlayCount <= 0) return 0;
@@ -835,11 +852,11 @@ export async function getCampaignDeliveryForMonth(
   const delivered = await prisma.playLog.groupBy({
     by: ["campaignId"],
     where: { campaignId: { not: null }, hourStart: { gte: monthStart, lt: monthEnd } },
-    _sum: { playCount: true },
+    _sum: { playCount: true, errorCount: true },
   });
   const deliveredByCampaign = new Map<string, number>();
   for (const row of delivered) {
-    if (row.campaignId) deliveredByCampaign.set(row.campaignId, row._sum.playCount ?? 0);
+    if (row.campaignId) deliveredByCampaign.set(row.campaignId, deliveredFromSums(row._sum).plays);
   }
 
   // Not "active" but "not cancelled": a campaign closed after it ran still
@@ -911,7 +928,7 @@ export async function computeCampaignNetworkAggregates(
   const delivered = await prisma.playLog.groupBy({
     by: ["campaignId", "networkId"],
     where: { campaignId: { not: null }, hourStart: { gte: monthStart, lt: monthEnd } },
-    _sum: { playCount: true, playedMs: true },
+    _sum: { playCount: true, playedMs: true, errorCount: true },
   });
 
   // Not "active" but "not cancelled": a campaign closed after it ran still
@@ -961,8 +978,9 @@ export async function computeCampaignNetworkAggregates(
       campaignId: row.campaignId,
       networkId: row.networkId,
       expectedPlayCount: existing?.expectedPlayCount ?? 0,
-      playCount: row._sum.playCount ?? 0,
-      playedMs: row._sum.playedMs ?? 0,
+      // Failed plays (errorCount) are not delivery — see deliveredFromSums.
+      playCount: deliveredFromSums(row._sum).plays,
+      playedMs: deliveredFromSums(row._sum).playedMs,
       deliveryRatio: 0,
       deviceCount: existing?.deviceCount ?? (await countActiveDevices(row.networkId)),
     });

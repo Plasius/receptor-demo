@@ -88,10 +88,17 @@ export function PhoneHome({
     () =>
       registered
         .map((d) => ({ d, state: pinState(d) }))
-        .sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.d.assetId.localeCompare(b.d.assetId)),
+        .sort(
+          (a, b) =>
+            ORDER[a.state] - ORDER[b.state] ||
+            Number(Boolean(b.d.lastPlaybackError)) - Number(Boolean(a.d.lastPlaybackError)) ||
+            a.d.assetId.localeCompare(b.d.assetId),
+        ),
     [registered],
   );
-  const problems = rows.filter((r) => r.state !== "ok");
+  // A playback error counts as a problem even when the screen is online and up to date
+  // (DEMO-07-1, 2026-10-30: online, "naprakész", but black on every video slot).
+  const problems = rows.filter((r) => r.state !== "ok" || r.d.lastPlaybackError);
   const shown = onlyProblems ? problems : rows;
 
   return (
@@ -157,6 +164,11 @@ export function PhoneHome({
                   <p>{ago(d.lastSeenAt, now)}</p>
                 </div>
               </div>
+              {d.lastPlaybackError && (
+                <p className="text-xs font-medium break-all text-destructive">
+                  Lejátszási hiba: {d.lastPlaybackError} — nézz rá képernyőképpel
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {d.playerAppVersion ? `v${d.playerAppVersion}` : "—"}
                 {" · "}hang {d.audioPercent ?? "—"}%{" · "}fény {d.brightnessPercent ?? "—"}%
