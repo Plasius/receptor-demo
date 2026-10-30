@@ -34,6 +34,8 @@ data class HeartbeatRequest(
     val brightnessPercent: Int? = null,
     /** The last `setBrightness` command applied; the server stops re-sending it once echoed. */
     val appliedBrightnessRequestId: String? = null,
+    /** The last `reboot` command carried out — echoed after the unit is back, from storage. */
+    val appliedRebootRequestId: String? = null,
 )
 
 @Serializable

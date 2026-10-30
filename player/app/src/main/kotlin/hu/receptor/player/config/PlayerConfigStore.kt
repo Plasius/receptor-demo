@@ -75,6 +75,26 @@ class PlayerConfigStore(context: Context) {
             else prefs.edit().putInt(KEY_BRIGHTNESS, value.coerceIn(10, 100)).apply()
         }
 
+    /**
+     * The last remote `reboot` carried out. Stored before rebooting — synchronously — because
+     * the server repeats the command until the unit echoes this id, and a unit that forgot it
+     * across the reboot would reboot again on every heartbeat.
+     */
+    val appliedRebootRequestId: String?
+        get() = prefs.getString(KEY_REBOOT_ID, null)
+
+    /** Set when a remote reboot starts; the next start checks for an update early. */
+    val updateCheckAfterReboot: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_AFTER_REBOOT, false)
+
+    fun recordRemoteReboot(requestId: String) {
+        prefs.edit().putString(KEY_REBOOT_ID, requestId).putBoolean(KEY_UPDATE_AFTER_REBOOT, true).commit()
+    }
+
+    fun clearUpdateCheckAfterReboot() {
+        prefs.edit().remove(KEY_UPDATE_AFTER_REBOOT).apply()
+    }
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -98,6 +118,8 @@ class PlayerConfigStore(context: Context) {
         const val KEY_ESCAPE_PIN = "escapePinHash"
         const val KEY_AUDIO = "audioVolumePercent"
         const val KEY_BRIGHTNESS = "brightnessPercent"
+        const val KEY_REBOOT_ID = "appliedRebootRequestId"
+        const val KEY_UPDATE_AFTER_REBOOT = "updateCheckAfterReboot"
         const val DEFAULT_AUDIO_PERCENT = 0
     }
 }

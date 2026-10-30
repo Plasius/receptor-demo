@@ -316,6 +316,7 @@ class SyncCoordinator(
             appliedVolumeRequestId = status.appliedVolumeRequestId(),
             brightnessPercent = status.brightnessPercent(),
             appliedBrightnessRequestId = status.appliedBrightnessRequestId(),
+            appliedRebootRequestId = status.appliedRebootRequestId(),
         )
 
         return api.heartbeat(request).fold(

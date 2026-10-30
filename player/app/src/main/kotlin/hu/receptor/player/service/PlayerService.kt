@@ -186,6 +186,16 @@ class PlayerService : Service() {
             )
             UpdateTrigger.coordinator = updater
             updater.start(scope)
+            // After a remote reboot, check about a minute in (network up) instead of 5–35.
+            val config = PlayerConfigStore(storage)
+            if (config.updateCheckAfterReboot) {
+                config.clearUpdateCheckAfterReboot()
+                scope.launch {
+                    delay(UPDATE_CHECK_AFTER_REBOOT_MS)
+                    log.i(TAG, "Checking for an update after the remote reboot")
+                    updater.checkNow()
+                }
+            }
             log.i(TAG, "Self-update on: $manifestUrl")
         } catch (e: Exception) {
             log.e(TAG, "Self-update failed to start; playing on", e)
@@ -353,7 +363,7 @@ class PlayerService : Service() {
             .atZone(java.time.ZoneId.of(hu.receptor.player.kiosk.KioskController.FLEET_TIME_ZONE))
         val deviceId = runCatching { secretsLazy.get().deviceId() }.getOrNull()
         if (scheduledRestart.shouldReboot(local.hour * 60 + local.minute, android.os.SystemClock.elapsedRealtime(), deviceId)) {
-            scheduledRestart.rebootDevice()
+            scheduledRestart.rebootDevice("Scheduled daily reboot")
         }
     }
 
@@ -479,6 +489,9 @@ class PlayerService : Service() {
             )
         }.getOrNull()
         override fun appliedBrightnessRequestId(): String? = lastBrightnessRequestId
+        override fun appliedRebootRequestId(): String? = runCatching {
+            PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).appliedRebootRequestId
+        }.getOrNull()
     }
 
     @Volatile private var lastBrightnessRequestId: String? = null
@@ -511,6 +524,20 @@ class PlayerService : Service() {
                 hu.receptor.player.kiosk.KioskController(this).applyBrightness(cmd.percent)
                 lastBrightnessRequestId = cmd.requestId
                 log.i(TAG, "Brightness set to ${cmd.percent}% from Receptor (${cmd.requestId})")
+            }
+        commands.filterIsInstance<hu.receptor.player.data.network.dto.PlayerCommand.Reboot>()
+            .lastOrNull()
+            ?.let { cmd ->
+                val config = PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this))
+                // Already done: the server keeps sending it until this heartbeat's echo lands.
+                if (cmd.requestId == config.appliedRebootRequestId) return@let
+                // Never pull the screen from under a technician; the command expires.
+                if (hu.receptor.player.kiosk.KioskMaintenance.isOpen) {
+                    log.i(TAG, "Remote reboot ignored: maintenance window open (${cmd.requestId})")
+                    return@let
+                }
+                config.recordRemoteReboot(cmd.requestId)
+                scheduledRestart.rebootDevice("Remote reboot from Receptor (${cmd.requestId})")
             }
     }
 
@@ -600,6 +627,7 @@ class PlayerService : Service() {
         const val RECONCILE_WAIT_MS = 10 * 60_000L
         const val RECONCILE_POLL_MS = 5_000L
         const val LIVENESS_INTERVAL_MS = 60_000L
+        const val UPDATE_CHECK_AFTER_REBOOT_MS = 60_000L
         const val MEMORY_SAMPLE_EVERY = 5
     }
 }

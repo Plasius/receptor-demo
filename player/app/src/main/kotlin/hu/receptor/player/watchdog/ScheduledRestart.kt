@@ -41,11 +41,11 @@ class ScheduledRestart(
     fun staggerMs(deviceId: String?): Long =
         FleetStagger.offsetMs(deviceId, TimeUnit.MINUTES.toMillis(STAGGER_MIN))
 
-    /** A full device reboot, available only as device owner. */
-    fun rebootDevice() {
+    /** A full device reboot, available only as device owner. Also the remote `reboot` command. */
+    fun rebootDevice(reason: String) {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         runCatching {
-            log.w(TAG, "Scheduled daily reboot")
+            log.w(TAG, reason)
             dpm.reboot(PlayerDeviceAdminReceiver.componentName(context))
         }.onFailure { log.e(TAG, "Reboot refused", it) }
     }

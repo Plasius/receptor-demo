@@ -41,7 +41,7 @@ class PlayerCommandTest {
     @Test fun `drops what it cannot act on, and keeps the rest`() {
         val commands = parse(
             """[
-              {"type":"reboot","requestId":"x"},
+              {"type":"selfDestruct","requestId":"x"},
               {"type":"screenshot"},
               {"requestId":"y"},
               "screenshot",
@@ -92,5 +92,11 @@ class PlayerCommandTest {
     @Test fun `a setBrightness without a valid level is dropped`() {
         assertThat(parse("""[{"type":"setBrightness","requestId":"b3"}]""")).isEmpty()
         assertThat(parse("""[{"type":"setBrightness","requestId":"b4","percent":101}]""")).isEmpty()
+    }
+
+    @Test fun `reads a reboot command`() {
+        assertThat(parse("""[{"type":"reboot","requestId":"r1"}]""").single())
+            .isEqualTo(PlayerCommand.Reboot("r1"))
+        assertThat(parse("""[{"type":"reboot"}]""")).isEmpty()
     }
 }

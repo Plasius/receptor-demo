@@ -34,4 +34,6 @@ interface PlayerStatusSource {
     fun brightnessPercent(): Int? = null
     /** The last `setBrightness` command applied, echoed so the server stops re-sending it. */
     fun appliedBrightnessRequestId(): String? = null
+    /** The last `reboot` command carried out; persisted, so it survives the reboot it caused. */
+    fun appliedRebootRequestId(): String? = null
 }

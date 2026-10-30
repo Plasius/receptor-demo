@@ -57,10 +57,18 @@ sealed interface PlayerCommand {
         val percent: Int,
     ) : PlayerCommand
 
+    /**
+     * Reboot the unit now, from the Reboot button in Receptor. The player checks for an app
+     * update about a minute after it comes back, instead of the usual 5–35 minutes, so the
+     * button is also the fast way to land a release on one screen.
+     */
+    data class Reboot(override val requestId: String) : PlayerCommand
+
     companion object {
         const val TYPE_SCREENSHOT = "screenshot"
         const val TYPE_SET_VOLUME = "setVolume"
         const val TYPE_SET_BRIGHTNESS = "setBrightness"
+        const val TYPE_REBOOT = "reboot"
         const val MIN_BRIGHTNESS = 10
         const val DEFAULT_WIDTH = 320
         const val DEFAULT_HEIGHT = 180
@@ -81,6 +89,7 @@ sealed interface PlayerCommand {
                     ?.takeIf { it in 0..100 } ?: return null
                 return SetVolume(requestId, percent)
             }
+            if (type == TYPE_REBOOT) return Reboot(requestId)
             if (type == TYPE_SET_BRIGHTNESS) {
                 val percent = runCatching { obj["percent"]?.jsonPrimitive?.intOrNull }.getOrNull()
                     ?.takeIf { it in 0..100 } ?: return null
