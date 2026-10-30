@@ -24,6 +24,12 @@ export const DEFAULT_OFFLINE_MINUTES = 30;
 /** A screen dark longer than this when its alert opens (e.g. on first deploy) gets no mail. */
 const MAIL_ONLY_IF_DARK_WITHIN_MS = DAY_MS;
 const KEEP_MS = 90 * DAY_MS;
+/**
+ * A new screen is set up over the technician's phone hotspot, then moved to the
+ * site's own internet: every provider seen this soon after registration is home,
+ * never a theft alert (2026-10-30, DEMO-20-1 / 09-1 installs).
+ */
+const LEARNING_WINDOW_MS = DAY_MS;
 
 const appUrl = () => process.env.APP_URL ?? "https://receptor.example.com";
 
@@ -113,9 +119,14 @@ async function checkProvider(
   provider: { asn: number; provider: string },
   now: Date,
 ): Promise<void> {
-  const known = await prisma.deviceNetworkSeen.findMany({ where: { deviceId } });
+  const [known, registration] = await Promise.all([
+    prisma.deviceNetworkSeen.findMany({ where: { deviceId } }),
+    prisma.device.findUnique({ where: { id: deviceId }, select: { registeredAt: true } }),
+  ]);
+  const sinceRegistered = registration?.registeredAt ? now.getTime() - registration.registeredAt.getTime() : -1;
+  const learning = sinceRegistered >= 0 && sinceRegistered < LEARNING_WINDOW_MS;
   // Same ASN, or the same company under another ASN (carriers renumber), is home.
-  if (known.length === 0 || known.some((k) => k.asn === provider.asn || k.provider === provider.provider)) {
+  if (learning || known.length === 0 || known.some((k) => k.asn === provider.asn || k.provider === provider.provider)) {
     // The first provider a screen is seen on becomes its baseline.
     await prisma.deviceNetworkSeen.upsert({
       where: { deviceId_asn: { deviceId, asn: provider.asn } },

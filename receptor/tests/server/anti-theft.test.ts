@@ -81,6 +81,24 @@ describe("stolen-screen alert", () => {
     expect(sessions.map((s) => s.ip)).toEqual(["84.1.1.1", "84.9.9.9", "37.5.5.5", "37.5.5.6"]);
   });
 
+  it("learns every network of the first 24 h after registration (set up on a hotspot, then site internet)", async () => {
+    const d = await device();
+    const registered = new Date("2026-10-30T18:30:00Z");
+    await prisma.device.update({ where: { id: d.id }, data: { registeredAt: registered } });
+    await trackNetwork(d.id, "84.1.1.1", "wifi", new Date("2026-10-30T18:35:00Z")); // technician's hotspot
+    await trackNetwork(d.id, "37.1.1.1", "wifi", new Date("2026-10-30T18:45:00Z")); // the site's own provider
+    expect(await prisma.deviceAlert.count({ where: { deviceId: d.id } })).toBe(0);
+    expect((await prisma.deviceNetworkSeen.findMany({ where: { deviceId: d.id } })).map((n) => n.asn).sort((a, b) => a - b)).toEqual([5483, 21334]);
+  });
+
+  it("after the first day a never-seen provider is a theft alert again", async () => {
+    const d = await device();
+    await prisma.device.update({ where: { id: d.id }, data: { registeredAt: new Date("2026-10-01T10:00:00Z") } });
+    await trackNetwork(d.id, "84.1.1.1", "ethernet", new Date("2026-10-05T10:00:00Z"));
+    await trackNetwork(d.id, "37.1.1.1", "wifi", new Date("2026-10-05T11:00:00Z"));
+    expect(await prisma.deviceAlert.count({ where: { deviceId: d.id, kind: "foreign_network" } })).toBe(1);
+  });
+
   it("treats another ASN of the same company as home", async () => {
     const d = await device();
     await trackNetwork(d.id, "84.1.1.1", "cellular", new Date("2026-10-29T10:00:00Z"));
