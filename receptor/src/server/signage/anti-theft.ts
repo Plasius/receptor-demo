@@ -4,6 +4,7 @@ import { logger } from "@/server/logger";
 import { writeAuditLog } from "@/server/audit/log";
 import { getSetting } from "@/server/settings/service";
 import { sendMail } from "@/server/mail/send";
+import { sendPush } from "@/server/push/send";
 import { lookupProvider } from "@/server/signage/asn";
 
 /**
@@ -161,7 +162,14 @@ async function checkProvider(
     },
     { type: "DeviceAlert", id: alert.id },
   );
-  if (sent) await prisma.deviceAlert.update({ where: { id: alert.id }, data: { mailedAt: now } });
+  const pushed = await sendPush({
+    title: `LOPÁSGYANÚ: ${device}`,
+    body: `Idegen hálózatról jelentkezett: ${provider.provider}, ${ip} (${timeFmt.format(now)})`,
+    url: "/lejatszok",
+    tag: `alert-${alert.id}`,
+  });
+  // mailedAt = "notified" (by e-mail or push).
+  if (sent || pushed > 0) await prisma.deviceAlert.update({ where: { id: alert.id }, data: { mailedAt: now } });
 }
 
 async function deviceLabel(deviceId: string): Promise<string> {
@@ -209,6 +217,12 @@ export async function checkOfflineDevices(now = new Date()): Promise<void> {
           },
           { type: "DeviceAlert", id: open.id },
         );
+        await sendPush({
+          title: `Újra él: ${label}`,
+          body: `Újra jelentkezik (${timeFmt.format(d.lastSeenAt!)}); kiesés kezdete ${timeFmt.format(open.silentSince ?? open.openedAt)}.`,
+          url: "/telefon",
+          tag: `offline-${d.id}`,
+        });
       }
     }
   }
@@ -245,7 +259,14 @@ export async function checkOfflineDevices(now = new Date()): Promise<void> {
       },
       { type: "DeviceAlert", id: a.id },
     );
-    if (sent) await prisma.deviceAlert.update({ where: { id: a.id }, data: { mailedAt: now } });
+    const pushed = await sendPush({
+      title: `Nem jelentkezik: ${label}`,
+      body: `${timeFmt.format(a.silentSince!)} óta csend.${lastEvent ? ` Utolsó esemény: ${EVENT_LABELS[lastEvent.type] ?? lastEvent.type}.` : ""}`,
+      url: "/telefon",
+      // Same tag as "újra él", so the phone replaces the warning when the screen is back.
+      tag: `offline-${a.deviceId}`,
+    });
+    if (sent || pushed > 0) await prisma.deviceAlert.update({ where: { id: a.id }, data: { mailedAt: now } });
   }
 }
 

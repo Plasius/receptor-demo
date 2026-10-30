@@ -27,6 +27,10 @@ const EXEMPT = new Set([
   "portalLogoutAction",
   "getScreenshotStatusAction",
   "getScreenAvailabilityAction",
+  // The user's own phone notifications (no business data).
+  "savePushSubscriptionAction",
+  "removePushSubscriptionAction",
+  "sendTestPushAction",
 ]);
 
 function files(dir: string): string[] {

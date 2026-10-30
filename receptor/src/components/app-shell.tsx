@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent, Menu, X, Smartphone } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,11 @@ import { cn } from "@/lib/utils";
 const NAV_SECTIONS = [
   {
     label: null,
-    items: [{ href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null }],
+    items: [
+      { href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null },
+      // The phone home screen (installed iPhone app starts here).
+      { href: "/telefon", label: "Telefonos nézet", icon: Smartphone, permission: null },
+    ],
   },
   {
     label: "Üzletmenet",
@@ -112,6 +117,61 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+type NavSection = { label?: string | null; items: readonly { href: string; label: string; icon: typeof Menu }[] };
+
+function NavLinks({ sections, pathname, onNavigate }: { sections: NavSection[]; pathname: string; onNavigate?: () => void }) {
+  return (
+    <>
+      {sections.map((section) => (
+        <div key={section.label ?? "top"} className="space-y-1">
+          {section.label && (
+            <p className="px-3 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {section.label}
+            </p>
+          )}
+          {section.items.map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href || pathname.startsWith(item.href + "/");
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function UserBox({ user }: { user: SessionUser }) {
+  return (
+    <div className="flex items-center gap-3 rounded-md px-2 py-2">
+      <Avatar className="size-8">
+        <AvatarFallback>{initials(user.name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{user.name}</p>
+        <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role as Role]}</p>
+      </div>
+      <form action={logoutAction}>
+        <Button readOnlySafe variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
+          <LogOut className="size-4" />
+        </Button>
+      </form>
+    </div>
+  );
+}
+
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const pathname = usePathname();
 
@@ -119,6 +179,9 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     ...section,
     items: section.items.filter((item) => item.permission === null || can(user.role, item.permission)),
   })).filter((section) => section.items.length > 0);
+
+  // Phone: the sidebar becomes a slide-out menu (closes when a link is tapped).
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen">
@@ -128,62 +191,41 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <span className="text-lg font-semibold">{hu.app.name}</span>
         </div>
         <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-          {sections.map((section) => (
-            <div key={section.label ?? "top"} className="space-y-1">
-              {section.label && (
-                <p className="px-3 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {section.label}
-                </p>
-              )}
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href || pathname.startsWith(item.href + "/");
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="size-4" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          <NavLinks sections={sections} pathname={pathname} />
         </nav>
         <div className="shrink-0 border-t p-3">
-          <div className="flex items-center gap-3 rounded-md px-2 py-2">
-            <Avatar className="size-8">
-              <AvatarFallback>{initials(user.name)}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="truncate text-xs text-muted-foreground">{hu.roles[user.role as Role]}</p>
-            </div>
-            <form action={logoutAction}>
-              <Button readOnlySafe variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
-                <LogOut className="size-4" />
-              </Button>
-            </form>
-          </div>
+          <UserBox user={user} />
         </div>
       </aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-label="Menü">
+          <button className="absolute inset-0 bg-black/40" aria-label="Menü bezárása" onClick={() => setMenuOpen(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl">
+            <div className="flex h-14 items-center justify-between border-b px-4">
+              <span className="text-lg font-semibold">{hu.app.name}</span>
+              <Button readOnlySafe variant="ghost" size="icon" onClick={() => setMenuOpen(false)} title="Bezárás">
+                <X className="size-5" />
+              </Button>
+            </div>
+            <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+              <NavLinks sections={sections} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+            </nav>
+            <div className="shrink-0 border-t p-3">
+              <UserBox user={user} />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b bg-background px-4 md:hidden">
-          <span className="text-lg font-semibold">{hu.app.name}</span>
-          <form action={logoutAction}>
-            <Button readOnlySafe variant="ghost" size="icon" type="submit" title={hu.nav.logout}>
-              <LogOut className="size-4" />
-            </Button>
-          </form>
+        <header className="sticky top-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-2 border-b bg-background px-2 pt-[env(safe-area-inset-top)] md:hidden">
+          <Button readOnlySafe variant="ghost" size="icon" onClick={() => setMenuOpen(true)} title="Menü">
+            <Menu className="size-5" />
+          </Button>
+          <Link href="/telefon" className="text-lg font-semibold">
+            {hu.app.name}
+          </Link>
         </header>
-        <main className="min-w-0 flex-1 overflow-auto p-4 md:p-6">{children}</main>
+        <main className="min-w-0 flex-1 overflow-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:p-6">{children}</main>
       </div>
     </div>
   );

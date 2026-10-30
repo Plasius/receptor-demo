@@ -40,7 +40,11 @@ const nextConfig: NextConfig = {
   // Don't advertise the framework (X-Powered-By: Next.js).
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The push service worker must never be served stale (PWA guide).
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+    ];
   },
   // ffprobe-static exports the path to its bundled binary as a value computed
   // from __dirname. Next rewrites __dirname when it bundles server code, so the

@@ -49,6 +49,7 @@ model User {
   /// No address, no e-mail — `email` above is only a placeholder for partners.
   reportEmail    String?
   reportMails    PartnerReportMail[]
+  pushSubscriptions PushSubscription[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -621,6 +622,22 @@ model DeviceUptimeBucket {
 
   @@id([deviceId, bucketStart])
   @@index([bucketStart])
+}
+
+/// A phone / browser that asked for Receptor push notifications (installed
+/// iPhone app, iOS 16.4+). Removed when the push service says it is gone.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  label      String?
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  @@index([userId])
 }
 
 /// One monthly report e-mailed to one partner login — never sent twice.

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
@@ -18,6 +18,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: hu.app.name,
   description: hu.app.tagline,
+  // Added to the iPhone home screen it opens full screen, titled "Receptor" (app/manifest.ts).
+  appleWebApp: { capable: true, title: hu.app.name, statusBarStyle: "default" },
+};
+
+// viewportFit "cover" lets the installed app use the whole iPhone screen; the
+// shell pads the notch / home-indicator areas with env(safe-area-inset-*).
+export const viewport: Viewport = {
+  themeColor: "#111827",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

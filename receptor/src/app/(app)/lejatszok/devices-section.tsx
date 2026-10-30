@@ -84,7 +84,7 @@ type DeviceCapex = {
  * keeping them apart only meant cross-linking two tables that always needed
  * to agree with each other.
  */
-type Device = {
+export type Device = {
   id: string;
   assetId: string;
   locationId: string;
@@ -477,7 +477,7 @@ type LevelControl = {
  * back — a technician may also change it on site — and "beállítás folyamatban"
  * means the command still waits for the player's confirmation (expires after 5 minutes).
  */
-function LevelDialog({ device, control }: { device: Device; control: LevelControl }) {
+export function LevelDialog({ device, control }: { device: Device; control: LevelControl }) {
   const { label, noun, min, reported, pendingTarget, action, hint } = control;
   const initial = () => pendingTarget ?? reported ?? 50;
   const [open, setOpen] = useState(false);
@@ -554,7 +554,7 @@ function LevelDialog({ device, control }: { device: Device; control: LevelContro
   );
 }
 
-const volumeControl = (d: Device): LevelControl => ({
+export const volumeControl = (d: Device): LevelControl => ({
   label: "Hangerő",
   noun: "hangerő",
   min: 0,
@@ -564,7 +564,7 @@ const volumeControl = (d: Device): LevelControl => ({
   hint: "0% = néma. Régebbi lejátszó (v67 előtti) a parancsot figyelmen kívül hagyja; a helyszínen távirányítóval is állítható, ezért mindig a lejátszó által jelentett értéket mutatjuk.",
 });
 
-const brightnessControl = (d: Device): LevelControl => ({
+export const brightnessControl = (d: Device): LevelControl => ({
   label: "Fényerő",
   noun: "fényerő",
   min: 10,
@@ -581,7 +581,7 @@ const brightnessControl = (d: Device): LevelControl => ({
  * Also the quickest way to land a new player release on one screen: the player
  * checks for updates about a minute after a remote reboot.
  */
-function RebootDialog({ device }: { device: Device }) {
+export function RebootDialog({ device }: { device: Device }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -633,7 +633,7 @@ function RebootDialog({ device }: { device: Device }) {
  * status once, "Új képernyőkép kérése" queues a command the device answers on
  * its next heartbeat, and "Frissítés" re-reads on demand.
  */
-function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolean }) {
+export function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<ScreenshotStatus | null>(null);
   const [pending, startTransition] = useTransition();
