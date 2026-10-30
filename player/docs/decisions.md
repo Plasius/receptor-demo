@@ -1206,3 +1206,14 @@ serial number — and a persisted `events` queue resent until acknowledged: `boo
 count), `shutdown_clean` or `power_loss` (judged at the next boot from a flag the shutdown
 broadcast leaves; the first run of a build judges nothing), `usb_attached`, `pin_ok`,
 `pin_failed`. Display only on the server. Upside-down mounting was dropped as not needed.
+
+## D55 — A stalled video resets the decoder; a minute of frozen video reboots the unit
+
+2026-10-30. DEMO-02-1 froze on one frame after 0.2.99's install restarted the app on a
+3-day-old boot: no exception, the RK decoder (in mediaserver, which outlives our process)
+accepted the file and never output a frame. A device reboot fixed it; an app restart does not.
+So every NOTHING_RENDERED slot now resets the player's codec (stop + prepare) before the next
+slot, and six stalled video slots in a row (~1 min) reboot the unit — at most once per 3 hours
+(persisted), never with the maintenance window open. Receptor at the same time moved every
+video to uniform playback copies (one H.264 profile, constant audio), because both 07-1
+failures came at slot changes that switched profile or audio and re-initialised the decoder.

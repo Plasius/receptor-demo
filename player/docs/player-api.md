@@ -9,6 +9,15 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — uniform video files):**
+
+- Every video in a playlist now points to its **uniform playback copy** (a new media id): 1080×1920
+  portrait (1920×1080 landscape), 30 fps, H.264 High@4.1, keyframe every 2 s, stereo 48 kHz AAC —
+  silent where the original had no sound. Consecutive slots therefore never change decoder
+  configuration. Until a copy exists the original is listed as before. Images are unchanged.
+- Expect one re-download of every video as the playlist version changes. Play logs may report the
+  copy's id as `mediaAssetId`; Receptor maps it back to the creative, as with renditions.
+
 **2026-10-30 (not breaking — app updates announced in the heartbeat):**
 
 - New heartbeat response field `updateManifestVersion` (e.g. `"sha256:0c8ee10e9b6133a7"`): a

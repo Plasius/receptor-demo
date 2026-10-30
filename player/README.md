@@ -25,7 +25,7 @@ The cache is keyed on `contentHash`, the only code able to issue a media request
 |---|---|
 | `docs/player-api.md` | The API contract. Byte-identical copy of `~/Desktop/receptor/docs/player-api.md`; re-copy after every Receptor change. |
 | `docs/spec-notes.md` | Where the running server **differs** from that document. The server wins. |
-| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D53). |
+| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D55). |
 | `docs/todo.md` | Open items and the fleet's current state. |
 | `docs/self-update.md` | Releases: signing key, `kiadas.sh`, canary → fleet. |
 | `docs/telepitesi-utmutato.md` | Operator walkthrough for setting up a screen on site (Hungarian). |
@@ -97,7 +97,7 @@ power + volume up) always works — it bypasses the OS entirely.
 Phases 0–5 (kiosk shell, API client, content-hash cache, playout engine, play logging,
 resilience) are complete and in production. Unit tests gate every build (`./gradlew build`).
 
-### What a unit does today (0.2.97 canary; the fleet runs 0.2.83)
+### What a unit does today (0.2.101, rolled out 2026-10-30)
 
 | Feature | Since | Decision |
 |---|---|---|
@@ -112,14 +112,20 @@ resilience) are complete and in production. Unit tests gate every build (`./grad
 | Remote reboot (`reboot`); checks for an update a minute after | 93 | — |
 | Connection watchdog: Wi-Fi off/on at 10 min, reboot at 30 min without a heartbeat (max 1 per 3 h) | 94 | D53 |
 | Player re-prepared after a playback error; a video that never advanced counts as an error in the play log | 97 | — |
+| Update check as soon as the heartbeat's `updateManifestVersion` changes (6-hour check as fallback) | 99 | D54 |
+| Anti-theft: Wi-Fi/Ethernet MACs and model daily; tamper events (boot, clean shutdown / power loss, USB, PIN) | 99 | D54 |
+| Decoder reset after every slot that rendered nothing; reboot after ~1 min of frozen video (max 1 per 3 h) | 101 | D55 |
 
 ### The shipping hardware (Huidu RK3566, first unit 2026-10-26)
 
 Userdebug firmware: network adb on port 5555 needs no authorisation and `su` gives root —
 the November adb lockdown is essential. The keystore is broken (the device secret is stored
 unencrypted in app-private storage). It shipped on Asia/Shanghai (the kiosk forces
-Europe/Budapest). 4K H.264 drops ~12 % of frames (decoder rated exactly 4K30); Full HD H.264
-is the safe default until H.265 is tested. The backlight follows Android's brightness
+Europe/Budapest). 4K H.264 drops ~12 % of frames (decoder rated exactly 4K30), so creatives
+are Full HD: since 2026-10-30 Receptor serves every video as a uniform copy (1080×1920, 30 fps,
+H.264 High@4.1, stereo AAC), because the decoder stalled at slot changes that switched
+profile or audio. An app restart can leave the decoder (in mediaserver) wedged; a device
+reboot clears it (D55). The backlight follows Android's brightness
 setting 1:1. Some site routers isolate clients (set those units up over the hotspot). Details
 and the per-unit history: `docs/todo.md` and `docs/decisions.md`.
 
@@ -128,7 +134,8 @@ and the per-unit history: `docs/todo.md` and `docs/decisions.md`.
 `provisioning/kiadas.sh` builds, signs (release key, v3) and publishes to
 `https://receptor.example.com/player-updates/`. `versionCode` is the git commit count. A
 release goes to named canaries first, then `--meglevo <code>` widens the same APK to the
-fleet. See `docs/self-update.md`.
+fleet. From 0.2.99 a unit hears of a new release on its next heartbeat. See
+`docs/self-update.md`.
 
 ### Staging
 
