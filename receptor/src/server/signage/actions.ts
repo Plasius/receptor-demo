@@ -394,6 +394,39 @@ export async function setVolumeAction(deviceId: string, percent: number): Promis
   return { ok: true };
 }
 
+/** Lowest brightness an operator can send, so a screen is never blacked out by a slip of the slider. */
+const MIN_BRIGHTNESS_PERCENT = 10;
+
+/**
+ * Queues a remote brightness change (10–100 %) for a screen — the
+ * `setBrightness` twin of setVolumeAction: delivered with the next heartbeat,
+ * a newer request replaces a pending one, and Lejátszók shows the level the
+ * player reports back.
+ */
+export async function setBrightnessAction(deviceId: string, percent: number): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  if (!Number.isInteger(percent) || percent < MIN_BRIGHTNESS_PERCENT || percent > 100) {
+    return { ok: false, error: `A fényerő ${MIN_BRIGHTNESS_PERCENT} és 100 közötti egész szám lehet.` };
+  }
+  const device = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+  if (!device.playerSecretHash) return { ok: false, error: "Az eszköz nincs regisztrálva." };
+
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: { brightnessRequestId: randomUUID(), brightnessRequestPercent: percent, brightnessRequestedAt: new Date() },
+  });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Device",
+    entityId: deviceId,
+    changes: { fényerő: { old: device.brightnessPercent, new: percent } },
+  });
+  revalidatePath("/lejatszok");
+  return { ok: true };
+}
+
 export type ScreenshotStatus = { capturedAt: string | null; pendingSince: string | null };
 
 /** One-shot read for the dashboard dialog (on open / manual refresh) — never polled. */

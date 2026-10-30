@@ -6,6 +6,7 @@ import {
   resolveDevicePlaylist,
   pendingScreenshotRequestId,
   pendingVolumeCommand,
+  pendingBrightnessCommand,
   SCREENSHOT_WIDTH_PX,
   SCREENSHOT_HEIGHT_PX,
 } from "@/server/signage/queries";
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
       lastNetworkType: h.networkType ?? undefined,
       lastPlaybackError: h.lastPlaybackError ?? null,
       audioPercent: h.audioPercent ?? undefined,
+      brightnessPercent: h.brightnessPercent ?? undefined,
     },
   });
 
@@ -85,6 +87,14 @@ export async function POST(req: Request) {
     });
   }
 
+  // Same confirmation rule for brightness.
+  if (h.appliedBrightnessRequestId && pendingVolume.brightnessRequestId === h.appliedBrightnessRequestId) {
+    pendingVolume = await prisma.device.update({
+      where: { id: device.id },
+      data: { brightnessRequestId: null, brightnessRequestPercent: null, brightnessRequestedAt: null },
+    });
+  }
+
   // Returned so a device running stale content can react within one heartbeat
   // rather than waiting out its full playlist poll interval (FM-59).
   const loop = {
@@ -102,6 +112,7 @@ export async function POST(req: Request) {
   const commands: (
     | { type: "screenshot"; requestId: string; width: number; height: number }
     | { type: "setVolume"; requestId: string; percent: number }
+    | { type: "setBrightness"; requestId: string; percent: number }
   )[] = [];
   const screenshotRequestId = pendingScreenshotRequestId(updated, now);
   if (screenshotRequestId) {
@@ -114,6 +125,8 @@ export async function POST(req: Request) {
   }
   const volume = pendingVolumeCommand(pendingVolume, now);
   if (volume) commands.push({ type: "setVolume", ...volume });
+  const brightness = pendingBrightnessCommand(pendingVolume, now);
+  if (brightness) commands.push({ type: "setBrightness", ...brightness });
 
   return NextResponse.json({
     serverTime: now.toISOString(),

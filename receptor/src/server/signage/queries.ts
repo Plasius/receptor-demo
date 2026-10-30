@@ -730,6 +730,10 @@ export type PlayerRow = {
   audioPercent: number | null;
   /** Target of a remote volume command still waiting for the player's confirmation. */
   pendingVolumePercent: number | null;
+  /** Brightness the player last reported (0–100), null until a player reports it. */
+  brightnessPercent: number | null;
+  /** Target of a remote brightness command still waiting for the player's confirmation. */
+  pendingBrightnessPercent: number | null;
 };
 
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -792,6 +796,8 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       registrationTokenExpiresAt: d.registrationTokenExpiresAt,
       audioPercent: d.audioPercent,
       pendingVolumePercent: pendingVolumeCommand(d, now)?.percent ?? null,
+      brightnessPercent: d.brightnessPercent,
+      pendingBrightnessPercent: pendingBrightnessCommand(d, now)?.percent ?? null,
     };
   });
 }
@@ -1229,6 +1235,16 @@ export function pendingVolumeCommand(
   if (!device.volumeRequestId || device.volumeRequestPercent === null || !device.volumeRequestedAt) return null;
   if (now.getTime() - device.volumeRequestedAt.getTime() > VOLUME_REQUEST_TTL_MS) return null;
   return { requestId: device.volumeRequestId, percent: device.volumeRequestPercent };
+}
+
+/** The setBrightness command to hand to the device (same rules as setVolume), or null. */
+export function pendingBrightnessCommand(
+  device: { brightnessRequestId: string | null; brightnessRequestPercent: number | null; brightnessRequestedAt: Date | null },
+  now: Date = new Date(),
+): { requestId: string; percent: number } | null {
+  if (!device.brightnessRequestId || device.brightnessRequestPercent === null || !device.brightnessRequestedAt) return null;
+  if (now.getTime() - device.brightnessRequestedAt.getTime() > VOLUME_REQUEST_TTL_MS) return null;
+  return { requestId: device.brightnessRequestId, percent: device.brightnessRequestPercent };
 }
 
 /** JPEG magic bytes (SOI + start of the next marker). Cheap guard so the table never holds arbitrary uploads. */

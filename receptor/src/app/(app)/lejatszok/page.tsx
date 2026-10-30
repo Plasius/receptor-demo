@@ -107,6 +107,8 @@ export default async function LejatszokPage() {
         : null,
       audioPercent: runtime.audioPercent,
       pendingVolumePercent: runtime.pendingVolumePercent,
+      brightnessPercent: runtime.brightnessPercent,
+      pendingBrightnessPercent: runtime.pendingBrightnessPercent,
       bandwidthLast7DaysBytes: bandwidth.last7DaysBytes,
       bandwidthLast30DaysBytes: bandwidth.last30DaysBytes,
     };

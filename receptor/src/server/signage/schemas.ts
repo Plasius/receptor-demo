@@ -40,6 +40,10 @@ export const heartbeatRequestSchema = z.object({
   audioPercent: z.coerce.number().int().min(0).max(100).optional(),
   /** The last setVolume command the player applied; clears the pending command when it matches. */
   appliedVolumeRequestId: z.string().max(100).optional(),
+  /** Panel brightness right now (0–100), incl. a change made on site. */
+  brightnessPercent: z.coerce.number().int().min(0).max(100).optional(),
+  /** The last setBrightness command the player applied; clears the pending command when it matches. */
+  appliedBrightnessRequestId: z.string().max(100).optional(),
   /** Asset register (anti-theft): hardware identity, sent at boot and once a day. */
   hardware: z
     .object({

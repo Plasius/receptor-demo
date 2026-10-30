@@ -563,6 +563,14 @@ model Device {
   volumeRequestId       String?
   volumeRequestPercent  Int?
   volumeRequestedAt     DateTime?
+  /// Panel brightness 10–100 as the player last reported it (heartbeat
+  /// brightnessPercent) — includes changes made on site.
+  brightnessPercent         Int?
+  /// Pending remote brightness command (heartbeat `setBrightness`), cleared when
+  /// the player reports it applied (appliedBrightnessRequestId); expires after 5 min.
+  brightnessRequestId       String?
+  brightnessRequestPercent  Int?
+  brightnessRequestedAt     DateTime?
 
   // ── Anti-theft (docs/plan-anti-theft.md) ──────────────────────────────
   /// Hardware identity as the player reports it (heartbeat `hardware`) — the

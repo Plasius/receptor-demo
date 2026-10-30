@@ -58,4 +58,16 @@ describe("server actions stay closed to the read-only role", () => {
       .map((a) => `${path.relative(process.cwd(), a.f)}: ${a.name}`);
     expect(open).toEqual([]);
   });
+
+  it('"use server" files export only async functions and types (Next refuses anything else at runtime)', () => {
+    const bad = files(path.join(process.cwd(), "src"))
+      .filter((f) => /^\s*["']use server["']/.test(readFileSync(f, "utf8")))
+      .flatMap((f) =>
+        readFileSync(f, "utf8")
+          .split("\n")
+          .filter((l) => /^export (const|let|var|class|enum|function |default)/.test(l))
+          .map((l) => `${path.relative(process.cwd(), f)}: ${l.trim()}`),
+      );
+    expect(bad).toEqual([]);
+  });
 });

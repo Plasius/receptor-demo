@@ -21,6 +21,8 @@ import {
   simulatePlayerReportAction,
   requestScreenshotAction,
   setVolumeAction,
+  setBrightnessAction,
+  type ActionResult,
   getScreenshotStatusAction,
   type ScreenshotStatus,
 } from "@/server/signage/actions";
@@ -118,6 +120,8 @@ type Device = {
   bandwidthLast30DaysBytes: number;
   audioPercent: number | null;
   pendingVolumePercent: number | null;
+  brightnessPercent: number | null;
+  pendingBrightnessPercent: number | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -452,22 +456,35 @@ function CapexDialog({ device, documents }: { device: Device; documents: Option[
   );
 }
 
+type LevelControl = {
+  label: string;
+  /** Lower-case form for messages. */
+  noun: string;
+  min: number;
+  reported: number | null;
+  pendingTarget: number | null;
+  action: (deviceId: string, percent: number) => Promise<ActionResult>;
+  hint: string;
+};
+
 /**
- * Remote volume (player v67+): queues a heartbeat `setVolume` command. The
- * level shown is what the player reports back — a technician may also change
- * it on site with the remote — and "beállítás folyamatban" means the command
- * is still waiting for the player's confirmation (it expires after 5 minutes).
+ * Remote volume (player v67+) and brightness: each queues a heartbeat command
+ * (`setVolume` / `setBrightness`). The level shown is what the player reports
+ * back — a technician may also change it on site — and "beállítás folyamatban"
+ * means the command still waits for the player's confirmation (expires after 5 minutes).
  */
-function VolumeDialog({ device }: { device: Device }) {
+function LevelDialog({ device, control }: { device: Device; control: LevelControl }) {
+  const { label, noun, min, reported, pendingTarget, action, hint } = control;
+  const initial = () => pendingTarget ?? reported ?? 50;
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(device.pendingVolumePercent ?? device.audioPercent ?? 50);
+  const [value, setValue] = useState(initial);
   const [pending, startTransition] = useTransition();
 
   function save() {
     startTransition(async () => {
-      const result = await setVolumeAction(device.id, value);
+      const result = await action(device.id, value);
       if (result.ok) {
-        toast.success(`Hangerő-beállítás elküldve (${value}%) — a lejátszó a következő életjelnél alkalmazza.`);
+        toast.success(`${label}-beállítás elküldve (${value}%) — a lejátszó a következő életjelnél alkalmazza.`);
         setOpen(false);
       } else {
         toast.error(result.error);
@@ -480,50 +497,48 @@ function VolumeDialog({ device }: { device: Device }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) setValue(device.pendingVolumePercent ?? device.audioPercent ?? 50);
+        if (next) setValue(initial());
       }}
     >
-      <DialogTrigger render={<Button variant="outline" size="sm">Hangerő</Button>} />
+      <DialogTrigger render={<Button variant="outline" size="sm">{label}</Button>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Hangerő — {device.assetId}</DialogTitle>
+          <DialogTitle>
+            {label} — {device.assetId}
+          </DialogTitle>
         </DialogHeader>
         <p className="text-sm">
-          Jelenlegi (a lejátszó szerint): <strong>{device.audioPercent === null ? "—" : `${device.audioPercent}%`}</strong>
-          {device.pendingVolumePercent !== null && (
-            <span className="text-amber-700 dark:text-amber-400">
-              {" "}
-              · beállítás folyamatban ({device.pendingVolumePercent}%)
-            </span>
+          Jelenlegi (a lejátszó szerint): <strong>{reported === null ? "—" : `${reported}%`}</strong>
+          {pendingTarget !== null && (
+            <span className="text-amber-700 dark:text-amber-400"> · beállítás folyamatban ({pendingTarget}%)</span>
           )}
         </p>
         <div className="flex items-center gap-3">
           <input
             type="range"
-            min={0}
+            min={min}
             max={100}
             step={5}
             value={value}
             onChange={(e) => setValue(Number(e.target.value))}
             className="flex-1"
-            aria-label="Hangerő"
+            aria-label={label}
           />
           <Input
             type="number"
-            min={0}
+            min={min}
             max={100}
             value={value}
-            onChange={(e) => setValue(Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))))}
+            onChange={(e) => setValue(Math.max(min, Math.min(100, Math.round(Number(e.target.value) || 0))))}
             className="w-20"
           />
           <span className="text-sm">%</span>
         </div>
-        <p className="text-xs text-muted-foreground">
-          0% = néma. Régebbi lejátszó (v67 előtti) a parancsot figyelmen kívül hagyja; a helyszínen távirányítóval is
-          állítható, ezért mindig a lejátszó által jelentett értéket mutatjuk.
-        </p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
         {device.status === "offline" && (
-          <p className="text-xs text-destructive">Az eszköz jelenleg offline — a beállítás 5 percen belül lejár, ha nem tér vissza.</p>
+          <p className="text-xs text-destructive">
+            Az eszköz jelenleg offline — a {noun}-beállítás 5 percen belül lejár, ha nem tér vissza.
+          </p>
         )}
         <DialogFooter>
           <Button disabled={pending} onClick={save}>
@@ -534,6 +549,26 @@ function VolumeDialog({ device }: { device: Device }) {
     </Dialog>
   );
 }
+
+const volumeControl = (d: Device): LevelControl => ({
+  label: "Hangerő",
+  noun: "hangerő",
+  min: 0,
+  reported: d.audioPercent,
+  pendingTarget: d.pendingVolumePercent,
+  action: setVolumeAction,
+  hint: "0% = néma. Régebbi lejátszó (v67 előtti) a parancsot figyelmen kívül hagyja; a helyszínen távirányítóval is állítható, ezért mindig a lejátszó által jelentett értéket mutatjuk.",
+});
+
+const brightnessControl = (d: Device): LevelControl => ({
+  label: "Fényerő",
+  noun: "fényerő",
+  min: 10,
+  reported: d.brightnessPercent,
+  pendingTarget: d.pendingBrightnessPercent,
+  action: setBrightnessAction,
+  hint: "Legalább 10%, hogy a képernyő véletlenül se sötétüljön el. A gyári érték 50%. Régebbi lejátszó a parancsot figyelmen kívül hagyja; mindig a lejátszó által jelentett értéket mutatjuk.",
+});
 
 /**
  * Latest on-demand screenshot. Nothing polls: opening the dialog reads the
@@ -873,6 +908,15 @@ export function DevicesSection({
                           </span>
                         )}
                       </p>
+                      <p>
+                        fényerő: {d.brightnessPercent === null ? "—" : `${d.brightnessPercent}%`}
+                        {d.pendingBrightnessPercent !== null && (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            {" "}
+                            · beállítás folyamatban ({d.pendingBrightnessPercent}%)
+                          </span>
+                        )}
+                      </p>
                       {d.networkType && <p>{d.networkType}</p>}
                       {d.lastPlaybackError && <p className="text-destructive">{d.lastPlaybackError}</p>}
                     </TableCell>
@@ -903,7 +947,10 @@ export function DevicesSection({
                           </Button>
                         )}
                         {d.status !== "unregistered" && <ScreenshotDialog device={d} canEdit={canEdit} />}
-                        {d.status !== "unregistered" && canEdit && <VolumeDialog device={d} />}
+                        {d.status !== "unregistered" && canEdit && <LevelDialog device={d} control={volumeControl(d)} />}
+                        {d.status !== "unregistered" && canEdit && (
+                          <LevelDialog device={d} control={brightnessControl(d)} />
+                        )}
                         <Button
                           variant="outline"
                           size="sm"

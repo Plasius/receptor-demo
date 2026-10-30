@@ -4,7 +4,7 @@ import { createTestDevice, createTestDeviceType, createTestLocation, createTestN
 
 vi.mock("@/server/auth/guard", () => ({ requirePermission: async () => ({ id: null, role: "admin" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-const { setVolumeAction } = await import("@/server/signage/actions");
+const { setBrightnessAction, setVolumeAction } = await import("@/server/signage/actions");
 
 async function registered() {
   const network = await createTestNetwork();
@@ -30,5 +30,26 @@ describe("setVolumeAction", () => {
     expect((await setVolumeAction(d.id, -1)).ok).toBe(false);
     await prisma.device.update({ where: { id: d.id }, data: { playerSecretHash: null } });
     expect((await setVolumeAction(d.id, 50)).ok).toBe(false);
+  });
+});
+
+describe("setBrightnessAction", () => {
+  it("queues a command; a newer one replaces the pending one", async () => {
+    const d = await registered();
+    expect(await setBrightnessAction(d.id, 70)).toEqual({ ok: true });
+    const first = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    await setBrightnessAction(d.id, 40);
+    const second = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    expect(second.brightnessRequestPercent).toBe(40);
+    expect(second.brightnessRequestId).not.toBe(first.brightnessRequestId);
+  });
+
+  it("refuses below 10% (never blacks a screen out), above 100% and unregistered screens", async () => {
+    const d = await registered();
+    expect((await setBrightnessAction(d.id, 9)).ok).toBe(false);
+    expect((await setBrightnessAction(d.id, 0)).ok).toBe(false);
+    expect((await setBrightnessAction(d.id, 101)).ok).toBe(false);
+    await prisma.device.update({ where: { id: d.id }, data: { playerSecretHash: null } });
+    expect((await setBrightnessAction(d.id, 50)).ok).toBe(false);
   });
 });

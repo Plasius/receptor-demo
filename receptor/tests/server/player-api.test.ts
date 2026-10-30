@@ -831,3 +831,56 @@ describe("upcoming (pre-loaded future loops)", () => {
     expect(body.upcoming).toEqual([]);
   });
 });
+
+describe("remote brightness (heartbeat setBrightness)", () => {
+  async function withPendingBrightness(percent: number, requestedAt = new Date()) {
+    const ctx = await registeredDevice();
+    await prisma.device.update({
+      where: { id: ctx.device.id },
+      data: { brightnessRequestId: `bri-${randomUUID()}`, brightnessRequestPercent: percent, brightnessRequestedAt: requestedAt },
+    });
+    const device = await prisma.device.findUniqueOrThrow({ where: { id: ctx.device.id } });
+    return { ...ctx, requestId: device.brightnessRequestId! };
+  }
+
+  it("repeats setBrightness until confirmed, then stores the reported level", async () => {
+    const { secret, device, requestId } = await withPendingBrightness(70);
+    const first = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(first.commands).toContainEqual({ type: "setBrightness", requestId, percent: 70 });
+    const done = await (
+      await heartbeat(post(`${BASE}/heartbeat`, { brightnessPercent: 70, appliedBrightnessRequestId: requestId }, secret))
+    ).json();
+    expect(done.commands.some((c: { type: string }) => c.type === "setBrightness")).toBe(false);
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.brightnessPercent).toBe(70);
+    expect(after.brightnessRequestId).toBeNull();
+  });
+
+  it("keeps volume and brightness commands independent", async () => {
+    const { secret, device, requestId } = await withPendingBrightness(40);
+    await prisma.device.update({
+      where: { id: device.id },
+      data: { volumeRequestId: "vol-x", volumeRequestPercent: 20, volumeRequestedAt: new Date() },
+    });
+    const hb = await (
+      await heartbeat(post(`${BASE}/heartbeat`, { audioPercent: 20, appliedVolumeRequestId: "vol-x" }, secret))
+    ).json();
+    expect(hb.commands).toEqual([{ type: "setBrightness", requestId, percent: 40 }]);
+  });
+
+  it("ignores a stale confirmation and expires after 5 minutes", async () => {
+    const { secret, requestId } = await withPendingBrightness(80);
+    const hb = await (
+      await heartbeat(post(`${BASE}/heartbeat`, { appliedBrightnessRequestId: "an-older-request" }, secret))
+    ).json();
+    expect(hb.commands).toContainEqual({ type: "setBrightness", requestId, percent: 80 });
+    const old = await withPendingBrightness(50, new Date(Date.now() - 6 * 60_000));
+    const hb2 = await (await heartbeat(post(`${BASE}/heartbeat`, {}, old.secret))).json();
+    expect(hb2.commands.some((c: { type: string }) => c.type === "setBrightness")).toBe(false);
+  });
+
+  it("rejects an out-of-range brightnessPercent", async () => {
+    const { secret } = await registeredDevice();
+    expect((await heartbeat(post(`${BASE}/heartbeat`, { brightnessPercent: 101 }, secret))).status).toBe(422);
+  });
+});
