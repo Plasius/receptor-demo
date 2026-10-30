@@ -30,4 +30,8 @@ interface PlayerStatusSource {
     fun audioPercent(): Int? = null
     /** The last `setVolume` command applied, echoed so the server stops re-sending it. */
     fun appliedVolumeRequestId(): String? = null
+    /** The backlight right now, 0..100, or null where the app cannot read it. */
+    fun brightnessPercent(): Int? = null
+    /** The last `setBrightness` command applied, echoed so the server stops re-sending it. */
+    fun appliedBrightnessRequestId(): String? = null
 }

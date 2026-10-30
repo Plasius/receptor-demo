@@ -314,6 +314,8 @@ class SyncCoordinator(
             pendingPlayLogHours = status.pendingPlayLogHours(),
             audioPercent = status.audioPercent(),
             appliedVolumeRequestId = status.appliedVolumeRequestId(),
+            brightnessPercent = status.brightnessPercent(),
+            appliedBrightnessRequestId = status.appliedBrightnessRequestId(),
         )
 
         return api.heartbeat(request).fold(

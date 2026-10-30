@@ -106,6 +106,8 @@ class KioskController(private val context: Context) {
                 }
             }
         applyAudio(volume)
+        runCatching { PlayerConfigStore(DeviceStorage.context(context)).brightnessPercent }.getOrNull()
+            ?.let(::applyBrightness)
 
         // A screen that reboots at 03:00 must come back to advertising, not to a lock
         // screen waiting for a human who is not there. Returns false — harmlessly — if a
@@ -345,6 +347,18 @@ class KioskController(private val context: Context) {
                 audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, want, 0)
                 Log.w(TAG, "Volume changed while locked; restored to $stored%")
             }
+        }
+    }
+
+    /**
+     * Sets the backlight through the device-owner whitelist (brightness is on it), manual
+     * mode first so a light sensor, if the panel has one, cannot drift it away again.
+     */
+    fun applyBrightness(percent: Int) {
+        if (!isDeviceOwner) return
+        attempt("brightness") {
+            dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS_MODE, "0")
+            dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS, BrightnessLevel.value(percent).toString())
         }
     }
 

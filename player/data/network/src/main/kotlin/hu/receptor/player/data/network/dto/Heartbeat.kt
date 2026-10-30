@@ -30,6 +30,10 @@ data class HeartbeatRequest(
     val audioPercent: Int? = null,
     /** The last `setVolume` command applied; the server stops re-sending it once echoed. */
     val appliedVolumeRequestId: String? = null,
+    /** The backlight right now, 0..100 — including a change made on site. */
+    val brightnessPercent: Int? = null,
+    /** The last `setBrightness` command applied; the server stops re-sending it once echoed. */
+    val appliedBrightnessRequestId: String? = null,
 )
 
 @Serializable

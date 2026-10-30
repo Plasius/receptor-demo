@@ -9,6 +9,28 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — remote brightness):**
+
+- New heartbeat command `setBrightness { requestId, percent }` (10–100), the twin of `setVolume`:
+  repeated until confirmed, 5-minute expiry, a newer one replaces a pending one, `requestId` is the
+  dedupe key. See "Commands" in §4.
+- New optional heartbeat fields `brightnessPercent` (0–100, the panel's level now — report it on
+  every heartbeat) and `appliedBrightnessRequestId`.
+- Older players ignore the unknown command type and keep working.
+
+**2026-10-29 (not breaking — anti-theft, optional heartbeat fields):**
+
+- New optional heartbeat field `hardware { serial, wifiMac, ethMac, model }` — the asset register
+  for police / insurer. Send it at boot and about once a day; each value is optional (send what
+  the unit can read). Display only: the server never refuses or alerts on a change.
+- New optional heartbeat field `events: [{ id, type, at, detail? }]` — the tamper log. Keep a
+  local queue; resend each event until its `id` comes back in the response's new
+  `acceptedEventIds`. Types: `boot` (detail e.g. `bootCount=12`), `shutdown_clean`,
+  `power_loss` (detected on the next boot), `usb_attached` (detail: device name), `pin_ok`,
+  `pin_failed`. Unknown types are stored as-is. No alerts are raised from events.
+- Nothing else changes; older players simply don't send them. The server also now keeps each
+  screen's public IP history (from the request, no player change) for the stolen-screen alert.
+
 **2026-10-27 (not breaking — offline screens):**
 
 - New optional playlist field `upcoming`: the complete future loops for the next 60 days, each
@@ -330,7 +352,19 @@ the player in this request body.
   "lastPlaybackError": null,               // or a short message
   "pendingPlayLogHours": 0,                // buffered hours not yet uploaded
   "audioPercent": 35,                      // optional (v67+): screen volume now, 0–100
-  "appliedVolumeRequestId": "c3d7…"        // optional (v67+): last setVolume applied
+  "appliedVolumeRequestId": "c3d7…",       // optional (v67+): last setVolume applied
+  "brightnessPercent": 50,                 // optional: panel brightness now, 0–100
+  "appliedBrightnessRequestId": "d4e8…",   // optional: last setBrightness applied
+  "hardware": {                            // optional (anti-theft): at boot + ~daily
+    "serial": "HD6A2024110301",
+    "wifiMac": "a4:7d:9f:00:11:22",
+    "ethMac": "a4:7d:9f:00:11:23",
+    "model": "HD-A6L"
+  },
+  "events": [                              // optional (anti-theft): resend until acknowledged
+    { "id": "6f1c…", "type": "power_loss", "at": "2026-10-29T03:12:00Z" },
+    { "id": "7a20…", "type": "boot", "at": "2026-10-29T07:40:10Z", "detail": "bootCount=12" }
+  ]
 }
 ```
 
@@ -342,7 +376,8 @@ the player in this request body.
   "clockDriftWarning": false,    // true when |offset| > 60s
   "nextHeartbeatSeconds": 60,
   "playlistVersion": "sha256:1f3a…",  // if different from yours, fetch the playlist now
-  "commands": []                 // see "Commands" below; empty unless an operator requested something
+  "commands": [],                // see "Commands" below; empty unless an operator requested something
+  "acceptedEventIds": ["6f1c…", "7a20…"]  // only when the request had `events`: forget these
 }
 ```
 
@@ -356,7 +391,8 @@ key** — never act on the same `requestId` twice.
 ```jsonc
 "commands": [
   { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 },
-  { "type": "setVolume", "requestId": "c3d7…", "percent": 35 }
+  { "type": "setVolume", "requestId": "c3d7…", "percent": 35 },
+  { "type": "setBrightness", "requestId": "d4e8…", "percent": 70 }
 ]
 ```
 
@@ -404,6 +440,22 @@ the command.
   the latest. A confirmation of an older `requestId` does not clear the newer command.
 - Like `screenshot`, a command not confirmed within **5 minutes** expires and stops appearing.
   While it is pending, Lejátszók shows "beállítás folyamatban" (setting in progress).
+
+#### `setBrightness`
+
+Set the panel brightness to `percent` (integer 10–100). Same protocol as `setVolume`: confirm
+on the next heartbeat with `appliedBrightnessRequestId` = the command's `requestId` and
+`brightnessPercent` = the resulting level; a newer command replaces a pending one; unconfirmed
+commands expire after **5 minutes**.
+
+- The server never sends less than 10 % (a screen must not go black by a slip of the slider);
+  the player clamps to 10–100 as well.
+- On the Huidu units the backlight follows Android's `SCREEN_BRIGHTNESS` 1:1 (written via
+  `DevicePolicyManager.setSystemSetting` as device owner), mapped linearly:
+  value = round(percent × 255 / 100); report back round(setting × 100 / 255). Set
+  `SCREEN_BRIGHTNESS_MODE` to manual with every change, and re-apply the stored level at start.
+- **Always report `brightnessPercent`** on every heartbeat, so a change made on site (or by the
+  vendor's own services app) shows on Lejátszók. Factory default is 128/255 = 50 %.
 
 **Clock synchronisation.** FMEA FM-30 names unsynchronised device clocks as a cause of
 evidence loss. The server computes the offset on every heartbeat, stores it

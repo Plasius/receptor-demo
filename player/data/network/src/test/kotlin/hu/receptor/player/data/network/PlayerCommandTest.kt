@@ -78,4 +78,19 @@ class PlayerCommandTest {
         val cmds = parse("""[{"type":"screenshot","requestId":"s1"},{"type":"setVolume","requestId":"v6","percent":10}]""")
         assertThat(cmds.map { it.requestId }).containsExactly("s1", "v6").inOrder()
     }
+
+    @Test fun `reads a setBrightness command`() {
+        assertThat(parse("""[{"type":"setBrightness","requestId":"b1","percent":40}]""").single())
+            .isEqualTo(PlayerCommand.SetBrightness("b1", 40))
+    }
+
+    @Test fun `a setBrightness below the floor is raised to it, never blacks the screen out`() {
+        assertThat(parse("""[{"type":"setBrightness","requestId":"b2","percent":0}]""").single())
+            .isEqualTo(PlayerCommand.SetBrightness("b2", 10))
+    }
+
+    @Test fun `a setBrightness without a valid level is dropped`() {
+        assertThat(parse("""[{"type":"setBrightness","requestId":"b3"}]""")).isEmpty()
+        assertThat(parse("""[{"type":"setBrightness","requestId":"b4","percent":101}]""")).isEmpty()
+    }
 }

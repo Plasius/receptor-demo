@@ -46,9 +46,22 @@ sealed interface PlayerCommand {
         val percent: Int,
     ) : PlayerCommand
 
+    /**
+     * Set this screen's backlight, 10..100 percent, as an operator chose it in Receptor.
+     * Same lifecycle as [SetVolume]: applied once, stored, re-applied at start, echoed back.
+     * The floor is 10 so a screen can never be blacked out by mistake; the server enforces
+     * it too, and a lower value that slips through is raised to it rather than dropped.
+     */
+    data class SetBrightness(
+        override val requestId: String,
+        val percent: Int,
+    ) : PlayerCommand
+
     companion object {
         const val TYPE_SCREENSHOT = "screenshot"
         const val TYPE_SET_VOLUME = "setVolume"
+        const val TYPE_SET_BRIGHTNESS = "setBrightness"
+        const val MIN_BRIGHTNESS = 10
         const val DEFAULT_WIDTH = 320
         const val DEFAULT_HEIGHT = 180
 
@@ -67,6 +80,11 @@ sealed interface PlayerCommand {
                 val percent = runCatching { obj["percent"]?.jsonPrimitive?.intOrNull }.getOrNull()
                     ?.takeIf { it in 0..100 } ?: return null
                 return SetVolume(requestId, percent)
+            }
+            if (type == TYPE_SET_BRIGHTNESS) {
+                val percent = runCatching { obj["percent"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                    ?.takeIf { it in 0..100 } ?: return null
+                return SetBrightness(requestId, percent.coerceAtLeast(MIN_BRIGHTNESS))
             }
             if (type != TYPE_SCREENSHOT) return null
             return Screenshot(

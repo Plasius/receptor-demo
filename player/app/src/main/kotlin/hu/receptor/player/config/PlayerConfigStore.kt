@@ -64,6 +64,17 @@ class PlayerConfigStore(context: Context) {
             prefs.edit().putInt(KEY_AUDIO, (value ?: 0).coerceIn(0, 100)).apply()
         }
 
+    /**
+     * Backlight level set from Receptor, 10..100, or null if nobody has set one — then the
+     * panel keeps the supplier's own level (50%) and the player never touches it.
+     */
+    var brightnessPercent: Int?
+        get() = prefs.getInt(KEY_BRIGHTNESS, 0).takeIf { it in 10..100 }
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_BRIGHTNESS).apply()
+            else prefs.edit().putInt(KEY_BRIGHTNESS, value.coerceIn(10, 100)).apply()
+        }
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -86,6 +97,7 @@ class PlayerConfigStore(context: Context) {
         const val KEY_TOKEN = "registrationToken"
         const val KEY_ESCAPE_PIN = "escapePinHash"
         const val KEY_AUDIO = "audioVolumePercent"
+        const val KEY_BRIGHTNESS = "brightnessPercent"
         const val DEFAULT_AUDIO_PERCENT = 0
     }
 }

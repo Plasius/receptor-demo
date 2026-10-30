@@ -32,4 +32,12 @@ class AudioLevelTest {
         assertThat(AudioLevel.percent(0, 15)).isEqualTo(0)
         assertThat(AudioLevel.percent(3, 0)).isEqualTo(0)
     }
+
+    @Test fun `brightness maps linearly onto 0 to 255`() {
+        assertThat(BrightnessLevel.value(10)).isEqualTo(26)
+        assertThat(BrightnessLevel.value(50)).isEqualTo(128)
+        assertThat(BrightnessLevel.value(100)).isEqualTo(255)
+        assertThat(BrightnessLevel.percent(128)).isEqualTo(50)
+        assertThat(BrightnessLevel.percent(26)).isEqualTo(10)
+    }
 }

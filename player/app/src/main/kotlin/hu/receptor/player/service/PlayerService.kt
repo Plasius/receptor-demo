@@ -459,7 +459,15 @@ class PlayerService : Service() {
             PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).audioVolumePercent ?: 0
         }.getOrNull()
         override fun appliedVolumeRequestId(): String? = lastVolumeRequestId
+        override fun brightnessPercent(): Int? = runCatching {
+            hu.receptor.player.kiosk.BrightnessLevel.percent(
+                android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+            )
+        }.getOrNull()
+        override fun appliedBrightnessRequestId(): String? = lastBrightnessRequestId
     }
+
+    @Volatile private var lastBrightnessRequestId: String? = null
 
     /** The last `setVolume` applied; in memory is enough — re-applying a repeat is harmless. */
     @Volatile private var lastVolumeRequestId: String? = null
@@ -480,6 +488,15 @@ class PlayerService : Service() {
                 PlayoutController.setAudible(cmd.percent > 0)
                 lastVolumeRequestId = cmd.requestId
                 log.i(TAG, "Volume set to ${cmd.percent}% from Receptor (${cmd.requestId})")
+            }
+        commands.filterIsInstance<hu.receptor.player.data.network.dto.PlayerCommand.SetBrightness>()
+            .lastOrNull()
+            ?.takeIf { it.requestId != lastBrightnessRequestId }
+            ?.let { cmd ->
+                PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this)).brightnessPercent = cmd.percent
+                hu.receptor.player.kiosk.KioskController(this).applyBrightness(cmd.percent)
+                lastBrightnessRequestId = cmd.requestId
+                log.i(TAG, "Brightness set to ${cmd.percent}% from Receptor (${cmd.requestId})")
             }
     }
 

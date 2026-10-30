@@ -57,6 +57,11 @@ class StatusReceiver : BroadcastReceiver() {
             "playlistUpToDate" to (active != null && active == PlayerStatus.serverPlaylistVersion),
             "pinSet" to (config.escapePinHash != null),
             "audioPercent" to (config.audioVolumePercent ?: 0),
+            "brightnessPercent" to (runCatching {
+                hu.receptor.player.kiosk.BrightnessLevel.percent(
+                    android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+                )
+            }.getOrNull() ?: -1),
             "pendingPlayLogHours" to PlayerStatus.pendingPlayLogHours,
             "decoder" to (PlayerStatus.decoderSummary ?: ""),
             "lastPlaybackError" to (PlayerStatus.lastPlaybackError ?: ""),
