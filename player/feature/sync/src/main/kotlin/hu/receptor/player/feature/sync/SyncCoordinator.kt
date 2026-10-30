@@ -297,6 +297,8 @@ class SyncCoordinator(
 
     private suspend fun sendHeartbeat(): HeartbeatOutcome {
         val api = apiSource.current() ?: return HeartbeatOutcome.Retry
+        val hardware = status.hardwareIfDue()
+        val events = status.pendingEvents().take(MAX_EVENTS_PER_HEARTBEAT)
         val request = HeartbeatRequest(
             // The RAW device clock: it is the input to the server's offset calculation, so
             // correcting it here would make the server compute an offset of zero and hide
@@ -318,11 +320,17 @@ class SyncCoordinator(
             appliedBrightnessRequestId = status.appliedBrightnessRequestId(),
             appliedRebootRequestId = status.appliedRebootRequestId(),
             connectivityRebootAt = status.connectivityRebootAtMs()?.let(HourBoundaries::formatUtc),
+            hardware = hardware,
+            events = events.takeIf { it.isNotEmpty() },
         )
 
         return api.heartbeat(request).fold(
             onSuccess = { response ->
                 response.clockOffsetSec?.let(offsetTracker::record)
+                runCatching {
+                    status.onHeartbeatAccepted(response.acceptedEventIds, sentHardware = hardware != null)
+                    response.updateManifestVersion?.let(status::onUpdateManifestVersion)
+                }.onFailure { log.w(TAG, "Heartbeat follow-up failed", it) }
                 _state.value = _state.value.copy(
                     lastHeartbeatAtMs = wallClock.nowMs(),
                     consecutiveHeartbeatFailures = 0,
@@ -371,6 +379,8 @@ class SyncCoordinator(
 
         const val TAG = "SyncCoordinator"
         const val DEFAULT_HEARTBEAT_SEC = 60
+        /** The server accepts 200; a backlog drains over a few heartbeats instead. */
+        const val MAX_EVENTS_PER_HEARTBEAT = 50
 
         // The server dictates the cadence, but not without limit: a bad value must not be
         // able to hammer the fleet or silence it entirely.

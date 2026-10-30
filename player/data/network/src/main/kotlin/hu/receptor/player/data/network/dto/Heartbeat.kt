@@ -38,6 +38,28 @@ data class HeartbeatRequest(
     val appliedRebootRequestId: String? = null,
     /** When the unit last rebooted itself because it could not reach the server (UTC ISO). */
     val connectivityRebootAt: String? = null,
+    /** Anti-theft asset register: sent on the first heartbeat after start and then daily. */
+    val hardware: HardwareInfo? = null,
+    /** Anti-theft tamper log: resent until the response lists each id in acceptedEventIds. */
+    val events: List<TamperEvent>? = null,
+)
+
+/** What identifies this box physically, for police or an insurer. Each value optional. */
+@Serializable
+data class HardwareInfo(
+    val wifiMac: String? = null,
+    val ethMac: String? = null,
+    val model: String? = null,
+)
+
+/** One tamper-log entry: `boot`, `shutdown_clean`, `power_loss`, `usb_attached`, `pin_ok`, `pin_failed`. */
+@Serializable
+data class TamperEvent(
+    val id: String,
+    val type: String,
+    /** UTC ISO instant. */
+    val at: String,
+    val detail: String? = null,
 )
 
 @Serializable
@@ -60,4 +82,11 @@ data class HeartbeatResponse(
      * that reports this unit alive.
      */
     val commands: List<JsonElement> = emptyList(),
+    /** Ids of the tamper events the server stored; the player forgets exactly these. */
+    val acceptedEventIds: List<String> = emptyList(),
+    /**
+     * Fingerprint of the update manifest. When it changes, a release or its canary list
+     * changed: check for an app update now rather than at the next 6-hour check.
+     */
+    val updateManifestVersion: String? = null,
 )

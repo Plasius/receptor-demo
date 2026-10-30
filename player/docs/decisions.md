@@ -1193,3 +1193,16 @@ per 3 hours (persisted), because when the site's internet itself is down a reboo
 help, and playout continues offline in between; a unit up for less than 30 minutes is not
 rebooted. Only for a registered, active unit, never while the maintenance window is open.
 The heartbeat reports `connectivityRebootAt` so the operator sees it happened.
+
+## D54 — Update checks on the heartbeat; anti-theft MACs and tamper events
+
+Operator decisions, 2026-10-30. **Updates:** every heartbeat response carries
+`updateManifestVersion`, a fingerprint of the published manifest; when it differs from the
+last one seen (persisted, so a restart is not a change) the player checks for an update at
+once. The 6-hour check stays as the fallback, and the usual rules (rollout list, installNow,
+03:00–05:00 window) still decide whether to install. **Anti-theft:** the heartbeat sends
+`hardware { wifiMac, ethMac, model }` on the first heartbeat after start and then daily — no
+serial number — and a persisted `events` queue resent until acknowledged: `boot` (system boot
+count), `shutdown_clean` or `power_loss` (judged at the next boot from a flag the shutdown
+broadcast leaves; the first run of a build judges nothing), `usb_attached`, `pin_ok`,
+`pin_failed`. Display only on the server. Upside-down mounting was dropped as not needed.

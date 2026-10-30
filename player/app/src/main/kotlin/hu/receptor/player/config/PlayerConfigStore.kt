@@ -102,6 +102,14 @@ class PlayerConfigStore(context: Context) {
             prefs.edit().putLong(KEY_CONNECTIVITY_REBOOT, value ?: 0L).commit()
         }
 
+    /**
+     * The update-manifest fingerprint the last heartbeat carried. Persisted, so a restart
+     * does not count as a change; a real change triggers an immediate update check.
+     */
+    var lastUpdateManifestVersion: String?
+        get() = prefs.getString(KEY_MANIFEST_VERSION, null)
+        set(value) = prefs.edit().putString(KEY_MANIFEST_VERSION, value).apply()
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -127,6 +135,7 @@ class PlayerConfigStore(context: Context) {
         const val KEY_BRIGHTNESS = "brightnessPercent"
         const val KEY_REBOOT_ID = "appliedRebootRequestId"
         const val KEY_CONNECTIVITY_REBOOT = "connectivityRebootAtMs"
+        const val KEY_MANIFEST_VERSION = "lastUpdateManifestVersion"
         const val KEY_UPDATE_AFTER_REBOOT = "updateCheckAfterReboot"
         const val DEFAULT_AUDIO_PERCENT = 0
     }

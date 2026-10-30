@@ -583,11 +583,13 @@ class KioskActivity : AppCompatActivity() {
             return
         }
         if (EscapePin.matches(pin, config.escapePinHash)) {
+            hu.receptor.player.security.TamperLog(this).record("pin_ok")
             failedEscapeAttempts = 0
             suspendKiosk()
             return
         }
         failedEscapeAttempts++
+        hu.receptor.player.security.TamperLog(this).record("pin_failed", detail = "attempt $failedEscapeAttempts")
         val lockoutMs = EscapePin.lockoutMs(failedEscapeAttempts)
         escapeLockedUntilMs = SystemClock.elapsedRealtime() + lockoutMs
         log.w(TAG, "Kiosk escape: wrong PIN (attempt $failedEscapeAttempts)")

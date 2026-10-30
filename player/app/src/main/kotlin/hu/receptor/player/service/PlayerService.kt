@@ -122,6 +122,10 @@ class PlayerService : Service() {
         PlayoutController.setAudible(config.audioVolumePercent != null)
         KioskController(this).applyPolicies()
 
+        // Before the liveness tick overwrites the last-alive time, which dates a power loss.
+        tamperLog.onServiceStart(liveness.lastAliveMs())
+        registerTamperReceivers()
+
         startSync()
         startUpdater()
         startInfoFeed()
@@ -522,6 +526,23 @@ class PlayerService : Service() {
             )
         }.getOrNull()
         override fun appliedBrightnessRequestId(): String? = lastBrightnessRequestId
+        override fun hardwareIfDue(): hu.receptor.player.data.network.dto.HardwareInfo? {
+            val sent = hardwareSentAtMs
+            if (sent != null && System.currentTimeMillis() - sent < HARDWARE_EVERY_MS) return null
+            return runCatching { hu.receptor.player.security.HardwareIdentity.read(this@PlayerService) }.getOrNull()
+        }
+        override fun pendingEvents() = tamperLog.pending()
+        override fun onHeartbeatAccepted(acceptedEventIds: List<String>, sentHardware: Boolean) {
+            tamperLog.acknowledge(acceptedEventIds)
+            if (sentHardware) hardwareSentAtMs = System.currentTimeMillis()
+        }
+        override fun onUpdateManifestVersion(version: String) {
+            val config = PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService))
+            if (version == config.lastUpdateManifestVersion) return
+            config.lastUpdateManifestVersion = version
+            log.i(TAG, "Update manifest changed ($version); checking for an update now")
+            UpdateTrigger.coordinator?.checkNow()
+        }
         override fun connectivityRebootAtMs(): Long? = runCatching {
             PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).connectivityRebootAtMs
         }.getOrNull()
@@ -531,6 +552,8 @@ class PlayerService : Service() {
     }
 
     @Volatile private var lastBrightnessRequestId: String? = null
+    /** Asset register: on the first heartbeat after start, then daily. */
+    @Volatile private var hardwareSentAtMs: Long? = null
 
     /** The last `setVolume` applied; in memory is enough — re-applying a repeat is harmless. */
     @Volatile private var lastVolumeRequestId: String? = null
@@ -625,7 +648,44 @@ class PlayerService : Service() {
 
     private var unlockReceiver: BroadcastReceiver? = null
 
+    private val tamperLog by lazy { hu.receptor.player.security.TamperLog(this) }
+    private var tamperReceiver: BroadcastReceiver? = null
+
+    /**
+     * Shutdown and USB attach, registered at runtime: implicit broadcasts do not reach a
+     * manifest receiver on Android 8+, and this service runs for the unit's whole life anyway.
+     */
+    private fun registerTamperReceivers() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_SHUTDOWN -> tamperLog.markCleanShutdown()
+                    android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                        @Suppress("DEPRECATION")
+                        val device = intent.getParcelableExtra<android.hardware.usb.UsbDevice>(android.hardware.usb.UsbManager.EXTRA_DEVICE)
+                        val name = listOfNotNull(device?.manufacturerName, device?.productName).joinToString(" ")
+                            .ifBlank { device?.let { "%04x:%04x".format(it.vendorId, it.productId) } ?: "unknown" }
+                        tamperLog.record("usb_attached", detail = name)
+                        log.w(TAG, "USB device attached: $name")
+                    }
+                }
+            }
+        }
+        tamperReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this, receiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SHUTDOWN)
+                    addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { log.w(TAG, "Tamper receivers not registered", it) }
+    }
+
     override fun onDestroy() {
+        tamperReceiver?.let { runCatching { unregisterReceiver(it) } }
         unlockReceiver?.let { runCatching { unregisterReceiver(it) } }
         scope.cancel()
         super.onDestroy()
@@ -664,6 +724,7 @@ class PlayerService : Service() {
         const val RECONCILE_POLL_MS = 5_000L
         const val LIVENESS_INTERVAL_MS = 60_000L
         const val UPDATE_CHECK_AFTER_REBOOT_MS = 60_000L
+        const val HARDWARE_EVERY_MS = 24 * 60 * 60_000L
         const val MEMORY_SAMPLE_EVERY = 5
     }
 }

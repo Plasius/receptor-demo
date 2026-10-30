@@ -38,4 +38,12 @@ interface PlayerStatusSource {
     fun appliedRebootRequestId(): String? = null
     /** Wall time the unit last rebooted itself for lost connectivity, or null. */
     fun connectivityRebootAtMs(): Long? = null
+    /** The asset register to send with this heartbeat, or null when it is not due. */
+    fun hardwareIfDue(): hu.receptor.player.data.network.dto.HardwareInfo? = null
+    /** Tamper events not yet acknowledged by the server, oldest first. */
+    fun pendingEvents(): List<hu.receptor.player.data.network.dto.TamperEvent> = emptyList()
+    /** The server stored these events, and the hardware block if one was sent. */
+    fun onHeartbeatAccepted(acceptedEventIds: List<String>, sentHardware: Boolean) {}
+    /** Every answered heartbeat's update-manifest fingerprint, when the server sent one. */
+    fun onUpdateManifestVersion(version: String) {}
 }
