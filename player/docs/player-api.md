@@ -9,6 +9,26 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — connection watchdog report, player v94+):**
+
+- New optional heartbeat field `connectivityRebootAt` (UTC ISO): when the player's connection
+  watchdog last rebooted the unit — after 10 min without an answered heartbeat it toggles Wi-Fi
+  once, after 30 min it reboots (at most once per 3 h, not within 30 min of boot, not during
+  maintenance, only registered active units). Sent on every heartbeat from then on.
+- Receptor stores the latest value (`Device.lastConnectivityRebootAt`), shows it on Lejátszók
+  ("utolsó önújraindítás kapcsolatvesztés miatt"), and the "Újra él" alert mentions it when the
+  self-reboot happened during that outage.
+
+**2026-10-30 (not breaking — remote reboot, player v93+):**
+
+- New heartbeat command `reboot { requestId }` — same lifecycle as `setVolume` (repeated until
+  confirmed, 5-minute expiry, a newer one replaces a pending one). See "Commands" in §4.
+- New optional heartbeat field `appliedRebootRequestId`: persisted across the reboot and sent on
+  every heartbeat once the unit ever applied one; only a match with the pending request counts, so
+  the confirmation arrives with the first heartbeat after the unit is back (~1–2 min).
+- Unknown request fields are ignored (the heartbeat body is never parsed strictly), so a newer
+  player can ship before the server knows its fields.
+
 **2026-10-30 (not breaking — remote brightness):**
 
 - New heartbeat command `setBrightness { requestId, percent }` (10–100), the twin of `setVolume`:
@@ -355,6 +375,8 @@ the player in this request body.
   "appliedVolumeRequestId": "c3d7…",       // optional (v67+): last setVolume applied
   "brightnessPercent": 50,                 // optional: panel brightness now, 0–100
   "appliedBrightnessRequestId": "d4e8…",   // optional: last setBrightness applied
+  "appliedRebootRequestId": "e5f9…",       // optional (v93+): last reboot carried out (sent every heartbeat)
+  "connectivityRebootAt": "2026-10-30T12:40:00Z", // optional (v94+): last watchdog self-reboot
   "hardware": {                            // optional (anti-theft): at boot + ~daily
     "serial": "HD6A2024110301",
     "wifiMac": "a4:7d:9f:00:11:22",
@@ -392,7 +414,8 @@ key** — never act on the same `requestId` twice.
 "commands": [
   { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 },
   { "type": "setVolume", "requestId": "c3d7…", "percent": 35 },
-  { "type": "setBrightness", "requestId": "d4e8…", "percent": 70 }
+  { "type": "setBrightness", "requestId": "d4e8…", "percent": 70 },
+  { "type": "reboot", "requestId": "e5f9…" }
 ]
 ```
 
@@ -456,6 +479,20 @@ commands expire after **5 minutes**.
   `SCREEN_BRIGHTNESS_MODE` to manual with every change, and re-apply the stored level at start.
 - **Always report `brightnessPercent`** on every heartbeat, so a change made on site (or by the
   vendor's own services app) shows on Lejátszók. Factory default is 128/255 = 50 %.
+
+#### `reboot` (player v93+)
+
+Restart the unit. The player stores `requestId` synchronously, then reboots as device owner; after
+coming back it sends `appliedRebootRequestId` = that id on every heartbeat (persisted), and
+Receptor clears the request and records the time (Lejátszók: "utolsó távoli újraindítás").
+
+- Never act on an id already applied — the echo of an old id never clears a newer request, and a
+  repeated command must not cause a reboot loop.
+- If the on-site maintenance window is open, ignore the command and do not echo it: it expires
+  after **5 minutes** and Lejátszók shows "újraindítás nem történt meg".
+- About 60 s after a remote reboot the player checks the update manifest right away (normally
+  5–35 min) — the button doubles as the quick way to land a release on one screen.
+- A reboot never touches the registration or the device secret.
 
 **Clock synchronisation.** FMEA FM-30 names unsynchronised device clocks as a cause of
 evidence loss. The server computes the offset on every heartbeat, stores it
