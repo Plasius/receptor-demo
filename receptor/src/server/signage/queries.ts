@@ -552,7 +552,15 @@ export async function resolveDevicePlaylist(
 }
 
 type MediaWithRenditions = PlaylistMediaSource & {
-  renditions: { id: string; contentHash: string; mimeType: string; sizeBytes: number; widthPx: number; heightPx: number }[];
+  renditions: {
+    id: string;
+    contentHash: string;
+    mimeType: string;
+    sizeBytes: number;
+    widthPx: number;
+    heightPx: number;
+    normalized: boolean;
+  }[];
 };
 
 /**
@@ -572,7 +580,22 @@ export function mediaSourceForScreen(m: MediaWithRenditions, screen: Size): Play
     widthPx: m.widthPx,
     heightPx: m.heightPx,
   };
-  const renditions = m.renditions.map((r) => ({
+  // A video plays its uniform playback copy whenever it exists (renditions.ts),
+  // whatever the screen size; until it is made, the old size-based pick.
+  const uniform = m.mediaType === "video" ? m.renditions.find((r) => r.normalized) : undefined;
+  if (uniform) {
+    return {
+      id: uniform.id,
+      contentHash: uniform.contentHash,
+      mimeType: uniform.mimeType,
+      sizeBytes: uniform.sizeBytes,
+      mediaType: m.mediaType,
+      durationSec: m.durationSec,
+      widthPx: uniform.widthPx,
+      heightPx: uniform.heightPx,
+    };
+  }
+  const renditions = m.renditions.filter((r) => !r.normalized).map((r) => ({
     id: r.id,
     contentHash: r.contentHash,
     mimeType: r.mimeType,
@@ -657,7 +680,7 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
     orderBy: { createdAt: "desc" },
     include: {
       uploadedBy: true,
-      renditions: { select: { widthPx: true, heightPx: true }, orderBy: { widthPx: "desc" } },
+      renditions: { select: { widthPx: true, heightPx: true, normalized: true }, orderBy: { widthPx: "desc" } },
       _count: { select: { campaigns: true, campaignMedia: true } },
       campaigns: {
         where: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } },
@@ -711,7 +734,8 @@ export async function listMediaAssets(): Promise<MediaLibraryRow[]> {
         rotation: cm.campaign._count.media > 1,
       })),
     ],
-    renditions: a.renditions.map((r) => `${r.widthPx}×${r.heightPx}`),
+    // The uniform playback copy is labelled, never named: the creative keeps its own filename.
+    renditions: a.renditions.map((r) => (r.normalized ? `egységes lejátszási változat ${r.widthPx}×${r.heightPx}` : `${r.widthPx}×${r.heightPx}`)),
     hasAudio: a.hasAudio,
     archived:
       a._count.campaigns + a._count.campaignMedia > 0 &&

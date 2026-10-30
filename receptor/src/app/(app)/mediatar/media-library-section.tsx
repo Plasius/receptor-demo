@@ -334,7 +334,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
                     {a.renditions.length > 0 && (
                       <p
                         className="text-xs text-muted-foreground"
-                        title="Kisebb képernyőknek készült változatok"
+                        title="A képernyők ezeket a változatokat töltik le (videónál az egységes lejátszási változatot); a kreatív neve és fájlja nem változik"
                       >
                         + {a.renditions.join(", ")}
                       </p>

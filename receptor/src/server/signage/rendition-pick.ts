@@ -35,3 +35,15 @@ export function needsRendition(master: Size, target: Size): boolean {
   const ratio = (s: Size) => s.widthPx / s.heightPx;
   return Math.abs(ratio(master) - ratio(target)) / ratio(master) < 0.01;
 }
+
+/**
+ * The size of a video's uniform playback copy: Full HD in the master's own
+ * orientation. Every video on a screen then has the same size (plus profile,
+ * frame rate and audio layout — renditions.ts), so the screen's hardware
+ * decoder keeps one configuration from slot to slot; the panel upscales.
+ * Decided 2026-10-30 after two decoder failures at slot changes on the
+ * Rockchip units.
+ */
+export function normalizedSize(master: Size): Size {
+  return portrait(master) ? { widthPx: 1080, heightPx: 1920 } : { widthPx: 1920, heightPx: 1080 };
+}

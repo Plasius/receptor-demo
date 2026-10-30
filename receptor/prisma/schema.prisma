@@ -941,9 +941,14 @@ model MediaRendition {
   storagePath  String
   codecName    String?
   fps          Float?
+  /// The video's uniform playback copy (one per video: same size, profile,
+  /// frame rate and audio layout for every creative, so a screen's decoder
+  /// never re-initialises between slots). Screens play only this one when it
+  /// exists. Never shown as a separate file: the master keeps its name.
+  normalized   Boolean    @default(false)
   createdAt    DateTime   @default(now())
 
-  @@unique([mediaAssetId, widthPx, heightPx])
+  @@unique([mediaAssetId, widthPx, heightPx, normalized])
 }
 
 /// An ordered creative in a campaign's round-robin rotation (several videos

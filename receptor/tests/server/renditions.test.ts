@@ -49,17 +49,18 @@ const hasFfmpeg = (() => {
 })();
 
 describe.skipIf(!hasFfmpeg)("ensureRenditions (real ffmpeg)", () => {
-  it("encodes a smaller H.264 copy for a smaller active screen, once", async () => {
+  it("makes one uniform playback copy per video — Full HD, High@4.1, 30 fps, stereo AAC (silent if none) — once", async () => {
     process.env.FFMPEG_PATH = ffmpeg;
     const { ensureRenditions } = await import("@/server/signage/renditions");
+    const { mediaSourceForScreen } = await import("@/server/signage/queries");
 
-    // A tiny 216×384 portrait clip stands in for a 4K master; the screen is 108×192.
+    // A 1 s, 25 fps, 216×384 clip without audio — different from the uniform format in every respect.
     const src = `/tmp/receptor-rendition-src-${Date.now()}.mp4`;
     execFileSync(ffmpeg, ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=216x384:rate=25", "-t", "1", "-pix_fmt", "yuv420p", src]);
     const { storagePath, contentHash } = await saveFile("media", readFileSync(src), "src.mp4");
     const asset = await prisma.mediaAsset.create({
       data: {
-        filename: "rendition-src.mp4",
+        filename: "Tavaszi_akcio_v2.mp4",
         contentHash,
         mimeType: "video/mp4",
         sizeBytes: 1,
@@ -69,20 +70,30 @@ describe.skipIf(!hasFfmpeg)("ensureRenditions (real ffmpeg)", () => {
         widthPx: 216,
         heightPx: 384,
         fps: 25,
+        hasAudio: false,
       },
     });
     const network = await createTestNetwork();
     const location = await createTestLocation(network.id, "active");
     const device = await createTestDevice({ locationId: location.id, deviceTypeId: (await createTestDeviceType()).id });
-    await prisma.device.update({ where: { id: device.id }, data: { resolutionWidth: 108, resolutionHeight: 192 } });
+    await prisma.device.update({ where: { id: device.id }, data: { resolutionWidth: 2160, resolutionHeight: 3840 } });
 
     expect(await ensureRenditions(asset.id)).toEqual({ created: 1, failed: 0 });
     const r = await prisma.mediaRendition.findFirstOrThrow({ where: { mediaAssetId: asset.id } });
-    expect(r).toMatchObject({ widthPx: 108, heightPx: 192, codecName: "h264", fps: 25, mimeType: "video/mp4" });
-    const probe = execFileSync(ffmpeg.replace(/ffmpeg$/, "ffprobe"), [
-      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name", "-of", "csv=p=0", r.storagePath,
-    ]).toString().trim();
-    expect(probe).toBe("h264,108,192");
+    expect(r).toMatchObject({ widthPx: 1080, heightPx: 1920, normalized: true, fps: 30, mimeType: "video/mp4" });
+
+    const ffprobe = ffmpeg.replace(/ffmpeg$/, "ffprobe");
+    const probe = (stream: string, entries: string) =>
+      execFileSync(ffprobe, ["-v", "error", "-select_streams", stream, "-show_entries", `stream=${entries}`, "-of", "csv=p=0", r.storagePath])
+        .toString()
+        .trim();
+    expect(probe("v:0", "codec_name,profile,width,height,level,r_frame_rate")).toBe("h264,High,1080,1920,41,30/1");
+    expect(probe("a:0", "codec_name,sample_rate,channels")).toBe("aac,48000,2");
+
+    // The screen plays the uniform copy; the creative keeps its own name and id in the system.
+    const withRenditions = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id }, include: { renditions: true } });
+    expect(mediaSourceForScreen(withRenditions, { widthPx: 2160, heightPx: 3840 }).id).toBe(r.id);
+    expect(withRenditions.filename).toBe("Tavaszi_akcio_v2.mp4");
 
     // Idempotent: a second run finds nothing missing.
     expect(await ensureRenditions(asset.id)).toEqual({ created: 0, failed: 0 });
