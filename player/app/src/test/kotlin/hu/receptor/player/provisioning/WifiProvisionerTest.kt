@@ -51,4 +51,11 @@ class WifiProvisionerTest {
         assertThat(configs).hasSize(1)
         assertThat(configs.single().uses(WifiConfiguration.KeyMgmt.NONE)).isTrue()
     }
+
+    @Test fun `a hidden network is flagged on every security variant`() {
+        val configs = provisioner().configsFor("Rejtett", "12341234", hidden = true)
+        assertThat(configs).isNotEmpty()
+        assertThat(configs.all { it.hiddenSSID }).isTrue()
+        assertThat(provisioner().configsFor("Látható", "12341234").none { it.hiddenSSID }).isTrue()
+    }
 }

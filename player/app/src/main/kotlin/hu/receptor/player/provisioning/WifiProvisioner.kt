@@ -37,7 +37,7 @@ class WifiProvisioner(
     // to justify to whoever reviews this fleet.
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    fun connect(ssid: String, password: String?, connectNow: Boolean = true): Boolean {
+    fun connect(ssid: String, password: String?, connectNow: Boolean = true, hidden: Boolean = false): Boolean {
         val manager = context.applicationContext
             .getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
 
@@ -51,7 +51,7 @@ class WifiProvisioner(
         // suggestions, but suggestions only *offer* a network — the user still has to
         // accept a notification, which nobody is present to do on a signage screen. Device
         // owners retain the direct API precisely for this case.
-        val configs = configsFor(ssid, password)
+        val configs = configsFor(ssid, password, hidden = hidden)
 
         return runCatching {
             val quoted = "\"$ssid\""
@@ -80,7 +80,7 @@ class WifiProvisioner(
             accepted.forEachIndexed { i, id -> manager.enableNetwork(id, connectNow && i == 0) }
             if (connectNow) manager.reconnect()
             ProvisionedNetworks(context).add(ssid)
-            log.i(TAG, "Configured Wi-Fi '$ssid' (${accepted.size} security variant(s): netIds $accepted)")
+            log.i(TAG, "Configured ${if (hidden) "hidden " else ""}Wi-Fi '$ssid' (${accepted.size} security variant(s): netIds $accepted)")
             true
         }.getOrElse {
             log.e(TAG, "Could not configure Wi-Fi '$ssid'", it)
@@ -101,7 +101,14 @@ class WifiProvisioner(
         ssid: String,
         password: String?,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): List<WifiConfiguration> {
+        /**
+         * A network that does not broadcast its name. Without the flag the platform never
+         * probes for it, so the saved entry would never match anything in a scan.
+         */
+        hidden: Boolean = false,
+    ): List<WifiConfiguration> = baseConfigsFor(ssid, password, sdkInt).onEach { it.hiddenSSID = hidden }
+
+    private fun baseConfigsFor(ssid: String, password: String?, sdkInt: Int): List<WifiConfiguration> {
         val quoted = "\"$ssid\""
         if (password.isNullOrEmpty()) {
             return listOf(WifiConfiguration().apply {

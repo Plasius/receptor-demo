@@ -45,7 +45,12 @@ class WifiReceiver : BroadcastReceiver() {
             return
         }
         val applied = WifiProvisioner(DeviceStorage.context(context), LogcatOnly)
-            .connect(ssid, intent.getStringExtra(EXTRA_PASSWORD), intent.getBooleanExtra(EXTRA_CONNECT, true))
+            .connect(
+                ssid,
+                intent.getStringExtra(EXTRA_PASSWORD),
+                intent.getBooleanExtra(EXTRA_CONNECT, true),
+                hidden = intent.getBooleanExtra(EXTRA_HIDDEN, false),
+            )
         Log.i(TAG, "Wi-Fi '$ssid': ${if (applied) "accepted" else "REFUSED"}")
         resultCode = if (applied) RESULT_APPLIED else RESULT_REFUSED
     }
@@ -67,6 +72,8 @@ class WifiReceiver : BroadcastReceiver() {
         const val EXTRA_PASSWORD = "password"
         /** `--ez connect false`: save without switching now (see WifiProvisioner.connect). */
         const val EXTRA_CONNECT = "connect"
+        /** A network that does not broadcast its name (`--ez hidden true`). */
+        const val EXTRA_HIDDEN = "hidden"
         const val RESULT_APPLIED = 1
         const val RESULT_INVALID = 2
         const val RESULT_REFUSED = 3
