@@ -13,6 +13,7 @@ import {
 } from "@/server/signage/queries";
 import { recordHeartbeat } from "@/server/signage/uptime";
 import { recordDeviceEvents, recordHardware, trackNetwork } from "@/server/signage/anti-theft";
+import { updateManifestVersion } from "@/server/signage/update-manifest";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -141,6 +142,9 @@ export async function POST(req: Request) {
   const reboot = pendingRebootCommand(pendingVolume, now);
   if (reboot) commands.push({ type: "reboot", ...reboot });
 
+  // Changes whenever the self-update manifest changes: the player fetches it now (player-api.md §4).
+  const manifestVersion = await updateManifestVersion();
+
   return NextResponse.json({
     serverTime: now.toISOString(),
     clockOffsetSec,
@@ -149,5 +153,6 @@ export async function POST(req: Request) {
     playlistVersion,
     commands,
     ...(acceptedEventIds ? { acceptedEventIds } : {}),
+    ...(manifestVersion ? { updateManifestVersion: manifestVersion } : {}),
   });
 }

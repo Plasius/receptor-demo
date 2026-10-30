@@ -9,6 +9,16 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — app updates announced in the heartbeat):**
+
+- New heartbeat response field `updateManifestVersion` (e.g. `"sha256:0c8ee10e9b6133a7"`): a
+  fingerprint of `/player-updates/manifest.json`. It changes whenever a release or its canary list
+  changes. When it differs from the value the player last saw, **fetch the manifest right away**
+  (user decision: check for app updates on the heartbeat, not only every 6 h). The player still
+  applies its own rules (rollout `assetIds`, `installNow`, maintenance window). Absent when the
+  server cannot read the manifest — then keep the periodic check.
+- Receptor only reads the manifest; publishing stays with the player project.
+
 **2026-10-30 (not breaking — failed plays are not delivery):**
 
 - `errorCount` is the number of the hour's `playCount` plays that failed on screen — a decoder
@@ -409,7 +419,8 @@ the player in this request body.
   "nextHeartbeatSeconds": 60,
   "playlistVersion": "sha256:1f3a…",  // if different from yours, fetch the playlist now
   "commands": [],                // see "Commands" below; empty unless an operator requested something
-  "acceptedEventIds": ["6f1c…", "7a20…"]  // only when the request had `events`: forget these
+  "acceptedEventIds": ["6f1c…", "7a20…"], // only when the request had `events`: forget these
+  "updateManifestVersion": "sha256:0c8ee10e9b6133a7" // changes when /player-updates/manifest.json does: fetch it now
 }
 ```
 

@@ -938,3 +938,40 @@ describe("connection watchdog report (player v94+)", () => {
     expect((await heartbeat(post(`${BASE}/heartbeat`, { connectivityRebootAt: "tegnap" }, secret))).status).toBe(422);
   });
 });
+
+describe("updateManifestVersion (app updates via the heartbeat)", () => {
+  it("carries a fingerprint of the update manifest that changes when the manifest does", async () => {
+    const { mkdtempSync, writeFileSync, utimesSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const dir = mkdtempSync(path.join(tmpdir(), "player-updates-"));
+    process.env.PLAYER_UPDATES_DIR = dir;
+    const file = path.join(dir, "manifest.json");
+    const { secret } = await registeredDevice();
+    const version = async () => (await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json()).updateManifestVersion;
+
+    try {
+      writeFileSync(file, JSON.stringify({ versionCode: 96 }));
+      utimesSync(file, new Date(), new Date(Date.now() - 60_000));
+      const a = await version();
+      writeFileSync(file, JSON.stringify({ versionCode: 97 }));
+      utimesSync(file, new Date(), new Date());
+      const b = await version();
+      expect(a).toMatch(/^sha256:[0-9a-f]{16}$/);
+      expect(b).not.toBe(a);
+    } finally {
+      delete process.env.PLAYER_UPDATES_DIR;
+    }
+  });
+
+  it("leaves the field out when there is no manifest", async () => {
+    process.env.PLAYER_UPDATES_DIR = "/nonexistent-player-updates";
+    try {
+      const { secret } = await registeredDevice();
+      const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+      expect(hb.updateManifestVersion).toBeUndefined();
+    } finally {
+      delete process.env.PLAYER_UPDATES_DIR;
+    }
+  });
+});
