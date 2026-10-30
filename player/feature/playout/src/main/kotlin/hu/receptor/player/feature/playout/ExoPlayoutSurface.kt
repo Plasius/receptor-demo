@@ -100,6 +100,11 @@ class ExoPlayoutSurface(
                 override fun onPlayerError(error: PlaybackException) {
                     log.e(TAG, "Playback error: ${error.errorCodeName}", error)
                     onDecoderError(error.errorCodeName)
+                    // An error leaves ExoPlayer IDLE, where the next slot's seekTo + play
+                    // renders nothing: every later video would stay black until the next
+                    // playlist change. Re-preparing lets the next slot decode afresh.
+                    runCatching { this@apply.prepare() }
+                        .onFailure { log.e(TAG, "Re-prepare after error failed", it) }
                 }
             })
         }
