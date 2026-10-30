@@ -323,6 +323,8 @@ class PlayerService : Service() {
                 // An offline unit asks for its provisioned Wi-Fi explicitly, because some
                 // firmware gives up auto-joining a network after one failed attempt.
                 wifiKeeper.tick(System.currentTimeMillis())
+                // Server unreachable for long: Wi-Fi off/on at 10 min, a reboot at 30 (D53).
+                connectionWatchdog()
                 // Switches to a pre-loaded future loop when its time comes, online or not.
                 publishScheduled("clock")
                 // Volume is changed only in the maintenance window; anything that moves it while
@@ -353,6 +355,37 @@ class PlayerService : Service() {
     }
 
     private var memorySampleCounter = 0
+
+    private val serviceStartedAtMs = System.currentTimeMillis()
+    private val connectionPolicy = hu.receptor.player.provisioning.ConnectionWatchdogPolicy()
+
+    @Suppress("DEPRECATION")
+    private fun connectionWatchdog() {
+        runCatching {
+            val display = PlayerStatus.display.value
+            val expected = display.registration is hu.receptor.player.feature.sync.RegistrationState.Registered &&
+                !display.deactivated
+            if (!expected || hu.receptor.player.kiosk.KioskMaintenance.isOpen) return
+            if (!hu.receptor.player.kiosk.KioskController(this).isDeviceOwner) return
+            val now = System.currentTimeMillis()
+            val reachedAt = maxOf(PlayerStatus.lastHeartbeatAtMs ?: 0L, serviceStartedAtMs)
+            val config = PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this))
+            when (connectionPolicy.onTick(now, reachedAt, config.connectivityRebootAtMs, android.os.SystemClock.elapsedRealtime())) {
+                hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.TOGGLE_WIFI -> {
+                    val wifi = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+                    if (!wifi.isWifiEnabled) return
+                    log.w(TAG, "Server unreachable for 10 min; switching Wi-Fi off and on")
+                    wifi.isWifiEnabled = false
+                    scope.launch { delay(5_000); runCatching { wifi.isWifiEnabled = true } }
+                }
+                hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.REBOOT -> {
+                    config.connectivityRebootAtMs = now
+                    scheduledRestart.rebootDevice("Server unreachable for 30 min; rebooting to recover the connection")
+                }
+                hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.NONE -> Unit
+            }
+        }.onFailure { log.w(TAG, "Connection watchdog failed", it) }
+    }
 
     private val scheduledRestart by lazy { hu.receptor.player.watchdog.ScheduledRestart(this, log) }
 
@@ -489,6 +522,9 @@ class PlayerService : Service() {
             )
         }.getOrNull()
         override fun appliedBrightnessRequestId(): String? = lastBrightnessRequestId
+        override fun connectivityRebootAtMs(): Long? = runCatching {
+            PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).connectivityRebootAtMs
+        }.getOrNull()
         override fun appliedRebootRequestId(): String? = runCatching {
             PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this@PlayerService)).appliedRebootRequestId
         }.getOrNull()

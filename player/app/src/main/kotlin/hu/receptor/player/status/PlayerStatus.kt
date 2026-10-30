@@ -50,6 +50,9 @@ object PlayerStatus {
 
     @Volatile var clockOffsetMs: Long = 0
 
+    /** Wall time of the last heartbeat the server answered; null since start if none has. */
+    @Volatile var lastHeartbeatAtMs: Long? = null
+
     /** Slot-boundary lateness. Sustained growth is the earliest sign a box is struggling. */
     @Volatile var p99LatenessMs: Long = 0
 
@@ -74,6 +77,7 @@ object PlayerStatus {
                 upcomingReady = s.upcomingReady
                 serverPlaylistVersion = s.serverPlaylistVersion
                 clockOffsetMs = s.clockOffsetMs
+                lastHeartbeatAtMs = s.lastHeartbeatAtMs
             }
         }
     }

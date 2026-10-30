@@ -1181,3 +1181,15 @@ after the 03:00–04:00 staggered installs, so it never cuts an update short. A 
 floor stops loops and spares a unit that already rebooted in the night. Skipped while the
 maintenance window is open. The earlier disabled process-restart / weekly-reboot code is
 replaced by this.
+
+## D53 — Connection watchdog: Wi-Fi off/on at 10 min, a reboot at 30, judged by the server
+
+Operator decision, 2026-10-30, after DEMO-03-1 (Ethernet) went silent. The Wi-Fi keeper acts
+only when the unit has no network at all, and never for Ethernet; a unit still on a router
+whose internet is gone, on a stale lease or on a wedged link looked healthy to it. So the
+watchdog judges by the last successful heartbeat: 10 minutes without one switches Wi-Fi off
+and on (once per outage), 30 minutes reboots the unit (device owner). Reboots are capped at one
+per 3 hours (persisted), because when the site's internet itself is down a reboot cannot
+help, and playout continues offline in between; a unit up for less than 30 minutes is not
+rebooted. Only for a registered, active unit, never while the maintenance window is open.
+The heartbeat reports `connectivityRebootAt` so the operator sees it happened.

@@ -36,6 +36,8 @@ data class HeartbeatRequest(
     val appliedBrightnessRequestId: String? = null,
     /** The last `reboot` command carried out — echoed after the unit is back, from storage. */
     val appliedRebootRequestId: String? = null,
+    /** When the unit last rebooted itself because it could not reach the server (UTC ISO). */
+    val connectivityRebootAt: String? = null,
 )
 
 @Serializable

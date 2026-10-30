@@ -95,6 +95,13 @@ class PlayerConfigStore(context: Context) {
         prefs.edit().remove(KEY_UPDATE_AFTER_REBOOT).apply()
     }
 
+    /** Wall time of the connection watchdog's last reboot (D53); caps it at one per 3 hours. */
+    var connectivityRebootAtMs: Long?
+        get() = prefs.getLong(KEY_CONNECTIVITY_REBOOT, 0L).takeIf { it > 0 }
+        set(value) {
+            prefs.edit().putLong(KEY_CONNECTIVITY_REBOOT, value ?: 0L).commit()
+        }
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -119,6 +126,7 @@ class PlayerConfigStore(context: Context) {
         const val KEY_AUDIO = "audioVolumePercent"
         const val KEY_BRIGHTNESS = "brightnessPercent"
         const val KEY_REBOOT_ID = "appliedRebootRequestId"
+        const val KEY_CONNECTIVITY_REBOOT = "connectivityRebootAtMs"
         const val KEY_UPDATE_AFTER_REBOOT = "updateCheckAfterReboot"
         const val DEFAULT_AUDIO_PERCENT = 0
     }

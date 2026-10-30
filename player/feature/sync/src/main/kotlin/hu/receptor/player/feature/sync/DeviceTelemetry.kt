@@ -36,4 +36,6 @@ interface PlayerStatusSource {
     fun appliedBrightnessRequestId(): String? = null
     /** The last `reboot` command carried out; persisted, so it survives the reboot it caused. */
     fun appliedRebootRequestId(): String? = null
+    /** Wall time the unit last rebooted itself for lost connectivity, or null. */
+    fun connectivityRebootAtMs(): Long? = null
 }

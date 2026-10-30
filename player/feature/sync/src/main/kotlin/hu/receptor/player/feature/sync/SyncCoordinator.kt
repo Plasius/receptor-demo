@@ -317,6 +317,7 @@ class SyncCoordinator(
             brightnessPercent = status.brightnessPercent(),
             appliedBrightnessRequestId = status.appliedBrightnessRequestId(),
             appliedRebootRequestId = status.appliedRebootRequestId(),
+            connectivityRebootAt = status.connectivityRebootAtMs()?.let(HourBoundaries::formatUtc),
         )
 
         return api.heartbeat(request).fold(
