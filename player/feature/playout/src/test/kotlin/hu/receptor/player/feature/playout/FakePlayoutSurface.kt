@@ -27,7 +27,8 @@ class FakePlayoutSurface : PlayoutSurface {
     val calls = mutableListOf<Call>()
 
     /** What the surface claims has rendered; tests set this to model a decoder. */
-    var renderedMs: Long = 0
+    /** A healthy player has moved through the clip by the end of the slot; 0 means it never did. */
+    var renderedMs: Long = 10_000
 
     /** Only the visible-content calls, for assertions that ignore pre-roll bookkeeping. */
     fun visibleCalls(): List<Call> = calls.filter {

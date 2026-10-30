@@ -28,6 +28,8 @@ data class PlayoutAnomaly(val type: Type, val detail: String) {
         TIMELINE_JUMP,
         /** The decoder failed or the file was unusable; the slot showed black. */
         DECODER_ERROR,
+        /** A video slot ran its time but the player never advanced: the screen was black. */
+        NOTHING_RENDERED,
         /** A required file was missing at play time despite being marked available. */
         MISSING_FILE,
         /** A sold slot whose booking has no creative — the client is getting nothing. */

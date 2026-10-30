@@ -269,6 +269,19 @@ class PlayoutEngineTest {
         assertThat(surface.calls).contains(FakePlayoutSurface.Call.Black)
     }
 
+    @Test fun `a video whose player never advanced is an error, not a play`() {
+        // DEMO-07-1, 2026-10-30: an idle player showed black for a day while the play log
+        // claimed full plays, because no exception fired after the first one.
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1)))
+        surface.renderedMs = 0
+
+        scheduler.advance(10_000)
+
+        assertThat(anomalies.map { it.type }).contains(PlayoutAnomaly.Type.NOTHING_RENDERED)
+        assertThat(reports.single().errorCount).isEqualTo(1)
+    }
+
     @Test fun `lateness is tracked for the health metric`() {
         val engine = engine()
         engine.setLoop(loop(slot(0), slot(1)))

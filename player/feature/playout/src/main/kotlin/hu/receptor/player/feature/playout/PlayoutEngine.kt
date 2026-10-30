@@ -194,6 +194,21 @@ class PlayoutEngine(
         val onScreenMs = (nowElapsedMs - currentStartedElapsedMs).coerceAtLeast(0)
         val rendered = surface.renderedPositionMs()
 
+        // The play log must not claim a play the screen did not show. A video whose player
+        // never moved off its first frame (a dead or idle decoder — DEMO-07-1, 2026-10-30)
+        // is counted as an error, so the evidence carries it even when no exception fired.
+        if (currentErrors == 0 && currentMedia?.mediaType == MediaType.VIDEO && onScreenMs >= NOTHING_RENDERED_AFTER_MS &&
+            rendered < NOTHING_RENDERED_BELOW_MS
+        ) {
+            currentErrors++
+            onAnomaly(
+                PlayoutAnomaly(
+                    PlayoutAnomaly.Type.NOTHING_RENDERED,
+                    "slot ${slot.slotIndex}: ${currentMedia?.assetId} did not advance in ${onScreenMs}ms",
+                )
+            )
+        }
+
         // A creative longer than its slot is cut at the boundary and still counted as a
         // normal play: the slot did its job, and loop timing outranks the creative. It is
         // recorded as an anomaly so chronic over-length content is visible to operations
@@ -335,5 +350,7 @@ class PlayoutEngine(
     private companion object {
         const val TAG = "PlayoutEngine"
         const val LATENESS_WINDOW = 512
+        const val NOTHING_RENDERED_AFTER_MS = 3_000L
+        const val NOTHING_RENDERED_BELOW_MS = 500L
     }
 }
