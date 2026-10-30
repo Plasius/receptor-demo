@@ -9,6 +9,16 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-30 (not breaking — connection watchdog report, player v94+):**
+
+- New optional heartbeat field `connectivityRebootAt` (UTC ISO): when the player's connection
+  watchdog last rebooted the unit — after 10 min without an answered heartbeat it toggles Wi-Fi
+  once, after 30 min it reboots (at most once per 3 h, not within 30 min of boot, not during
+  maintenance, only registered active units). Sent on every heartbeat from then on.
+- Receptor stores the latest value (`Device.lastConnectivityRebootAt`), shows it on Lejátszók
+  ("utolsó önújraindítás kapcsolatvesztés miatt"), and the "Újra él" alert mentions it when the
+  self-reboot happened during that outage.
+
 **2026-10-30 (not breaking — remote reboot, player v93+):**
 
 - New heartbeat command `reboot { requestId }` — same lifecycle as `setVolume` (repeated until
@@ -366,6 +376,7 @@ the player in this request body.
   "brightnessPercent": 50,                 // optional: panel brightness now, 0–100
   "appliedBrightnessRequestId": "d4e8…",   // optional: last setBrightness applied
   "appliedRebootRequestId": "e5f9…",       // optional (v93+): last reboot carried out (sent every heartbeat)
+  "connectivityRebootAt": "2026-10-30T12:40:00Z", // optional (v94+): last watchdog self-reboot
   "hardware": {                            // optional (anti-theft): at boot + ~daily
     "serial": "HD6A2024110301",
     "wifiMac": "a4:7d:9f:00:11:22",

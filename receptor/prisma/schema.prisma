@@ -579,6 +579,9 @@ model Device {
   rebootRequestId           String?
   rebootRequestedAt         DateTime?
   lastRemoteRebootAt        DateTime?
+  /// Player v94+ connection watchdog: when the unit last rebooted itself after
+  /// 30 minutes without an answered heartbeat (heartbeat connectivityRebootAt).
+  lastConnectivityRebootAt  DateTime?
 
   // ── Anti-theft (docs/plan-anti-theft.md) ──────────────────────────────
   /// Hardware identity as the player reports it (heartbeat `hardware`) — the

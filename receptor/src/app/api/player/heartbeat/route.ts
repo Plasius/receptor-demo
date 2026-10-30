@@ -68,6 +68,7 @@ export async function POST(req: Request) {
       lastPlaybackError: h.lastPlaybackError ?? null,
       audioPercent: h.audioPercent ?? undefined,
       brightnessPercent: h.brightnessPercent ?? undefined,
+      lastConnectivityRebootAt: h.connectivityRebootAt ? new Date(h.connectivityRebootAt) : undefined,
     },
   });
 

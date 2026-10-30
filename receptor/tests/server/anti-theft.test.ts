@@ -145,6 +145,20 @@ describe("went-dark e-mail", () => {
     expect(alert.resolution).toBe("back_online");
   });
 
+  it("says in the back-online mail when the player rebooted itself during the outage", async () => {
+    const d = await device();
+    const now = new Date("2026-10-29T10:00:00Z");
+    await prisma.device.update({ where: { id: d.id }, data: { lastSeenAt: new Date(now.getTime() - 40 * MIN) } });
+    await checkOfflineDevices(now);
+    await prisma.device.update({
+      where: { id: d.id },
+      data: { lastSeenAt: new Date(now.getTime() + 9 * MIN), lastConnectivityRebootAt: new Date(now.getTime() + 5 * MIN) },
+    });
+    await checkOfflineDevices(new Date(now.getTime() + 10 * MIN));
+    const back = mails.find((m) => m.subject.startsWith("Újra él") && m.subject.includes(d.assetId));
+    expect(back?.text).toContain("kapcsolatvesztés miatt újraindította magát");
+  });
+
   it("holds the mail during quiet hours and sends it after", async () => {
     await setSetting("alerts.quietFrom", "22:00");
     await setSetting("alerts.quietTo", "06:00");

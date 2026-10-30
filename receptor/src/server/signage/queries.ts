@@ -739,6 +739,8 @@ export type PlayerRow = {
   /** Remote reboot requested but not confirmed within 5 minutes (maintenance on site, or offline). */
   rebootExpiredAt: Date | null;
   lastRemoteRebootAt: Date | null;
+  /** The player's own watchdog reboot after a lost connection (v94+). */
+  lastConnectivityRebootAt: Date | null;
 };
 
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -806,6 +808,7 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       rebootPendingSince: pendingRebootCommand(d, now) ? d.rebootRequestedAt : null,
       rebootExpiredAt: d.rebootRequestId && !pendingRebootCommand(d, now) ? d.rebootRequestedAt : null,
       lastRemoteRebootAt: d.lastRemoteRebootAt,
+      lastConnectivityRebootAt: d.lastConnectivityRebootAt,
     };
   });
 }

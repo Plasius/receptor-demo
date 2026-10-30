@@ -77,6 +77,7 @@ export async function loadDeviceRows(now = new Date()) {
       rebootPendingSince: runtime.rebootPendingSince?.toISOString() ?? null,
       rebootExpiredAt: runtime.rebootExpiredAt?.toISOString() ?? null,
       lastRemoteRebootAt: runtime.lastRemoteRebootAt?.toISOString() ?? null,
+      lastConnectivityRebootAt: runtime.lastConnectivityRebootAt?.toISOString() ?? null,
       bandwidthLast7DaysBytes: bandwidth.last7DaysBytes,
       bandwidthLast30DaysBytes: bandwidth.last30DaysBytes,
     };

@@ -50,6 +50,8 @@ export const heartbeatRequestSchema = z.object({
    * request counts.
    */
   appliedRebootRequestId: z.string().max(100).optional(),
+  /** Player v94+: when the connection watchdog last rebooted the unit (sent on every heartbeat). */
+  connectivityRebootAt: z.string().datetime().optional(),
   /** Asset register (anti-theft): hardware identity, sent at boot and once a day. */
   hardware: z
     .object({

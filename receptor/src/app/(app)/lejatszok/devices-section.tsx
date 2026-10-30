@@ -126,6 +126,7 @@ export type Device = {
   rebootPendingSince: string | null;
   rebootExpiredAt: string | null;
   lastRemoteRebootAt: string | null;
+  lastConnectivityRebootAt: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -978,6 +979,11 @@ export function DevicesSection({
                       )}
                       {!d.rebootPendingSince && !d.rebootExpiredAt && d.lastRemoteRebootAt && (
                         <p>utolsó távoli újraindítás: {formatDateTime(d.lastRemoteRebootAt)}</p>
+                      )}
+                      {d.lastConnectivityRebootAt && (
+                        <p>
+                          utolsó önújraindítás kapcsolatvesztés miatt: {formatDateTime(d.lastConnectivityRebootAt)}
+                        </p>
                       )}
                       <p>
                         fényerő: {d.brightnessPercent === null ? "—" : `${d.brightnessPercent}%`}

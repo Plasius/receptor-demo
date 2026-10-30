@@ -190,6 +190,7 @@ export async function checkOfflineDevices(now = new Date()): Promise<void> {
       assetId: true,
       lastSeenAt: true,
       theftReportedAt: true,
+      lastConnectivityRebootAt: true,
       location: { select: { name: true } },
       alerts: { where: { kind: "offline", closedAt: null } },
     },
@@ -207,19 +208,24 @@ export async function checkOfflineDevices(now = new Date()): Promise<void> {
     if (!silent && open) {
       await prisma.deviceAlert.update({ where: { id: open.id }, data: { closedAt: now, resolution: "back_online" } });
       if (open.mailedAt) {
+        // Player v94+ reboots itself after 30 minutes without a connection: say so if it did during this outage.
+        const selfReboot =
+          d.lastConnectivityRebootAt && d.lastConnectivityRebootAt >= (open.silentSince ?? open.openedAt)
+            ? ` A lejátszó közben kapcsolatvesztés miatt újraindította magát (${timeFmt.format(d.lastConnectivityRebootAt)}).`
+            : "";
         await sendMail(
           {
             to: settings.recipients,
             subject: `Újra él: ${label}`,
             text: `${label} újra jelentkezik (${timeFmt.format(d.lastSeenAt!)}). Kiesés kezdete: ${timeFmt.format(
               open.silentSince ?? open.openedAt,
-            )}.\n${appUrl()}/lejatszok`,
+            )}.${selfReboot}\n${appUrl()}/lejatszok`,
           },
           { type: "DeviceAlert", id: open.id },
         );
         await sendPush({
           title: `Újra él: ${label}`,
-          body: `Újra jelentkezik (${timeFmt.format(d.lastSeenAt!)}); kiesés kezdete ${timeFmt.format(open.silentSince ?? open.openedAt)}.`,
+          body: `Újra jelentkezik (${timeFmt.format(d.lastSeenAt!)}); kiesés kezdete ${timeFmt.format(open.silentSince ?? open.openedAt)}.${selfReboot}`,
           url: "/telefon",
           tag: `offline-${d.id}`,
         });

@@ -923,3 +923,18 @@ describe("remote reboot (heartbeat reboot)", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("connection watchdog report (player v94+)", () => {
+  it("stores connectivityRebootAt and keeps it when a later heartbeat omits it", async () => {
+    const { secret, device } = await registeredDevice();
+    await heartbeat(post(`${BASE}/heartbeat`, { connectivityRebootAt: "2026-10-30T12:40:00Z" }, secret));
+    await heartbeat(post(`${BASE}/heartbeat`, {}, secret));
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.lastConnectivityRebootAt?.toISOString()).toBe("2026-10-30T12:40:00.000Z");
+  });
+
+  it("rejects a malformed connectivityRebootAt", async () => {
+    const { secret } = await registeredDevice();
+    expect((await heartbeat(post(`${BASE}/heartbeat`, { connectivityRebootAt: "tegnap" }, secret))).status).toBe(422);
+  });
+});
