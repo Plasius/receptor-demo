@@ -359,7 +359,8 @@ export async function getAntiTheftView() {
       take: 20,
       include: { device: { include: { location: true } } },
     }),
-    prisma.deviceEvent.findMany({ orderBy: { at: "desc" }, take: 300, include: { device: { select: { assetId: true } } } }),
+    // Nightly restarts add ~2 events per screen per day (hidden by default in the log), so read enough to leave room for the rest.
+    prisma.deviceEvent.findMany({ orderBy: { at: "desc" }, take: 1500, include: { device: { select: { assetId: true } } } }),
     getAlertSettings(),
   ]);
   return { devices, openAlerts, recentAlerts, events, settings };

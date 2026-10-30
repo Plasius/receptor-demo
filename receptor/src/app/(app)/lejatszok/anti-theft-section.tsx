@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/dates";
+import { isNightlyRestartEvent } from "@/lib/nightly-restart";
 import {
   acceptNetworkAction,
   clearStolenAction,
@@ -294,7 +295,11 @@ function IpTable({ sessions }: { sessions: AntiTheftDevice["ipSessions"] }) {
 
 function EventLog({ events, devices }: { events: AntiTheftEvent[]; devices: AntiTheftDevice[] }) {
   const [filter, setFilter] = useState("");
-  const shown = filter ? events.filter((e) => e.assetId === filter) : events;
+  const [showNightly, setShowNightly] = useState(false);
+  const nightly = events.filter((e) => isNightlyRestartEvent(e.type, e.at)).length;
+  const shown = events.filter(
+    (e) => (!filter || e.assetId === filter) && (showNightly || !isNightlyRestartEvent(e.type, e.at)),
+  );
   return (
     <Card>
       <CardHeader>
@@ -313,6 +318,10 @@ function EventLog({ events, devices }: { events: AntiTheftEvent[]; devices: Anti
           Áramszünet vagy szabályos leállítás, bekapcsolás, USB eszköz, karbantartó PIN — csak napló, riasztás nem megy belőle. 90 napig
           marad meg. A lejátszóalkalmazás következő frissítésétől.
         </p>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" className="size-3.5" checked={showNightly} onChange={(e) => setShowNightly(e.target.checked)} />
+          Ütemezett éjszakai újraindítások mutatása (04:30–05:30, {nightly} db)
+        </label>
       </CardHeader>
       <CardContent>
         {shown.length === 0 ? (
