@@ -324,6 +324,7 @@ class PlayerService : Service() {
                     PlayerStatus.assetId = (secretsLazy.get() as? hu.receptor.player.platform.EncryptedDeviceSecretStore)?.assetId()
                 }
                 sampleMemory()
+                rebootIfDue()
                 delay(LIVENESS_INTERVAL_MS)
             }
         }
@@ -342,6 +343,19 @@ class PlayerService : Service() {
     }
 
     private var memorySampleCounter = 0
+
+    private val scheduledRestart by lazy { hu.receptor.player.watchdog.ScheduledRestart(this, log) }
+
+    /** The daily 04:30 reboot; never while a technician has the kiosk open. */
+    private fun rebootIfDue() {
+        if (hu.receptor.player.kiosk.KioskMaintenance.isOpen) return
+        val local = java.time.Instant.ofEpochMilli(correctedClock.nowMs())
+            .atZone(java.time.ZoneId.of(hu.receptor.player.kiosk.KioskController.FLEET_TIME_ZONE))
+        val deviceId = runCatching { secretsLazy.get().deviceId() }.getOrNull()
+        if (scheduledRestart.shouldReboot(local.hour * 60 + local.minute, android.os.SystemClock.elapsedRealtime(), deviceId)) {
+            scheduledRestart.rebootDevice()
+        }
+    }
 
     private fun sampleMemory() {
         memorySampleCounter++

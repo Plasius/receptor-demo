@@ -10,8 +10,8 @@ import java.time.temporal.ChronoUnit
  * Local hours in which an install may happen.
  *
  * An install kills the process: a few seconds of black and a restarted loop. At 03:00 that
- * is invisible; mid-afternoon it is a gap in paid airtime. The default matches the hour the
- * scheduled restart uses, so a unit has one maintenance hour, not two. Downloading is not
+ * is invisible; mid-afternoon it is a gap in paid airtime. Installs are staggered over
+ * 03:00–04:00, before the daily 04:30 reboot, so one never cuts the other short. Downloading is not
  * restricted — the APK is fetched and verified during the day, and only the install waits.
  */
 data class InstallWindow(val startHour: Int = 3, val endHour: Int = 5) {

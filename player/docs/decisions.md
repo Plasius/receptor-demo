@@ -1170,3 +1170,14 @@ After a reboot the stored schedule is rebuilt, so a unit offline over 1 November
 November on time. The units have a battery-backed RTC (hym8563) that sets the clock at boot
 without network, which this depends on. Plays from a pre-loaded loop are logged as usual and
 uploaded when the unit is next online (accepted up to 60 days late).
+
+## D52 — A daily device reboot at 04:30, staggered per unit
+
+Operator decision, 2026-10-30. Every unit reboots once a night (device owner `reboot`), at
+04:30 Budapest time plus its own stable 0–20 minute offset from the device id, and up to 05:30
+if it missed its minute. Once a day is enough: each reboot is about a minute of black and
+unlogged plays. Not at midnight, because campaigns and pre-loaded loops (D51) switch at 00:00;
+after the 03:00–04:00 staggered installs, so it never cuts an update short. A 6-hour uptime
+floor stops loops and spares a unit that already rebooted in the night. Skipped while the
+maintenance window is open. The earlier disabled process-restart / weekly-reboot code is
+replaced by this.

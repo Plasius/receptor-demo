@@ -6,55 +6,44 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import androidx.test.core.app.ApplicationProvider
-import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduledRestartTest {
 
-    private fun restart(enabled: Boolean) = ScheduledRestart(
-        ApplicationProvider.getApplicationContext(), PlayerLog.NoOp, enabled = enabled,
-    )
+    private val restart = ScheduledRestart(ApplicationProvider.getApplicationContext(), PlayerLog.NoOp)
+    private val day = TimeUnit.DAYS.toMillis(1)
 
-    @Test fun `it is off unless deliberately enabled`() {
-        // A restart that happens for no reason is a self-inflicted gap in delivery, and it
-        // masks the very leak the memory monitor exists to surface.
-        val off = restart(enabled = false)
-        assertThat(off.shouldRestartProcess(localHour = 3, processUptimeMs = TimeUnit.DAYS.toMillis(7)))
-            .isFalse()
-        assertThat(off.shouldRebootDevice(3, Calendar.SUNDAY, TimeUnit.DAYS.toMillis(7))).isFalse()
+    private fun at(h: Int, m: Int) = h * 60 + m
+    private fun dueMinute(id: String) =
+        ScheduledRestart.REBOOT_MINUTE + TimeUnit.MILLISECONDS.toMinutes(restart.staggerMs(id)).toInt()
+
+    @Test fun `it reboots from its own minute after 04 30 until 05 30`() {
+        val due = dueMinute("DEMO-11-1")
+        assertThat(restart.shouldReboot(due - 1, day, "DEMO-11-1")).isFalse()
+        assertThat(restart.shouldReboot(due, day, "DEMO-11-1")).isTrue()
+        assertThat(restart.shouldReboot(at(5, 29), day, "DEMO-11-1")).isTrue()
+        assertThat(restart.shouldReboot(at(5, 30), day, "DEMO-11-1")).isFalse()
     }
 
-    @Test fun `when enabled it restarts in the small hours`() {
-        val on = restart(enabled = true)
-        assertThat(on.shouldRestartProcess(3, TimeUnit.DAYS.toMillis(1))).isTrue()
-        // Not during the day, when someone might actually be looking at the screen.
-        assertThat(on.shouldRestartProcess(14, TimeUnit.DAYS.toMillis(1))).isFalse()
+    @Test fun `never at midnight or during the day`() {
+        // Campaigns and pre-loaded future loops switch at 00:00.
+        assertThat(restart.shouldReboot(at(0, 0), day, "DEMO-11-1")).isFalse()
+        assertThat(restart.shouldReboot(at(14, 0), day, "DEMO-11-1")).isFalse()
     }
 
-    @Test fun `a freshly restarted process does not immediately restart again`() {
-        // Without an uptime floor, a box restarting at 03:00 qualifies again on its next
-        // check — a restart loop that would blank the screen repeatedly all night.
-        val on = restart(enabled = true)
-        assertThat(on.shouldRestartProcess(3, processUptimeMs = TimeUnit.MINUTES.toMillis(5)))
-            .isFalse()
+    @Test fun `a unit that has just come back up does not reboot again`() {
+        // Without an uptime floor the unit qualifies again on its next tick — a reboot loop
+        // blanking the screen all through the window.
+        assertThat(restart.shouldReboot(at(5, 0), TimeUnit.MINUTES.toMillis(3), "DEMO-11-1")).isFalse()
     }
 
-    @Test fun `the weekly reboot is weekly`() {
-        val on = restart(enabled = true)
-        assertThat(on.shouldRebootDevice(3, Calendar.SUNDAY, TimeUnit.DAYS.toMillis(7))).isTrue()
-        assertThat(on.shouldRebootDevice(3, Calendar.WEDNESDAY, TimeUnit.DAYS.toMillis(7))).isFalse()
-    }
-
-    @Test fun `restarts are staggered so the fleet does not blank together`() {
-        // Twenty-five screens going dark at once is a fleet outage, however brief.
-        val on = restart(enabled = true)
-        val offsets = (1..25).map { on.staggerMs("device-$it") }
-
-        assertThat(offsets.distinct().size).isAtLeast(20)
-        assertThat(offsets.all { it in 0 until TimeUnit.MINUTES.toMillis(30) }).isTrue()
-        // Stable across reboots: a random offset would re-synchronise the fleet after any
-        // event that restarted them all at once.
-        assertThat(on.staggerMs("device-7")).isEqualTo(on.staggerMs("device-7"))
+    @Test fun `reboots are spread so the fleet does not blank together`() {
+        // Real device ids are the server's random cuids, not sequential names.
+        val offsets = (1..25).map { restart.staggerMs(java.util.UUID.nameUUIDFromBytes("unit-$it".toByteArray()).toString()) }
+        assertThat(offsets.map { it / 60_000 }.distinct().size).isAtLeast(10)
+        assertThat(offsets.all { it in 0 until TimeUnit.MINUTES.toMillis(20) }).isTrue()
+        // Stable: the same minute every night.
+        assertThat(restart.staggerMs("DEMO-7")).isEqualTo(restart.staggerMs("DEMO-7"))
     }
 }

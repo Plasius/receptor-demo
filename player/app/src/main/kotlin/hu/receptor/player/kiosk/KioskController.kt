@@ -436,7 +436,7 @@ class KioskController(private val context: Context) {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** Every unit in the fleet is in Hungary. */
         const val FLEET_TIME_ZONE = "Europe/Budapest"
         const val SETTINGS_PACKAGE = "com.android.settings"
