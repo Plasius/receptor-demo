@@ -7,7 +7,7 @@ import { createBookingAction } from "@/server/booking/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toDateOnlyString } from "@/lib/dates";
-import { BookingForm, BOOKING_DIALOG_CLASS, type BookingFormContext } from "./booking-form";
+import { BookingForm, BOOKING_DIALOG_CLASS, NetworkPicker, type BookingFormContext } from "./booking-form";
 
 export function NewBookingButton({
   ctx,
@@ -21,6 +21,7 @@ export function NewBookingButton({
   label?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [networkId, setNetworkId] = useState(ctx.networkId);
   const [pending, startTransition] = useTransition();
 
   function handleSubmit(formData: FormData) {
@@ -48,8 +49,10 @@ export function NewBookingButton({
           <DialogHeader>
             <DialogTitle>Új kampány</DialogTitle>
           </DialogHeader>
+          <NetworkPicker networks={ctx.networks} value={networkId} onChange={setNetworkId} />
           <BookingForm
-            ctx={ctx}
+            key={networkId}
+            ctx={{ ...ctx, networkId }}
             initial={{ locationIds: defaultLocationIds, startDate: today, endDate: today }}
             onSubmit={handleSubmit}
             pending={pending}

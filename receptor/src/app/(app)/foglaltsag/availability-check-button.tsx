@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { hu } from "@/lib/hu";
 import { toDateOnlyString } from "@/lib/dates";
-import { BookingForm, BOOKING_DIALOG_CLASS, type BookingFormContext } from "./booking-form";
+import { BookingForm, BOOKING_DIALOG_CLASS, NetworkPicker, type BookingFormContext } from "./booking-form";
 import { ScreenPicker } from "./screen-picker";
 
 /**
@@ -23,6 +23,7 @@ import { ScreenPicker } from "./screen-picker";
 export function AvailabilityCheckButton({ ctx, canBook }: { ctx: BookingFormContext; canBook: boolean }) {
   const today = toDateOnlyString(new Date());
   const [open, setOpen] = useState(false);
+  const [networkId, setNetworkId] = useState(ctx.networkId);
   const [mode, setMode] = useState<"check" | "create">("check");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
@@ -34,10 +35,10 @@ export function AvailabilityCheckButton({ ctx, canBook }: { ctx: BookingFormCont
   useEffect(() => {
     if (!open || !startDate || !endDate) return;
     startLoading(async () => {
-      const result = await getScreenAvailabilityAction(ctx.networkId, startDate, endDate);
+      const result = await getScreenAvailabilityAction(networkId, startDate, endDate);
       setAvailability(result.ok ? result.screens : []);
     });
-  }, [open, ctx.networkId, startDate, endDate]);
+  }, [open, networkId, startDate, endDate]);
 
   const chosen = (availability ?? []).filter((a) => screens.includes(a.locationId));
   const full = chosen.filter((a) => a.freeSlots.length === 0);
@@ -57,6 +58,7 @@ export function AvailabilityCheckButton({ ctx, canBook }: { ctx: BookingFormCont
   return (
     <>
       <Button
+        readOnlySafe
         variant="outline"
         onClick={() => {
           setMode("check");
@@ -73,7 +75,7 @@ export function AvailabilityCheckButton({ ctx, canBook }: { ctx: BookingFormCont
           </DialogHeader>
           {mode === "create" ? (
             <BookingForm
-              ctx={ctx}
+              ctx={{ ...ctx, networkId }}
               initial={{ locationIds: screens, startDate, endDate }}
               onSubmit={handleCreate}
               pending={pending}
@@ -81,6 +83,14 @@ export function AvailabilityCheckButton({ ctx, canBook }: { ctx: BookingFormCont
           ) : (
             <div className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]">
               <div className="space-y-4">
+                <NetworkPicker
+                  networks={ctx.networks}
+                  value={networkId}
+                  onChange={(id) => {
+                    setNetworkId(id);
+                    setScreens([]);
+                  }}
+                />
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="checkStart">{hu.common.from}</Label>

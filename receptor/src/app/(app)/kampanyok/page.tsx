@@ -34,20 +34,27 @@ export default async function KampanyokPage({
   // correct after the 60-day raw-log purge.
   const now = new Date();
   const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
-  const [campaigns, delivery, clients, network, mediaAssets] = await Promise.all([
+  const [campaigns, delivery, clients, networks, mediaAssets] = await Promise.all([
     listCampaigns(),
     getCampaignDelivery(monthStart, monthEnd, now),
     prisma.client.findMany({ orderBy: { name: "asc" } }),
-    prisma.network.findFirst({ orderBy: { name: "asc" } }),
+    prisma.network.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { locations: { where: { status: { not: "closed" } } } } } },
+    }),
     prisma.mediaAsset.findMany({ orderBy: { createdAt: "desc" } }),
   ]);
 
   // A campaign is created together with its booking (screens, period, creatives) —
-  // the same form as on Foglaltság, for the first network; other networks from there.
+  // the same form as on Foglaltság. The dialog has a network picker; it opens on
+  // the network with the most screens (not the alphabetically first one — a new
+  // partner network with no screens yet used to come up empty).
+  const network = [...networks].sort((a, b) => b._count.locations - a._count.locations)[0] ?? null;
   const canBook = can(user.role, "manageBookings") && network !== null;
   const bookingCtx: BookingFormContext | null = network
     ? {
         networkId: network.id,
+        networks: networks.map((n) => ({ id: n.id, name: n.name, screens: n._count.locations })),
         clients: clients.map((c) => ({ id: c.id, name: c.name, isAgency: c.isAgency })),
         mediaAssets: mediaAssets.map((m) => ({
           id: m.id,

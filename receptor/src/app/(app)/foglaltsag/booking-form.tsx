@@ -22,6 +22,8 @@ export type MediaOption = { id: string; label: string };
 /** Everything the form needs that doesn't change per booking — passed once from the page. */
 export type BookingFormContext = {
   networkId: string;
+  /** Networks a new campaign can go on (shown as a picker when there is more than one). */
+  networks?: { id: string; name: string; screens: number }[];
   clients: { id: string; name: string; isAgency: boolean }[];
   mediaAssets: MediaOption[];
 };
@@ -323,5 +325,38 @@ export function BookingForm({
         />
       </div>
     </form>
+  );
+}
+
+/**
+ * Which network a new campaign (or an availability check) is for. A campaign
+ * runs in exactly one network, so switching it starts the screen choice over.
+ */
+export function NetworkPicker({
+  networks,
+  value,
+  onChange,
+}: {
+  networks: BookingFormContext["networks"];
+  value: string;
+  onChange: (networkId: string) => void;
+}) {
+  if (!networks || networks.length < 2) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-medium">Hálózat</span>
+      <select
+        className="h-8 rounded-md border bg-background px-2"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Hálózat"
+      >
+        {networks.map((n) => (
+          <option key={n.id} value={n.id}>
+            {n.name} ({n.screens} képernyő)
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
