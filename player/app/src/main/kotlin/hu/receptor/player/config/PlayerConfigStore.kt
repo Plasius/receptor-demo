@@ -110,6 +110,13 @@ class PlayerConfigStore(context: Context) {
         get() = prefs.getString(KEY_MANIFEST_VERSION, null)
         set(value) = prefs.edit().putString(KEY_MANIFEST_VERSION, value).apply()
 
+    /** Wall time of the last reboot for frozen video; caps it at one per 3 hours. */
+    var stallRebootAtMs: Long?
+        get() = prefs.getLong(KEY_STALL_REBOOT, 0L).takeIf { it > 0 }
+        set(value) {
+            prefs.edit().putLong(KEY_STALL_REBOOT, value ?: 0L).commit()
+        }
+
     fun clearRegistrationToken() {
         prefs.edit().remove(KEY_TOKEN).apply()
     }
@@ -136,6 +143,7 @@ class PlayerConfigStore(context: Context) {
         const val KEY_REBOOT_ID = "appliedRebootRequestId"
         const val KEY_CONNECTIVITY_REBOOT = "connectivityRebootAtMs"
         const val KEY_MANIFEST_VERSION = "lastUpdateManifestVersion"
+        const val KEY_STALL_REBOOT = "stallRebootAtMs"
         const val KEY_UPDATE_AFTER_REBOOT = "updateCheckAfterReboot"
         const val DEFAULT_AUDIO_PERCENT = 0
     }

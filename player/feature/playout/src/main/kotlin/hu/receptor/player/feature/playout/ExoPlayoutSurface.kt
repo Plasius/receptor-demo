@@ -200,6 +200,14 @@ class ExoPlayoutSurface(
         player.pause()
     }
 
+    override fun recover() {
+        // stop() releases the codec; prepare() opens a new one for the next seek + play.
+        runCatching {
+            player.stop()
+            player.prepare()
+        }.onFailure { log.e(TAG, "Recovery after a stalled slot failed", it) }
+    }
+
     override fun preroll(slotIndex: Int, ref: MediaRef) {
         val index = videoItemIndex[ref.contentHash.hex] ?: return
         // Bring the next video to its first frame behind whatever is currently visible, and

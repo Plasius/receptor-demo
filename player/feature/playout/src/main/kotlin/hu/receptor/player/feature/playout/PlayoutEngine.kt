@@ -46,6 +46,12 @@ class PlayoutEngine(
         { InfoConfig.Result.Invalid("this player has no info renderer") },
     private val onSlotComplete: (SlotReport) -> Unit = {},
     private val onAnomaly: (PlayoutAnomaly) -> Unit = {},
+    /**
+     * Video has rendered nothing for [STALL_SLOTS_BEFORE_ESCALATION] video slots in a row,
+     * despite a decoder reset after each: the codec service itself is wedged, and only a
+     * device reboot clears it (DEMO-02-1, 2026-10-30). The app decides whether to reboot.
+     */
+    private val onPersistentStall: () -> Unit = {},
     private val log: PlayerLog = PlayerLog.NoOp,
 ) {
 
@@ -59,6 +65,7 @@ class PlayoutEngine(
     private var currentStartedWallMs: Long = 0
     private var currentStartedElapsedMs: Long = 0
     private var currentErrors: Int = 0
+    private var stalledVideoSlots: Int = 0
     private var currentItem: ResolvedItem = ResolvedItem.Black
     private var currentMedia: MediaRef? = null
 
@@ -207,6 +214,13 @@ class PlayoutEngine(
                     "slot ${slot.slotIndex}: ${currentMedia?.assetId} did not advance in ${onScreenMs}ms",
                 )
             )
+            surface.recover()
+            if (++stalledVideoSlots >= STALL_SLOTS_BEFORE_ESCALATION) {
+                stalledVideoSlots = 0
+                onPersistentStall()
+            }
+        } else if (currentMedia?.mediaType == MediaType.VIDEO && currentErrors == 0) {
+            stalledVideoSlots = 0
         }
 
         // A creative longer than its slot is cut at the boundary and still counted as a
@@ -351,6 +365,8 @@ class PlayoutEngine(
         const val TAG = "PlayoutEngine"
         const val LATENESS_WINDOW = 512
         const val NOTHING_RENDERED_AFTER_MS = 3_000L
+        /** Six stalled video slots in a row is about a minute of frozen screen. */
+        const val STALL_SLOTS_BEFORE_ESCALATION = 6
         const val NOTHING_RENDERED_BELOW_MS = 500L
     }
 }

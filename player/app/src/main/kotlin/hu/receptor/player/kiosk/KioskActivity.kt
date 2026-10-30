@@ -67,6 +67,7 @@ class KioskActivity : AppCompatActivity() {
         // Sent by AudioService on every stream volume change; not in the public SDK.
         const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+        const val STALL_REBOOT_EVERY_MS = 3 * 60 * 60_000L
         val VOLUME_KEYS = setOf(
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
         )
@@ -280,6 +281,7 @@ class KioskActivity : AppCompatActivity() {
                 log.w(TAG, "Playout anomaly ${anomaly.type}: ${anomaly.detail}")
                 PlayerStatus.lastPlaybackError = "${anomaly.type}: ${anomaly.detail}".take(500)
             },
+            onPersistentStall = ::rebootForStalledVideo,
             log = log,
         )
         engine = playout
@@ -570,6 +572,24 @@ class KioskActivity : AppCompatActivity() {
     private fun showEntry(clear: Boolean = false) {
         if (clear) entered.setLength(0)
         escapeDigits.text = "•".repeat(entered.length)
+    }
+
+    /**
+     * About a minute of frozen video despite a decoder reset after every slot: the codec
+     * service is wedged and only a device reboot clears it. At most once per 3 hours, never
+     * while a technician has the kiosk open.
+     */
+    private fun rebootForStalledVideo() {
+        if (KioskMaintenance.isOpen) return
+        val now = System.currentTimeMillis()
+        val last = config.stallRebootAtMs
+        if (last != null && now - last in 0 until STALL_REBOOT_EVERY_MS) {
+            log.w(TAG, "Video still stalled; not rebooting again within 3 hours")
+            return
+        }
+        config.stallRebootAtMs = now
+        hu.receptor.player.watchdog.ScheduledRestart(this, log)
+            .rebootDevice("Video frozen for about a minute despite decoder resets; rebooting")
     }
 
     private fun submitEscapePin() {

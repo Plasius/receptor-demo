@@ -52,6 +52,12 @@ interface PlayoutSurface {
      */
     fun preroll(slotIndex: Int, ref: MediaRef)
 
+    /**
+     * Resets the decoder after a slot that rendered nothing, so the next slot starts from a
+     * fresh codec instead of the stuck one.
+     */
+    fun recover() {}
+
     /** How much of the current item has actually rendered. Used for honest playedMs. */
     fun renderedPositionMs(): Long
 

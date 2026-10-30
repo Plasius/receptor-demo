@@ -66,6 +66,9 @@ class FakePlayoutSurface : PlayoutSurface {
         calls += Call.Preroll(slotIndex, ref.assetId)
     }
 
+    var recoveries = 0
+    override fun recover() { recoveries++ }
+
     override fun renderedPositionMs(): Long = renderedMs
 
     override fun release() { calls += Call.Release }

@@ -42,7 +42,10 @@ class PlayoutEngineTest {
         fileFor = { ref -> if (ref.assetId in missingAssets) null else presentFile },
         onSlotComplete = { reports += it },
         onAnomaly = { anomalies += it },
+        onPersistentStall = { persistentStalls++ },
     )
+
+    private var persistentStalls = 0
 
     private fun hash(seed: Int) = ContentHash.parse("%064x".format(seed))
 
@@ -280,6 +283,32 @@ class PlayoutEngineTest {
 
         assertThat(anomalies.map { it.type }).contains(PlayoutAnomaly.Type.NOTHING_RENDERED)
         assertThat(reports.single().errorCount).isEqualTo(1)
+    }
+
+    @Test fun `a stalled slot resets the decoder, and a minute of stalls escalates once`() {
+        // DEMO-02-1, 2026-10-30: video froze after the app restarted on a long-running unit.
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1)))
+        surface.renderedMs = 0
+
+        scheduler.advance(50_000)
+        assertThat(surface.recoveries).isEqualTo(5)
+        assertThat(persistentStalls).isEqualTo(0)
+
+        scheduler.advance(10_000)
+        assertThat(persistentStalls).isEqualTo(1)
+    }
+
+    @Test fun `a video that plays again clears the stall count`() {
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1)))
+        surface.renderedMs = 0
+        scheduler.advance(50_000)
+        surface.renderedMs = 10_000
+        scheduler.advance(10_000)
+        surface.renderedMs = 0
+        scheduler.advance(50_000)
+        assertThat(persistentStalls).isEqualTo(0)
     }
 
     @Test fun `lateness is tracked for the health metric`() {
