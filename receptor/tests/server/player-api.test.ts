@@ -884,3 +884,42 @@ describe("remote brightness (heartbeat setBrightness)", () => {
     expect((await heartbeat(post(`${BASE}/heartbeat`, { brightnessPercent: 101 }, secret))).status).toBe(422);
   });
 });
+
+describe("remote reboot (heartbeat reboot)", () => {
+  async function withPendingReboot(requestedAt = new Date()) {
+    const ctx = await registeredDevice();
+    const requestId = `rb-${randomUUID()}`;
+    await prisma.device.update({ where: { id: ctx.device.id }, data: { rebootRequestId: requestId, rebootRequestedAt: requestedAt } });
+    return { ...ctx, requestId };
+  }
+
+  it("hands out the reboot command until the unit, back up, echoes it", async () => {
+    const { secret, device, requestId } = await withPendingReboot();
+    const before = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.commands).toContainEqual({ type: "reboot", requestId });
+    const back = await (await heartbeat(post(`${BASE}/heartbeat`, { appliedRebootRequestId: requestId }, secret))).json();
+    expect(back.commands.some((c: { type: string }) => c.type === "reboot")).toBe(false);
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.rebootRequestId).toBeNull();
+    expect(after.lastRemoteRebootAt).not.toBeNull();
+    // A reboot never touches the device's credentials.
+    expect(after.playerSecretHash).toBe(before.playerSecretHash);
+    expect(after.registeredAt?.getTime()).toBe(before.registeredAt?.getTime());
+  });
+
+  it("an old echo (sent on every heartbeat) does not clear a newer request; expiry stops the command", async () => {
+    const { secret, requestId } = await withPendingReboot();
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, { appliedRebootRequestId: "rb-earlier" }, secret))).json();
+    expect(hb.commands).toContainEqual({ type: "reboot", requestId });
+    const old = await withPendingReboot(new Date(Date.now() - 6 * 60_000));
+    const hb2 = await (await heartbeat(post(`${BASE}/heartbeat`, {}, old.secret))).json();
+    expect(hb2.commands.some((c: { type: string }) => c.type === "reboot")).toBe(false);
+  });
+
+  it("accepts fields it does not know yet (a newer player never breaks heartbeats)", async () => {
+    const { secret } = await registeredDevice();
+    const res = await heartbeat(post(`${BASE}/heartbeat`, { someFutureField: { x: 1 }, appliedSomethingRequestId: "y" }, secret));
+    expect(res.status).toBe(200);
+  });
+});

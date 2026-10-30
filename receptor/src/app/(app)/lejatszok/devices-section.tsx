@@ -22,6 +22,7 @@ import {
   requestScreenshotAction,
   setVolumeAction,
   setBrightnessAction,
+  rebootDeviceAction,
   type ActionResult,
   getScreenshotStatusAction,
   type ScreenshotStatus,
@@ -122,6 +123,9 @@ type Device = {
   pendingVolumePercent: number | null;
   brightnessPercent: number | null;
   pendingBrightnessPercent: number | null;
+  rebootPendingSince: string | null;
+  rebootExpiredAt: string | null;
+  lastRemoteRebootAt: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -571,6 +575,60 @@ const brightnessControl = (d: Device): LevelControl => ({
 });
 
 /**
+ * Remote reboot (heartbeat `reboot`): asks first, because the screen goes dark
+ * for about a minute. The player confirms on its first heartbeat after coming
+ * back; an on-site maintenance window makes it skip the command (it expires).
+ * Also the quickest way to land a new player release on one screen: the player
+ * checks for updates about a minute after a remote reboot.
+ */
+function RebootDialog({ device }: { device: Device }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function reboot() {
+    startTransition(async () => {
+      const result = await rebootDeviceAction(device.id);
+      if (result.ok) {
+        toast.success("Újraindítás elküldve — a lejátszó a következő életjelnél újraindul, kb. 1–2 perc múlva jelentkezik újra.");
+        setOpen(false);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" size="sm">Újraindítás</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Újraindítás — {device.assetId}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm">
+          A kijelző kb. 1 percre elsötétül, utána magától folytatja a lejátszást. A lejátszó újraindulás után azonnal
+          frissítést is keres.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Ha a helyszínen éppen karbantartás folyik (PIN-nel nyitott karbantartási ablak), a lejátszó kihagyja, és a kérés
+          5 perc múlva lejár. Régebbi lejátszó (0.2.93 előtti) a parancsot figyelmen kívül hagyja.
+        </p>
+        {device.status === "offline" && (
+          <p className="text-xs text-destructive">Az eszköz jelenleg offline — a kérés 5 percen belül lejár, ha nem tér vissza.</p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Mégse
+          </Button>
+          <Button disabled={pending} onClick={reboot}>
+            Újraindítás most
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
  * Latest on-demand screenshot. Nothing polls: opening the dialog reads the
  * status once, "Új képernyőkép kérése" queues a command the device answers on
  * its next heartbeat, and "Frissítés" re-reads on demand.
@@ -908,6 +966,19 @@ export function DevicesSection({
                           </span>
                         )}
                       </p>
+                      {d.rebootPendingSince && (
+                        <p className="text-amber-700 dark:text-amber-400">
+                          újraindítás folyamatban ({formatDateTime(d.rebootPendingSince)})
+                        </p>
+                      )}
+                      {d.rebootExpiredAt && (
+                        <p className="text-destructive">
+                          újraindítás nem történt meg ({formatDateTime(d.rebootExpiredAt)}) — karbantartás folyt vagy offline volt
+                        </p>
+                      )}
+                      {!d.rebootPendingSince && !d.rebootExpiredAt && d.lastRemoteRebootAt && (
+                        <p>utolsó távoli újraindítás: {formatDateTime(d.lastRemoteRebootAt)}</p>
+                      )}
                       <p>
                         fényerő: {d.brightnessPercent === null ? "—" : `${d.brightnessPercent}%`}
                         {d.pendingBrightnessPercent !== null && (
@@ -951,6 +1022,7 @@ export function DevicesSection({
                         {d.status !== "unregistered" && canEdit && (
                           <LevelDialog device={d} control={brightnessControl(d)} />
                         )}
+                        {d.status !== "unregistered" && canEdit && <RebootDialog device={d} />}
                         <Button
                           variant="outline"
                           size="sm"

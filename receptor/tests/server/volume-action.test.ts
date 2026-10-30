@@ -4,7 +4,7 @@ import { createTestDevice, createTestDeviceType, createTestLocation, createTestN
 
 vi.mock("@/server/auth/guard", () => ({ requirePermission: async () => ({ id: null, role: "admin" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-const { setBrightnessAction, setVolumeAction } = await import("@/server/signage/actions");
+const { rebootDeviceAction, setBrightnessAction, setVolumeAction } = await import("@/server/signage/actions");
 
 async function registered() {
   const network = await createTestNetwork();
@@ -51,5 +51,19 @@ describe("setBrightnessAction", () => {
     expect((await setBrightnessAction(d.id, 101)).ok).toBe(false);
     await prisma.device.update({ where: { id: d.id }, data: { playerSecretHash: null } });
     expect((await setBrightnessAction(d.id, 50)).ok).toBe(false);
+  });
+});
+
+describe("rebootDeviceAction", () => {
+  it("queues a reboot (a newer one replaces it) and refuses unregistered screens", async () => {
+    const d = await registered();
+    expect(await rebootDeviceAction(d.id)).toEqual({ ok: true });
+    const first = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    await rebootDeviceAction(d.id);
+    const second = await prisma.device.findUniqueOrThrow({ where: { id: d.id } });
+    expect(second.rebootRequestId).not.toBe(first.rebootRequestId);
+    expect(second.playerSecretHash).toBe(first.playerSecretHash);
+    await prisma.device.update({ where: { id: d.id }, data: { playerSecretHash: null } });
+    expect((await rebootDeviceAction(d.id)).ok).toBe(false);
   });
 });

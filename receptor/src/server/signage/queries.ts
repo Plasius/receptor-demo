@@ -734,6 +734,11 @@ export type PlayerRow = {
   brightnessPercent: number | null;
   /** Target of a remote brightness command still waiting for the player's confirmation. */
   pendingBrightnessPercent: number | null;
+  /** Remote reboot: requested and still within its 5 minutes, not yet confirmed. */
+  rebootPendingSince: Date | null;
+  /** Remote reboot requested but not confirmed within 5 minutes (maintenance on site, or offline). */
+  rebootExpiredAt: Date | null;
+  lastRemoteRebootAt: Date | null;
 };
 
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -798,6 +803,9 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       pendingVolumePercent: pendingVolumeCommand(d, now)?.percent ?? null,
       brightnessPercent: d.brightnessPercent,
       pendingBrightnessPercent: pendingBrightnessCommand(d, now)?.percent ?? null,
+      rebootPendingSince: pendingRebootCommand(d, now) ? d.rebootRequestedAt : null,
+      rebootExpiredAt: d.rebootRequestId && !pendingRebootCommand(d, now) ? d.rebootRequestedAt : null,
+      lastRemoteRebootAt: d.lastRemoteRebootAt,
     };
   });
 }
@@ -1245,6 +1253,16 @@ export function pendingBrightnessCommand(
   if (!device.brightnessRequestId || device.brightnessRequestPercent === null || !device.brightnessRequestedAt) return null;
   if (now.getTime() - device.brightnessRequestedAt.getTime() > VOLUME_REQUEST_TTL_MS) return null;
   return { requestId: device.brightnessRequestId, percent: device.brightnessRequestPercent };
+}
+
+/** The reboot command to hand to the device (same 5-minute lifecycle), or null. */
+export function pendingRebootCommand(
+  device: { rebootRequestId: string | null; rebootRequestedAt: Date | null },
+  now: Date = new Date(),
+): { requestId: string } | null {
+  if (!device.rebootRequestId || !device.rebootRequestedAt) return null;
+  if (now.getTime() - device.rebootRequestedAt.getTime() > VOLUME_REQUEST_TTL_MS) return null;
+  return { requestId: device.rebootRequestId };
 }
 
 /** JPEG magic bytes (SOI + start of the next marker). Cheap guard so the table never holds arbitrary uploads. */

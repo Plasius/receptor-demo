@@ -571,6 +571,13 @@ model Device {
   brightnessRequestId       String?
   brightnessRequestPercent  Int?
   brightnessRequestedAt     DateTime?
+  /// Pending remote reboot (heartbeat `reboot`). The player echoes
+  /// appliedRebootRequestId on its first heartbeat after coming back; then the
+  /// request is cleared and lastRemoteRebootAt set. Still set after the 5-minute
+  /// expiry = not carried out (maintenance window open on site, or offline).
+  rebootRequestId           String?
+  rebootRequestedAt         DateTime?
+  lastRemoteRebootAt        DateTime?
 
   // ── Anti-theft (docs/plan-anti-theft.md) ──────────────────────────────
   /// Hardware identity as the player reports it (heartbeat `hardware`) — the

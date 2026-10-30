@@ -427,6 +427,32 @@ export async function setBrightnessAction(deviceId: string, percent: number): Pr
   return { ok: true };
 }
 
+/**
+ * Queues a remote reboot (heartbeat `reboot`). The screen goes dark for about
+ * a minute; the player confirms on its first heartbeat after coming back. A
+ * newer request replaces a pending one. Never touches the device's credentials.
+ */
+export async function rebootDeviceAction(deviceId: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const device = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+  if (!device.playerSecretHash) return { ok: false, error: "Az eszköz nincs regisztrálva." };
+
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: { rebootRequestId: randomUUID(), rebootRequestedAt: new Date() },
+  });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Device",
+    entityId: deviceId,
+    changes: { tavoliUjrainditas: { old: null, new: "kérve" } },
+  });
+  revalidatePath("/lejatszok");
+  return { ok: true };
+}
+
 export type ScreenshotStatus = { capturedAt: string | null; pendingSince: string | null };
 
 /** One-shot read for the dashboard dialog (on open / manual refresh) — never polled. */

@@ -109,6 +109,9 @@ export default async function LejatszokPage() {
       pendingVolumePercent: runtime.pendingVolumePercent,
       brightnessPercent: runtime.brightnessPercent,
       pendingBrightnessPercent: runtime.pendingBrightnessPercent,
+      rebootPendingSince: runtime.rebootPendingSince?.toISOString() ?? null,
+      rebootExpiredAt: runtime.rebootExpiredAt?.toISOString() ?? null,
+      lastRemoteRebootAt: runtime.lastRemoteRebootAt?.toISOString() ?? null,
       bandwidthLast7DaysBytes: bandwidth.last7DaysBytes,
       bandwidthLast30DaysBytes: bandwidth.last30DaysBytes,
     };

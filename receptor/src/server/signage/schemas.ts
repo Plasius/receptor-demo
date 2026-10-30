@@ -44,6 +44,12 @@ export const heartbeatRequestSchema = z.object({
   brightnessPercent: z.coerce.number().int().min(0).max(100).optional(),
   /** The last setBrightness command the player applied; clears the pending command when it matches. */
   appliedBrightnessRequestId: z.string().max(100).optional(),
+  /**
+   * The last reboot command the player carried out. Persisted across the reboot
+   * and sent on every heartbeat from then on; only a match with the pending
+   * request counts.
+   */
+  appliedRebootRequestId: z.string().max(100).optional(),
   /** Asset register (anti-theft): hardware identity, sent at boot and once a day. */
   hardware: z
     .object({
