@@ -1250,8 +1250,8 @@ from the unit's own network. Two additions, using no new connection (D41):
   signal, saved-network count and temperature each minute, across reboots, and sends one heartbeat
   event on return. Receptor stores unknown event types as they are, so this needs no server change.
 - **`uploadLog` command:** on the operator's request only, the newest 4 MB of log, gzipped, one POST
-  (`/api/player/log`, `X-Request-Id`, `application/gzip`; statuses as for a screenshot). Inert until
-  Receptor implements it, and the contract is Receptor's to confirm in `docs/player-api.md`. The log
+  (`/api/player/log`, `X-Request-Id`, `application/gzip`; statuses as for a screenshot, limit 2 MB). The
+  contract is in `docs/player-api.md` §4. It fires only when an operator clicks „Napló kérése”. The log
   holds no secrets: digits of the PIN, tokens and Wi-Fi passwords are never written to it.
 
 ## D56 — All media is Full HD; 4K playback is dropped
