@@ -166,12 +166,6 @@ export function startScheduler(): void {
   });
   cron.schedule("40 4 * * *", () => {
     refreshAsnDatabase().catch((e) => logger.error({ err: e }, "ASN adatbázis frissítési hiba"));
-
-  // Partners' monthly report e-mail: daily at 9:00 Budapest (8:00 UTC in
-  // winter); sends last month's from the 3rd, once per login (deduped).
-  cron.schedule("0 8 * * *", () => {
-    sendMonthlyPartnerReports().catch((e) => logger.error({ err: e }, "havi partnerriport hiba"));
-  });
   });
   refreshAsnDatabase().catch((e) => logger.error({ err: e }, "ASN adatbázis frissítési hiba"));
 
