@@ -1194,6 +1194,11 @@ help, and playout continues offline in between; a unit up for less than 30 minut
 rebooted. Only for a registered, active unit, never while the maintenance window is open.
 The heartbeat reports `connectivityRebootAt` so the operator sees it happened.
 
+**Known flaw (found 2026-10-31, not yet fixed):** the Wi-Fi off/on step re-enables Wi-Fi with a
+single delayed call and no check; if that call fails, Wi-Fi stays off, across reboots too,
+and nothing switches it back on. Suspected cause of DEMO-06-1 going dark on the network.
+Fix in `docs/todo.md` §1.
+
 ## D54 — Update checks on the heartbeat; anti-theft MACs and tamper events
 
 Operator decisions, 2026-10-30. **Updates:** every heartbeat response carries

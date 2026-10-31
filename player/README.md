@@ -98,7 +98,7 @@ power + volume up) always works — it bypasses the OS entirely.
 Phases 0–5 (kiosk shell, API client, content-hash cache, playout engine, play logging,
 resilience) are complete and in production. Unit tests gate every build (`./gradlew build`).
 
-### What a unit does today (0.2.101, rolled out 2026-10-30)
+### What a unit does today (fleet 0.2.101; units set up since 2026-10-30 evening run 0.2.104)
 
 | Feature | Since | Decision |
 |---|---|---|
@@ -116,6 +116,10 @@ resilience) are complete and in production. Unit tests gate every build (`./grad
 | Update check as soon as the heartbeat's `updateManifestVersion` changes (6-hour check as fallback) | 99 | D54 |
 | Anti-theft: Wi-Fi/Ethernet MACs and model daily; tamper events (boot, clean shutdown / power loss, USB, PIN) | 99 | D54 |
 | Decoder reset after every slot that rendered nothing; reboot after ~1 min of frozen video (max 1 per 3 h) | 101 | D55 |
+| Hidden site Wi-Fi (`SET_WIFI --ez hidden true`) | 104 | — |
+
+Known open problems (Wi-Fi left off by the watchdog, freezes only a reboot fixes) are in
+`docs/todo.md` §1.
 
 ### The shipping hardware (Huidu RK3566, first unit 2026-10-26)
 
