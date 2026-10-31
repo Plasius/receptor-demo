@@ -7,66 +7,17 @@ import { prisma } from "@/server/db/client";
 import { saveFile } from "@/server/storage/adapter";
 import { logger } from "@/server/logger";
 import { enqueueJob } from "@/server/jobs/queue";
-import { targetFps } from "@/server/creative-check/transcode";
 import { setPriority } from "node:os";
-import { needsRendition, normalizedSize, type Size } from "@/server/signage/rendition-pick";
+import { normalizedSize, type Size } from "@/server/signage/rendition-pick";
 
 /**
- * Per-screen renditions: every screen gets a file matching its own
- * resolution (Device.resolutionWidth × resolutionHeight), so a Full HD
- * screen never downloads and downscales a 4K master.
- *
- * The master (the uploaded MediaAsset) is one candidate; MediaRendition rows
- * are the others. Renditions are only ever made *smaller* than the master —
- * upscaling adds bytes, not detail — so a screen larger than every candidate
- * simply gets the largest one.
+ * Every video plays as one uniform Full HD copy, made in the background after
+ * upload (normalizedArgs below). Until it exists, or if making it fails, the
+ * screen gets the master, which is itself at most Full HD (media-upload.ts).
+ * Images play as uploaded.
  */
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
-
-/** H.264 bitrate ceiling from the creative spec: Full HD 12 Mbit/s, UHD 35 Mbit/s. */
-function maxRate(target: Size): string {
-  return Math.max(target.widthPx, target.heightPx) > 1920 ? "35M" : "12M";
-}
-
-export function renditionArgs(
-  kind: "video" | "image",
-  input: string,
-  output: string,
-  target: Size,
-  fps: number | null,
-): string[] {
-  const scale = `scale=${target.widthPx}:${target.heightPx}:flags=lanczos`;
-  if (kind === "image") return ["-y", "-i", input, "-vf", scale, "-frames:v", "1", output];
-  const rate = maxRate(target);
-  return [
-    "-y",
-    "-i",
-    input,
-    "-map",
-    "0:v:0",
-    "-an",
-    "-vf",
-    `${scale},fps=${targetFps(fps)}`,
-    "-c:v",
-    "libx264",
-    "-preset",
-    "medium",
-    "-profile:v",
-    "high",
-    "-pix_fmt",
-    "yuv420p",
-    "-crf",
-    "19",
-    "-maxrate",
-    rate,
-    "-bufsize",
-    `${parseInt(rate, 10) * 2}M`,
-    "-movflags",
-    "+faststart",
-    output,
-  ];
-}
 
 /**
  * ffmpeg arguments for a video's uniform playback copy (normalizedSize):
@@ -145,116 +96,54 @@ function runFfmpeg(args: string[]): Promise<void> {
   });
 }
 
-/** The distinct screen sizes of active devices — what renditions are made for. */
-export async function activeScreenSizes(): Promise<Size[]> {
-  const rows = await prisma.device.groupBy({
-    by: ["resolutionWidth", "resolutionHeight"],
-    where: { active: true },
-  });
-  return rows.map((r) => ({ widthPx: r.resolutionWidth, heightPx: r.resolutionHeight }));
-}
-
 /**
- * Creates every missing rendition: for each video/image master, one per
- * active screen size it is larger than. Idempotent — run after an upload,
- * after a device's resolution changes, and hourly as a catch-up. Without
- * ffmpeg it does nothing and screens keep getting the master.
+ * Creates every missing uniform copy. Idempotent: a video that has one is
+ * skipped, so an existing copy is never re-encoded and its id and bytes never
+ * change. Run after an upload and hourly as a catch-up. Without ffmpeg it does
+ * nothing and screens keep getting the master.
  */
 export async function ensureRenditions(onlyAssetId?: string): Promise<{ created: number; failed: number }> {
-  const sizes = await activeScreenSizes();
   const assets = await prisma.mediaAsset.findMany({
-    where: { mediaType: { in: ["video", "image"] }, ...(onlyAssetId ? { id: onlyAssetId } : {}) },
-    include: { renditions: { select: { widthPx: true, heightPx: true, normalized: true } } },
+    where: { mediaType: "video", ...(onlyAssetId ? { id: onlyAssetId } : {}) },
+    include: { renditions: { select: { normalized: true } } },
   });
 
   let created = 0;
   let failed = 0;
   for (const asset of assets) {
-    const kind = asset.mediaType as "video" | "image";
-
-    // Videos: one uniform playback copy replaces per-screen copies (screens play only that).
-    if (kind === "video") {
-      if (asset.renditions.some((r) => r.normalized)) continue;
-      const size = normalizedSize(asset);
-      const dir = await mkdtemp(path.join(tmpdir(), "receptor-rendition-"));
-      const output = path.join(dir, "out.mp4");
-      try {
-        await runFfmpeg(normalizedArgs(asset.storagePath, output, size, asset.hasAudio));
-        const buffer = await readFile(output);
-        const { storagePath, contentHash } = await saveFile("media", buffer, `${asset.filename}-egyseges.mp4`);
-        await prisma.mediaRendition.create({
-          data: {
-            mediaAssetId: asset.id,
-            widthPx: size.widthPx,
-            heightPx: size.heightPx,
-            contentHash,
-            mimeType: "video/mp4",
-            sizeBytes: buffer.length,
-            storagePath,
-            codecName: "h264",
-            fps: 30,
-            normalized: true,
-          },
-        });
-        created += 1;
-        logger.info({ mediaAssetId: asset.id, bytes: buffer.length }, "uniform playback copy created");
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-          logger.warn("ffmpeg not installed: renditions skipped, screens get the master file");
-          return { created, failed };
-        }
-        failed += 1;
-        logger.error({ mediaAssetId: asset.id, err: e instanceof Error ? e.message : String(e) }, "uniform copy failed");
-      } finally {
-        await rm(dir, { recursive: true, force: true });
+    if (asset.renditions.some((r) => r.normalized)) continue;
+    const size = normalizedSize(asset);
+    const dir = await mkdtemp(path.join(tmpdir(), "receptor-rendition-"));
+    const output = path.join(dir, "out.mp4");
+    try {
+      await runFfmpeg(normalizedArgs(asset.storagePath, output, size, asset.hasAudio));
+      const buffer = await readFile(output);
+      const { storagePath, contentHash } = await saveFile("media", buffer, `${asset.filename}-egyseges.mp4`);
+      await prisma.mediaRendition.create({
+        data: {
+          mediaAssetId: asset.id,
+          widthPx: size.widthPx,
+          heightPx: size.heightPx,
+          contentHash,
+          mimeType: "video/mp4",
+          sizeBytes: buffer.length,
+          storagePath,
+          codecName: "h264",
+          fps: 30,
+          normalized: true,
+        },
+      });
+      created += 1;
+      logger.info({ mediaAssetId: asset.id, bytes: buffer.length }, "uniform playback copy created");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+        logger.warn("ffmpeg not installed: renditions skipped, screens get the master file");
+        return { created, failed };
       }
-      continue;
-    }
-
-    // Images: one smaller copy per screen size, as before.
-    for (const target of sizes) {
-      if (!needsRendition(asset, target)) continue;
-      if (asset.renditions.some((r) => !r.normalized && r.widthPx === target.widthPx && r.heightPx === target.heightPx)) continue;
-
-      const dir = await mkdtemp(path.join(tmpdir(), "receptor-rendition-"));
-      const ext = path.extname(asset.storagePath) || ".png";
-      const output = path.join(dir, `out${ext}`);
-      try {
-        await runFfmpeg(renditionArgs(kind, asset.storagePath, output, target, asset.fps));
-        const buffer = await readFile(output);
-        const { storagePath, contentHash } = await saveFile(
-          "media",
-          buffer,
-          `${asset.filename}-${target.widthPx}x${target.heightPx}${ext}`,
-        );
-        await prisma.mediaRendition.create({
-          data: {
-            mediaAssetId: asset.id,
-            widthPx: target.widthPx,
-            heightPx: target.heightPx,
-            contentHash,
-            mimeType: asset.mimeType,
-            sizeBytes: buffer.length,
-            storagePath,
-            codecName: null,
-            fps: null,
-          },
-        });
-        created += 1;
-        logger.info(
-          { mediaAssetId: asset.id, size: `${target.widthPx}x${target.heightPx}`, bytes: buffer.length },
-          "rendition created",
-        );
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-          logger.warn("ffmpeg not installed: renditions skipped, screens get the master file");
-          return { created, failed };
-        }
-        failed += 1;
-        logger.error({ mediaAssetId: asset.id, err: e instanceof Error ? e.message : String(e) }, "rendition failed");
-      } finally {
-        await rm(dir, { recursive: true, force: true });
-      }
+      failed += 1;
+      logger.error({ mediaAssetId: asset.id, err: e instanceof Error ? e.message : String(e) }, "uniform copy failed");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   }
   return { created, failed };

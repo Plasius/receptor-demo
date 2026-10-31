@@ -9,6 +9,14 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-31 (not breaking — Full HD only):**
+
+- No file above 1080×1920 (1920×1080 landscape) is ever listed in a playlist. Receptor refuses larger
+  uploads and sends an old oversized master without a uniform copy to nobody. Nothing changes for
+  existing files: ids, hashes and `playlistVersion` stay the same, so nothing is re-downloaded.
+- Which file a screen gets no longer depends on its resolution. The player adds no resolution gate
+  of its own.
+
 **2026-10-30 (not breaking — uniform video files):**
 
 - Every video in a playlist now points to its **uniform playback copy** (a new media id): 1080×1920
@@ -267,8 +275,8 @@ programmatic slot is the one exception — it is kept even when unsold (section 
         "sizeBytes": 18432000,
         "mediaType": "video",
         "durationSec": 10,
-        "widthPx": 2160,
-        "heightPx": 3840
+        "widthPx": 1080,
+        "heightPx": 1920
       },
       // Full round-robin rotation for this slot's booking, in order. Empty
       // when there is no rotation (single fixed creative) — "media" above is
@@ -295,10 +303,10 @@ programmatic slot is the one exception — it is kept even when unsold (section 
 **`campaignId`** identifies the sold spot (one campaign = one spot on a set of screens). Report it
 back in the play log.
 
-**Per-screen files (renditions).** `media` (and `mediaRotation`) is the file
-chosen for *this* device's screen resolution (Device master data in Receptor): a Full HD
-(1080×1920) screen gets a 1080×1920 H.264 copy, a UHD (2160×3840) screen the 2160×3840 master.
-`media.id` is that file's own id — a rendition's id differs from its creative's — and an id's
+**Full HD files.** `media` (and `mediaRotation`) is never larger than 1080×1920 (1920×1080
+landscape), on every screen; the panel upscales. A video is its uniform playback copy once that
+exists, and until then its master, which uploads also limit to Full HD. Images play as uploaded.
+`media.id` is that file's own id — a copy's id differs from its creative's — and an id's
 bytes never change, so a cache keyed by `id` or by `contentHash` is always correct.
 `widthPx`/`heightPx` describe the file actually served. Report that same `id` as
 `mediaAssetId` in the play log; Receptor maps it back to the creative. Files are plain
@@ -733,15 +741,15 @@ ceiling, and identify the one thing that actually could blow it.
 | `playlist` (300 s) | ~8,640 | ~3 KB round trip (6-slot response) | ~30 MB |
 
 **Media downloads**, assuming every slot re-downloads on both monthly changes (worst case —
-in practice a change usually touches one slot, not the whole loop), at a generous 25 Mbps
-H.264 encode for the fleet's 2160×3840 portrait 4K screens:
+in practice a change usually touches one slot, not the whole loop), at the 12 Mbps ceiling of the
+Full HD uniform copies:
 
-| Network | Loop | Per-slot size @25 Mbps | Full-loop refresh | × 2 changes/month |
+| Network | Loop | Per-slot size @12 Mbps | Full-loop refresh | × 2 changes/month |
 |---|---|---|---|---|
-| Demobox | 6 × 10 s | ~31 MB | ~188 MB | ~375 MB |
-| RETAIL | 4 × 15 s | ~47 MB | ~188 MB | ~375 MB |
+| Demobox | 6 × 10 s | ~15 MB | ~90 MB | ~180 MB |
+| RETAIL | 4 × 15 s | ~23 MB | ~90 MB | ~180 MB |
 
-**Worst-case total: ~450 MB/device/month — about 5% of the 10 GB budget**, roughly 20× margin.
+**Worst-case total: ~255 MB/device/month — about 3% of the 10 GB budget**, roughly 40× margin.
 Even a materially higher bitrate or every slot changing every time stays comfortably under.
 
 **The one thing that actually risks the budget** is not polling frequency — it's the Android

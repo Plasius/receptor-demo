@@ -277,7 +277,7 @@ export async function simulatePlayerReportAction(deviceId: string): Promise<Acti
     programmaticSlotIndex: network.programmaticSlotIndex,
   };
   const { slots, playlistVersion } = await resolveDevicePlaylist(
-    { locationId: device.locationId, screen: { widthPx: device.resolutionWidth, heightPx: device.resolutionHeight } },
+    { locationId: device.locationId },
     loop,
     now,
   );

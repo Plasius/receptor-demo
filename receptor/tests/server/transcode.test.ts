@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ffmpegArgs, maxBitrate, stripAudioArgs, targetFps } from "@/server/creative-check/transcode";
+import { ffmpegArgs, stripAudioArgs, targetFps } from "@/server/creative-check/transcode";
 import type { VideoProbeResult } from "@/server/creative-check/ffprobe";
 
 const probe = (o: Partial<VideoProbeResult>): VideoProbeResult => ({
@@ -39,6 +39,5 @@ describe("video normalization rules", () => {
     expect(args).toContain("12M");
     expect(targetFps(25)).toBe(25);
     expect(targetFps(29.97)).toBe(30);
-    expect(maxBitrate({ widthPx: 2160, heightPx: 3840 })).toBe("35M");
   });
 });

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
 import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
-import { pickForScreen, type Size } from "@/server/signage/rendition-pick";
+import { fitsFullHd } from "@/server/signage/rendition-pick";
 import { addDays, budapestDay, budapestDayStart } from "@/lib/budapest-time";
 
 /**
@@ -399,10 +399,9 @@ export async function getDeviceNetwork(deviceId: string) {
 export async function getActiveCampaignsForLocation(
   locationId: string,
   date: Date,
-  screen: Size,
 ): Promise<PlaylistBooking[]> {
   const day = budapestDay(date);
-  return activeOnDay(await loadLocationCampaigns(locationId, day, day, screen), day);
+  return activeOnDay(await loadLocationCampaigns(locationId, day, day), day);
 }
 
 /** A rotation item with its own optional play window (partner store videos). */
@@ -416,12 +415,11 @@ type LoadedBooking = PlaylistBooking & {
   partner: boolean;
 };
 
-/** Bookings (campaigns) on a screen overlapping the days [fromDay, toDay], with media resolved for the screen. */
+/** Bookings (campaigns) on a screen overlapping the days [fromDay, toDay], with the file each one plays. */
 async function loadLocationCampaigns(
   locationId: string,
   fromDay: Date,
   toDay: Date,
-  screen: Size,
 ): Promise<LoadedBooking[]> {
   const rows = await prisma.campaignScreen.findMany({
     where: {
@@ -439,10 +437,12 @@ async function loadLocationCampaigns(
     orderBy: { slotIndex: "asc" },
   });
 
-  const toSource = (m: MediaWithRenditions) => mediaSourceForScreen(m, screen);
 
   return rows.map(({ slotIndex, campaign: c }) => {
-    const items = c.media.map((m) => ({ source: toSource(m.mediaAsset), startDate: m.startDate, endDate: m.endDate }));
+    const items = c.media.flatMap((m) => {
+      const source = playbackSource(m.mediaAsset);
+      return source ? [{ source, startDate: m.startDate, endDate: m.endDate }] : [];
+    });
     return {
       id: c.id,
       slotIndex,
@@ -450,7 +450,7 @@ async function loadLocationCampaigns(
       endDate: c.endDate,
       // A campaign is its own booking: the wire contract keeps both ids, equal.
       campaignId: c.id,
-      mediaAsset: c.mediaAsset ? toSource(c.mediaAsset) : null,
+      mediaAsset: c.mediaAsset ? playbackSource(c.mediaAsset) : null,
       mediaSequence: items.map((i) => i.source),
       mediaRotationLoops: c.mediaRotationLoops,
       items,
@@ -504,13 +504,13 @@ export type DevicePlaylist = {
  * agree on the version.
  */
 export async function resolveDevicePlaylist(
-  device: { locationId: string; screen: Size },
+  device: { locationId: string },
   loop: NetworkLoop,
   now: Date = new Date(),
 ): Promise<DevicePlaylist> {
   const today = budapestDay(now);
   const lastDay = addDays(today, UPCOMING_WINDOW_DAYS);
-  const bookings = await loadLocationCampaigns(device.locationId, today, lastDay, device.screen);
+  const bookings = await loadLocationCampaigns(device.locationId, today, lastDay);
 
   const slots = buildPlaylistSlots(loop, activeOnDay(bookings, today), now);
   const currentVersion = hashPlaylist(loop, slots);
@@ -564,24 +564,12 @@ type MediaWithRenditions = PlaylistMediaSource & {
 };
 
 /**
- * The file one screen should download for a creative: the master or one of
- * its renditions (server/signage/renditions.ts). `id` is the chosen file's
- * own id — a rendition's id differs from its master's, so a player cache
- * keyed by id never confuses the two.
+ * The file a screen plays for a creative. A video plays its uniform Full HD
+ * copy (renditions.ts) once that exists; everything else plays the master. A
+ * master above Full HD without a copy is never sent (null): uploads refuse such
+ * files, so only old data can reach this.
  */
-export function mediaSourceForScreen(m: MediaWithRenditions, screen: Size): PlaylistMediaSource {
-  const master: PlaylistMediaSource = {
-    id: m.id,
-    contentHash: m.contentHash,
-    mimeType: m.mimeType,
-    sizeBytes: m.sizeBytes,
-    mediaType: m.mediaType,
-    durationSec: m.durationSec,
-    widthPx: m.widthPx,
-    heightPx: m.heightPx,
-  };
-  // A video plays its uniform playback copy whenever it exists (renditions.ts),
-  // whatever the screen size; until it is made, the old size-based pick.
+export function playbackSource(m: MediaWithRenditions): PlaylistMediaSource | null {
   const uniform = m.mediaType === "video" ? m.renditions.find((r) => r.normalized) : undefined;
   if (uniform) {
     return {
@@ -595,17 +583,17 @@ export function mediaSourceForScreen(m: MediaWithRenditions, screen: Size): Play
       heightPx: uniform.heightPx,
     };
   }
-  const renditions = m.renditions.filter((r) => !r.normalized).map((r) => ({
-    id: r.id,
-    contentHash: r.contentHash,
-    mimeType: r.mimeType,
-    sizeBytes: r.sizeBytes,
+  if (!fitsFullHd(m)) return null;
+  return {
+    id: m.id,
+    contentHash: m.contentHash,
+    mimeType: m.mimeType,
+    sizeBytes: m.sizeBytes,
     mediaType: m.mediaType,
     durationSec: m.durationSec,
-    widthPx: r.widthPx,
-    heightPx: r.heightPx,
-  }));
-  return pickForScreen([master, ...renditions], screen);
+    widthPx: m.widthPx,
+    heightPx: m.heightPx,
+  };
 }
 
 /** Rows of the players' Excel export: id, address (the site's name when it has none), type. */
@@ -802,9 +790,8 @@ const CLOCK_DRIFT_WARNING_SEC = 60;
 /**
  * The player fleet with derived runtime state.
  *
- * The expected playlist version is resolved per screen (location) and screen
- * size: bookings target individual screens, and each size gets its own
- * renditions, so two devices can differ even on one network.
+ * The expected playlist version is resolved per screen (location): bookings
+ * target individual screens, so two devices can differ even on one network.
  */
 export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> {
   const devices = await prisma.device.findMany({
@@ -813,23 +800,21 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
   });
 
   const versionByScreen = new Map<string, string>();
-  const screenKey = (d: (typeof devices)[number]) => `${d.locationId}:${d.resolutionWidth}x${d.resolutionHeight}`;
   for (const d of devices) {
-    if (versionByScreen.has(screenKey(d))) continue;
+    if (versionByScreen.has(d.locationId)) continue;
     const network = d.location.network;
     const loop = {
       slotCount: network.slotCount,
       slotDurationSec: network.slotDurationSec,
       programmaticSlotIndex: network.programmaticSlotIndex,
     };
-    const screen = { widthPx: d.resolutionWidth, heightPx: d.resolutionHeight };
-    const { playlistVersion } = await resolveDevicePlaylist({ locationId: d.locationId, screen }, loop, now);
-    versionByScreen.set(screenKey(d), playlistVersion);
+    const { playlistVersion } = await resolveDevicePlaylist({ locationId: d.locationId }, loop, now);
+    versionByScreen.set(d.locationId, playlistVersion);
   }
 
   return devices.map((d) => {
     const status = deriveDeviceStatus(d, now);
-    const currentPlaylistVersion = versionByScreen.get(screenKey(d)) ?? null;
+    const currentPlaylistVersion = versionByScreen.get(d.locationId) ?? null;
     return {
       id: d.id,
       assetId: d.assetId,

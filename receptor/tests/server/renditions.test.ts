@@ -2,39 +2,54 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/server/db/client";
-import { needsRendition, pickForScreen } from "@/server/signage/rendition-pick";
+import { fitsFullHd } from "@/server/signage/rendition-pick";
+import { playbackSource } from "@/server/signage/queries";
 import { saveFile } from "@/server/storage/adapter";
 import { createTestDevice, createTestDeviceType, createTestLocation, createTestNetwork } from "./fixtures";
 
 const FHD = { widthPx: 1080, heightPx: 1920 };
 const UHD = { widthPx: 2160, heightPx: 3840 };
 
-describe("pickForScreen", () => {
-  it("picks the smallest file that still covers the screen", () => {
-    expect(pickForScreen([UHD, FHD], FHD)).toBe(FHD);
-    expect(pickForScreen([UHD, FHD], UHD)).toBe(UHD);
-  });
+const source = (over: Partial<Parameters<typeof playbackSource>[0]> = {}) => ({
+  id: "master",
+  contentHash: "sha256:master",
+  mimeType: "video/mp4",
+  sizeBytes: 100,
+  mediaType: "video",
+  durationSec: 10,
+  ...FHD,
+  renditions: [],
+  ...over,
+});
+const uniform = { id: "copy", contentHash: "sha256:copy", mimeType: "video/mp4", sizeBytes: 50, ...FHD, normalized: true };
+const oldPerScreenCopy = { ...uniform, id: "old", normalized: false };
 
-  it("falls back to the largest file when nothing covers the screen", () => {
-    expect(pickForScreen([FHD], UHD)).toBe(FHD);
-    const small = { widthPx: 540, heightPx: 960 };
-    expect(pickForScreen([small, FHD], UHD)).toBe(FHD);
-  });
-
-  it("prefers the screen's own orientation", () => {
-    const landscape = { widthPx: 3840, heightPx: 2160 };
-    expect(pickForScreen([landscape, FHD], FHD)).toBe(FHD);
-    expect(pickForScreen([landscape], FHD)).toBe(landscape);
+describe("fitsFullHd", () => {
+  it("allows up to 1080×1920 in either orientation, nothing above", () => {
+    expect(fitsFullHd(FHD)).toBe(true);
+    expect(fitsFullHd({ widthPx: 1920, heightPx: 1080 })).toBe(true);
+    expect(fitsFullHd({ widthPx: 540, heightPx: 960 })).toBe(true);
+    expect(fitsFullHd(UHD)).toBe(false);
+    expect(fitsFullHd({ widthPx: 1081, heightPx: 1920 })).toBe(false);
+    expect(fitsFullHd({ widthPx: 1080, heightPx: 1921 })).toBe(false);
   });
 });
 
-describe("needsRendition", () => {
-  it("only for smaller screens of the same shape", () => {
-    expect(needsRendition(UHD, FHD)).toBe(true);
-    expect(needsRendition(FHD, UHD)).toBe(false); // never upscale
-    expect(needsRendition(UHD, UHD)).toBe(false);
-    expect(needsRendition(UHD, { widthPx: 1920, heightPx: 1080 })).toBe(false); // other orientation
-    expect(needsRendition(UHD, { widthPx: 1080, heightPx: 1350 })).toBe(false); // other aspect ratio
+describe("playbackSource", () => {
+  it("a video plays its uniform copy, with that file's own id, hash and size", () => {
+    expect(playbackSource(source({ renditions: [oldPerScreenCopy, uniform] }))).toMatchObject({ id: "copy", contentHash: "sha256:copy", sizeBytes: 50 });
+  });
+
+  it("the master plays when it has no copy, and an info screen or image never uses one", () => {
+    expect(playbackSource(source())?.id).toBe("master");
+    expect(playbackSource(source({ mediaType: "info" }))?.id).toBe("master");
+    expect(playbackSource(source({ mediaType: "image", renditions: [uniform] }))?.id).toBe("master");
+  });
+
+  it("never sends a file above Full HD", () => {
+    expect(playbackSource(source({ ...UHD }))).toBeNull();
+    expect(playbackSource(source({ ...UHD, mediaType: "image" }))).toBeNull();
+    expect(playbackSource(source({ ...UHD, renditions: [uniform] }))?.id).toBe("copy");
   });
 });
 
@@ -52,7 +67,6 @@ describe.skipIf(!hasFfmpeg)("ensureRenditions (real ffmpeg)", () => {
   it("makes one uniform playback copy per video — Full HD, High@4.1, 30 fps, stereo AAC (silent if none) — once", async () => {
     process.env.FFMPEG_PATH = ffmpeg;
     const { ensureRenditions } = await import("@/server/signage/renditions");
-    const { mediaSourceForScreen } = await import("@/server/signage/queries");
 
     // A 1 s, 25 fps, 216×384 clip without audio — different from the uniform format in every respect.
     const src = `/tmp/receptor-rendition-src-${Date.now()}.mp4`;
@@ -92,7 +106,7 @@ describe.skipIf(!hasFfmpeg)("ensureRenditions (real ffmpeg)", () => {
 
     // The screen plays the uniform copy; the creative keeps its own name and id in the system.
     const withRenditions = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id }, include: { renditions: true } });
-    expect(mediaSourceForScreen(withRenditions, { widthPx: 2160, heightPx: 3840 }).id).toBe(r.id);
+    expect(playbackSource(withRenditions)?.id).toBe(r.id);
     expect(withRenditions.filename).toBe("Tavaszi_akcio_v2.mp4");
 
     // Idempotent: a second run finds nothing missing.

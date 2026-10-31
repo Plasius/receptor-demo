@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/server/db/client";
-import { enqueueRenditionJob } from "@/server/signage/renditions";
 import { ACTIVE_CAMPAIGN_STATUSES } from "@/server/booking/queries";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
@@ -268,8 +267,6 @@ export async function createDeviceAction(formData: FormData): Promise<ActionResu
 
   const device = await prisma.device.create({ data: parsed.data });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "Device", entityId: device.id });
-  // A new screen size needs its own renditions before the screen plays.
-  await enqueueRenditionJob();
   revalidateMasterData();
   return { ok: true };
 }
@@ -296,9 +293,6 @@ export async function updateDeviceAction(id: string, formData: FormData): Promis
     entityId: id,
     changes: diffFields(before, parsed.data),
   });
-  if (before.resolutionWidth !== rest.resolutionWidth || before.resolutionHeight !== rest.resolutionHeight) {
-    await enqueueRenditionJob();
-  }
   revalidateMasterData();
   return { ok: true };
 }

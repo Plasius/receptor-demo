@@ -37,15 +37,12 @@ export function targetFps(fps: number | null): 25 | 30 {
   return fps !== null && Math.abs(fps - 25) < 1 ? 25 : 30;
 }
 
-/** Bitrate ceiling from the spec: Full HD 12 Mbit/s, 4K 35 Mbit/s. */
-export function maxBitrate(probe: Pick<VideoProbeResult, "widthPx" | "heightPx">): string {
-  return Math.max(probe.widthPx, probe.heightPx) > 1920 ? "35M" : "12M";
-}
+/** Bitrate ceiling for Full HD. */
+const MAX_BITRATE = "12M";
 
 export function ffmpegArgs(probe: VideoProbeResult, input: string, output: string): string[] | null {
   if (probe.codecName === "h264") return null;
 
-  const rate = maxBitrate(probe);
   return [
     "-y",
     "-i",
@@ -72,9 +69,9 @@ export function ffmpegArgs(probe: VideoProbeResult, input: string, output: strin
     "-crf",
     "18",
     "-maxrate",
-    rate,
+    MAX_BITRATE,
     "-bufsize",
-    `${parseInt(rate, 10) * 2}M`,
+    "24M",
     "-movflags",
     "+faststart",
     output,

@@ -39,8 +39,6 @@ export type AuthenticatedDevice = {
   programmaticSlotIndex: number | null;
   locationId: string;
   locationName: string;
-  /** The screen's resolution from master data — chooses which rendition this device downloads. */
-  screen: { widthPx: number; heightPx: number };
 };
 
 export type DeviceAuthResult =
@@ -87,7 +85,6 @@ export async function authenticateDevice(req: Request): Promise<DeviceAuthResult
       programmaticSlotIndex: device.location.network.programmaticSlotIndex,
       locationId: device.locationId,
       locationName: device.location.name,
-      screen: { widthPx: device.resolutionWidth, heightPx: device.resolutionHeight },
     },
   };
 }

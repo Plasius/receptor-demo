@@ -1088,41 +1088,13 @@ export function DevicesSection({
   );
 }
 
-/** The two screen sizes the fleet uses; each gets its own renditions of every creative. */
-const SCREEN_PRESETS = [
-  { label: "Full HD álló", widthPx: 1080, heightPx: 1920 },
-  { label: "UHD álló", widthPx: 2160, heightPx: 3840 },
-];
-
-/**
- * Screen resolution: decides which copy of each creative this screen
- * downloads (a Full HD screen never gets the 4K file).
- */
+/** The panel's physical resolution: a register entry. What plays on it is always Full HD at most. */
 function ResolutionFields({ width, height }: { width?: number; height?: number }) {
-  const [w, setW] = useState(String(width ?? 1080));
-  const [h, setH] = useState(String(height ?? 1920));
+  const [w, setW] = useState(String(width ?? 2160));
+  const [h, setH] = useState(String(height ?? 3840));
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Label>Képernyő felbontása</Label>
-        {SCREEN_PRESETS.map((p) => {
-          const active = w === String(p.widthPx) && h === String(p.heightPx);
-          return (
-            <Button
-              key={p.label}
-              type="button"
-              size="sm"
-              variant={active ? "default" : "outline"}
-              onClick={() => {
-                setW(String(p.widthPx));
-                setH(String(p.heightPx));
-              }}
-            >
-              {p.label} ({p.widthPx}×{p.heightPx})
-            </Button>
-          );
-        })}
-      </div>
+      <Label>Képernyő felbontása</Label>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="resolutionWidth">Szélesség (px)</Label>
@@ -1150,7 +1122,7 @@ function ResolutionFields({ width, height }: { width?: number; height?: number }
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Ehhez igazítjuk a letöltött kreatívot: Full HD képernyő a Full HD változatot kapja, nem a 4K-t.
+        A panel fizikai felbontása, csak nyilvántartás. A képernyők mindig legfeljebb Full HD anyagot játszanak.
       </p>
     </div>
   );

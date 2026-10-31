@@ -585,8 +585,8 @@ describe("on-demand screenshot", () => {
   });
 });
 
-describe("per-screen renditions", () => {
-  /** A 2160×3840 master plus a 1080×1920 rendition, both with real files. */
+describe("Full HD playback", () => {
+  /** An old 2160×3840 master plus its uniform 1080×1920 copy, both with real files. */
   async function masterWithRendition() {
     const dir = mkdtempSync(path.join(tmpdir(), "receptor-rendition-test-"));
     const file = (label: string) => {
@@ -620,6 +620,7 @@ describe("per-screen renditions", () => {
         mimeType: "video/mp4",
         sizeBytes: r.sizeBytes,
         storagePath: r.storagePath,
+        normalized: true,
       },
     });
     return { master, rendition, renditionBytes: r.bytes };
@@ -645,27 +646,29 @@ describe("per-screen renditions", () => {
     return { ...ctx, ...files };
   }
 
-  it("gives a Full HD screen the Full HD rendition, under the rendition's own id", async () => {
-    const { secret, rendition } = await screenWithCampaign({ w: 1080, h: 1920 });
-    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+  it("sends the Full HD copy under its own id, whatever the panel's resolution, with one version", async () => {
+    const panel4k = await screenWithCampaign({ w: 2160, h: 3840 });
+    const body = await (await playlist(get(`${BASE}/playlist`, panel4k.secret))).json();
     expect(body.slots[0].media).toMatchObject({
-      id: rendition.id,
-      url: `/api/player/media/${rendition.id}`,
-      contentHash: rendition.contentHash,
+      id: panel4k.rendition.id,
+      url: `/api/player/media/${panel4k.rendition.id}`,
+      contentHash: panel4k.rendition.contentHash,
       widthPx: 1080,
       heightPx: 1920,
     });
+
+    // Changing the panel's resolution changes nothing the player sees: no new version, no download.
+    await prisma.device.update({ where: { id: panel4k.device.id }, data: { resolutionWidth: 1080, resolutionHeight: 1920 } });
+    const after = await (await playlist(get(`${BASE}/playlist`, panel4k.secret))).json();
+    expect(after.playlistVersion).toBe(body.playlistVersion);
+    expect(after.slots[0].media.id).toBe(panel4k.rendition.id);
   });
 
-  it("gives a UHD screen the master, and the two screens different playlist versions", async () => {
-    const uhd = await screenWithCampaign({ w: 2160, h: 3840 });
-    const body = await (await playlist(get(`${BASE}/playlist`, uhd.secret))).json();
-    expect(body.slots[0].media).toMatchObject({ id: uhd.master.id, widthPx: 2160, heightPx: 3840 });
-
-    // Same campaign data, Full HD screen size → a different file, so a different version.
-    await prisma.device.update({ where: { id: uhd.device.id }, data: { resolutionWidth: 1080, resolutionHeight: 1920 } });
-    const fhd = await (await playlist(get(`${BASE}/playlist`, uhd.secret))).json();
-    expect(fhd.playlistVersion).not.toBe(body.playlistVersion);
+  it("never sends a master above Full HD, even to a 4K panel", async () => {
+    const { secret, master, rendition } = await screenWithCampaign({ w: 2160, h: 3840 });
+    await prisma.mediaRendition.delete({ where: { id: rendition.id } });
+    const body = await (await playlist(get(`${BASE}/playlist`, secret))).json();
+    expect(JSON.stringify(body)).not.toContain(master.id);
   });
 
   it("serves a rendition's bytes by its id", async () => {

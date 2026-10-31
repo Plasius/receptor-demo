@@ -115,7 +115,7 @@ export async function generateOrderPdf(
   );
   row(
     "Kreatív:",
-    `MP4 (H.264 vagy H.265) videó vagy PNG/JPEG kép, álló Full HD 1080 × 1920 (opcionálisan UHD 2160 × 3840), ${campaign.network.slotDurationSec} mp, hang nélkül. ` +
+    `MP4 (H.264 vagy H.265) videó vagy PNG/JPEG kép, álló Full HD 1080 × 1920, ${campaign.network.slotDurationSec} mp, hang nélkül. ` +
       "Részletek: MINTA MÉDIA anyagleadási specifikáció. Több kreatív esetén körbeforgásban.",
   );
   // Our own order form never carries an agency fee (that only comes with an

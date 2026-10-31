@@ -6,6 +6,7 @@ import { saveFile } from "@/server/storage/adapter";
 import { probeVideo } from "@/server/creative-check/ffprobe";
 import { normalizeVideo } from "@/server/creative-check/transcode";
 import { enqueueRenditionJob } from "@/server/signage/renditions";
+import { fitsFullHd } from "@/server/signage/rendition-pick";
 import type { ActionResult } from "@/server/signage/actions";
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -62,6 +63,14 @@ export async function storeUploadedMedia(
     probe = await probeVideo(buffer, file.name);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "A fájl nem elemezhető." };
+  }
+
+  // Full HD only: an oversized file is refused, never converted (user decision 2026-10-31).
+  if (!fitsFullHd(probe)) {
+    return {
+      ok: false,
+      error: `A fájl felbontása túl nagy (${probe.widthPx} × ${probe.heightPx}). Legfeljebb Full HD tölthető fel: 1080 × 1920.`,
+    };
   }
 
   const isImage = file.type.startsWith("image/");
@@ -128,8 +137,8 @@ export async function storeUploadedMedia(
   });
 
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "MediaAsset", entityId: asset.id });
-  // Smaller copies for screens below this resolution are made in the
-  // background (server/signage/renditions.ts); until then screens get the master.
+  // The uniform playback copy is made in the background
+  // (server/signage/renditions.ts); until then screens get the master.
   await enqueueRenditionJob(asset.id);
   return { ok: true, assetId: asset.id, notice };
 }

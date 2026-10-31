@@ -181,7 +181,7 @@ export function MediaLibrarySection({ assets }: { assets: MediaRow[] }) {
             <Button type="submit" disabled={pending}>
               <Upload className="size-4" />
               {pending
-                ? "Feltöltés és ellenőrzés… (4K átkódolás akár 1–2 perc)"
+                ? "Feltöltés és ellenőrzés… (átkódolás akár 1–2 perc)"
                 : "Feltöltés"}
             </Button>
             <div className="ml-auto">
