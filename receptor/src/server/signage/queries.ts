@@ -608,6 +608,18 @@ export function mediaSourceForScreen(m: MediaWithRenditions, screen: Size): Play
   return pickForScreen([master, ...renditions], screen);
 }
 
+/** Rows of the players' Excel export: id, address (the site's name when it has none), type. */
+export async function playerExportRows(): Promise<string[][]> {
+  const devices = await prisma.device.findMany({
+    orderBy: { assetId: "asc" },
+    include: { deviceType: true, location: true },
+  });
+  return [
+    ["Azonosító", "Cím", "Típus"],
+    ...devices.map((d) => [d.assetId, d.location.address || d.location.name, d.deviceType.name]),
+  ];
+}
+
 /** Number of active devices on a network. */
 export async function countActiveDevices(networkId: string): Promise<number> {
   return prisma.device.count({ where: { active: true, location: { networkId } } });

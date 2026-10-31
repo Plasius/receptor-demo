@@ -1,11 +1,32 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { prisma } from "@/server/db/client";
 import { buildXlsx } from "@/server/export/xlsx";
+import { playerExportRows } from "@/server/signage/queries";
+import { createTestDevice, createTestDeviceType, createTestLocation, createTestNetwork } from "./fixtures";
 
 function parts(buffer: Buffer) {
   const files = unzipSync(new Uint8Array(buffer));
   return Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, strFromU8(bytes)]));
 }
+
+describe("playerExportRows", () => {
+  it("lists id, then address, then type; falls back to the site name without an address", async () => {
+    const network = await createTestNetwork();
+    const type = await createTestDeviceType();
+    const withAddress = await createTestLocation(network.id, "active");
+    await prisma.location.update({ where: { id: withAddress.id }, data: { address: "1011 Budapest, Alma utca 1." } });
+    const noAddress = await createTestLocation(network.id, "active");
+    await prisma.location.update({ where: { id: noAddress.id }, data: { address: null } });
+    const a = await createTestDevice({ locationId: withAddress.id, deviceTypeId: type.id });
+    const b = await createTestDevice({ locationId: noAddress.id, deviceTypeId: type.id });
+
+    const rows = await playerExportRows();
+    expect(rows[0]).toEqual(["Azonosító", "Cím", "Típus"]);
+    expect(rows.find((r) => r[0] === a.assetId)).toEqual([a.assetId, "1011 Budapest, Alma utca 1.", type.name]);
+    expect(rows.find((r) => r[0] === b.assetId)).toEqual([b.assetId, noAddress.name, type.name]);
+  });
+});
 
 describe("buildXlsx", () => {
   it("is a zip with every part a spreadsheet needs", () => {
