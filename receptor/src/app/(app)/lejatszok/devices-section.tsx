@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { pinState } from "./pin-state";
 import Link from "next/link";
 import { toast } from "sonner";
-import { List, Map as MapIcon } from "lucide-react";
+import { Download, List, Map as MapIcon } from "lucide-react";
 import {
   createDeviceAction,
   updateDeviceAction,
@@ -27,7 +27,7 @@ import {
   getScreenshotStatusAction,
   type ScreenshotStatus,
 } from "@/server/signage/actions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
@@ -858,6 +858,10 @@ export function DevicesSection({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <a className={buttonVariants({ size: "sm", variant: "outline" })} href="/api/devices/player-types">
+              <Download className="size-4" />
+              Excel
+            </a>
             <div className="flex rounded-md border p-0.5">
               <Button
                 readOnlySafe
