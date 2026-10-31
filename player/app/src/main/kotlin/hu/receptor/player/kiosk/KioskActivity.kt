@@ -641,8 +641,8 @@ class KioskActivity : AppCompatActivity() {
         kiosk.applyPolicies()
         hideSystemBars()
         kiosk.startLockTask(this)
-        // Settings in front of the kiosk can take the video surface away, and DEMO-09-1 froze
-        // twice with the window open (2026-10-30/31). A new player costs a moment's black.
+        // Settings in front of the kiosk can take the video surface away (NOTHING_RENDERED on
+        // DEMO-09-1 with the window open, 2026-10-30). A new player costs a moment's black.
         buildPlayout()
         log.i(TAG, "Kiosk re-locked after the maintenance window; player rebuilt")
     }
