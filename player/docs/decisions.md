@@ -1235,8 +1235,8 @@ Operator decision, 2026-10-31. Every creative plays at Full HD (1080×1920), ups
 which stays 2160×3840. On the RK3566, 4K H.264 dropped ~12 % of frames, and 4K HEVC or 25 fps tests
 will not be run. Receptor enforces this, not the player, which has no resolution gate and plays what
 it is given, and stays that way to keep the app small. The operator's rule: Receptor refuses 4K at
-upload rather than converting it. As of 2026-10-31 nothing above Full HD is in production, but a new
-4K upload could still reach a screen until Receptor's change ships. Then `docs/player-api.md` §3 and §9
-must be re-synced. The 4K check at startup is removed, since it only logged a false warning. The 8 px
+upload rather than converting it (`docs/player-api.md`, 2026-10-31). As of that date nothing above
+Full HD is in production, but a new 4K upload could still reach a screen until Receptor's change is
+deployed to production. The 4K check at startup is removed, since it only logged a false warning. The 8 px
 mask stays, because the scaler's grey rows come from upscaling (D50). D5 and D19's dual-decoder and
 4K reasoning, and the 4K figures in the bandwidth budget, are history.

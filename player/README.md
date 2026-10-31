@@ -11,7 +11,7 @@ its own Claude Code session; the API contract lives in Receptor and is copied he
 
 ## The one requirement that matters most
 
-**Never re-download a creative already held locally.** Correct behaviour costs ~450 MB per
+**Never re-download a creative already held locally.** Correct behaviour costs ~255 MB per
 device per month against a 10 GB budget. A client that re-fetches a 31 MB video on every
 300 s poll costs ~260 GB — 100× over — and it is invisible from the server, because every
 request looks legitimate.
