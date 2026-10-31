@@ -177,11 +177,6 @@ class KioskActivity : AppCompatActivity() {
         val capabilities = DecoderProbe.probe(log)
         decoderCapabilities = capabilities
         PlayerStatus.decoderSummary = capabilities.summary()
-        if (!capabilities.canPlay4k) {
-            // Not a reason to fall back to software: a software 4K decode on this SoC runs
-            // at a few frames per second and starves everything else.
-            log.e(TAG, "No hardware 4K decoder; video slots will show black")
-        }
 
         // An attached signage monitor wins over the device's own screen. On the real fleet
         // there is no choice to make, so this is inert there.

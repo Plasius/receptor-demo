@@ -25,7 +25,7 @@ The cache is keyed on `contentHash`, the only code able to issue a media request
 |---|---|
 | `docs/player-api.md` | The API contract. Byte-identical copy of `~/Desktop/receptor/docs/player-api.md`; re-copy after every Receptor change. |
 | `docs/spec-notes.md` | Where the running server **differs** from that document. The server wins. |
-| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D55). |
+| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D56). |
 | `docs/handover.md` | **Start here:** project state, working rules, secrets locations, setup routine. |
 | `docs/todo.md` | Open tasks in priority order. |
 | `docs/self-update.md` | Releases: signing key, `kiadas.sh`, canary → fleet. |
@@ -126,8 +126,8 @@ Known open problems (Wi-Fi left off by the watchdog, freezes only a reboot fixes
 Userdebug firmware: network adb on port 5555 needs no authorisation and `su` gives root —
 the November adb lockdown is essential. The keystore is broken (the device secret is stored
 unencrypted in app-private storage). It shipped on Asia/Shanghai (the kiosk forces
-Europe/Budapest). 4K H.264 drops ~12 % of frames (decoder rated exactly 4K30), so creatives
-are Full HD: since 2026-10-30 Receptor serves every video as a uniform copy (1080×1920, 30 fps,
+Europe/Budapest). 4K H.264 drops ~12 % of frames (decoder rated exactly 4K30), so all media is
+Full HD by decision (D56; 4K playback is dropped): since 2026-10-30 Receptor serves every video as a uniform copy (1080×1920, 30 fps,
 H.264 High@4.1, stereo AAC), because the decoder stalled at slot changes that switched
 profile or audio. An app restart can leave the decoder (in mediaserver) wedged; a device
 reboot clears it (D55). The backlight follows Android's brightness

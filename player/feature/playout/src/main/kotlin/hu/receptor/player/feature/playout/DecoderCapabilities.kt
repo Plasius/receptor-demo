@@ -41,15 +41,6 @@ data class DecoderCapabilities(
     val notes: List<String>,
 ) {
     /**
-     * Whether 4K video can be decoded in hardware at all.
-     *
-     * False is a content problem, not a reason to fall back to software: a software 4K
-     * decode on this SoC would run at a few frames per second and starve everything else.
-     * The correct response is black plus an error count, not a slideshow.
-     */
-    val canPlay4k: Boolean get() = avc?.supportsPortrait4k == true || hevc?.supportsPortrait4k == true
-
-    /**
      * Short enough to read at a glance on the diagnostics panel.
      *
      * What an operator needs is whether each codec is hardware-backed and whether 4K is
