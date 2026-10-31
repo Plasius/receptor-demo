@@ -1194,10 +1194,10 @@ help, and playout continues offline in between; a unit up for less than 30 minut
 rebooted. Only for a registered, active unit, never while the maintenance window is open.
 The heartbeat reports `connectivityRebootAt` so the operator sees it happened.
 
-**Known flaw (found 2026-10-31, not yet fixed):** the Wi-Fi off/on step re-enables Wi-Fi with a
-single delayed call and no check; if that call fails, Wi-Fi stays off, across reboots too,
-and nothing switches it back on. Suspected cause of DEMO-06-1 going dark on the network.
-Fix in `docs/todo.md` §1.
+**Changed 2026-10-31 (after 0.2.104, not yet released):** the Wi-Fi off/on step re-enabled Wi-Fi
+with a single delayed call and no check; if that failed, Wi-Fi stayed off, across reboots too.
+Suspected cause of DEMO-06-1 going dark on the network. The 10-minute step is now a
+disconnect/reconnect, and the one-minute tick switches Wi-Fi on when the unit has no network.
 
 ## D54 — Update checks on the heartbeat; anti-theft MACs and tamper events
 
@@ -1222,3 +1222,9 @@ slot, and six stalled video slots in a row (~1 min) reboot the unit — at most 
 (persisted), never with the maintenance window open. Receptor at the same time moved every
 video to uniform playback copies (one H.264 profile, constant audio), because both 07-1
 failures came at slot changes that switched profile or audio and re-initialised the decoder.
+
+**Changed 2026-10-31 (not yet released):** DEMO-07-3 failed about 93 % of plays for 5 hours because
+the reboot that would have cleared it had to wait out the 3-hour cap. Stall reboots now come 30
+minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts the count again
+(`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
+All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.

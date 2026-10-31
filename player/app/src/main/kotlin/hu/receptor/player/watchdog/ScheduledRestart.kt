@@ -41,13 +41,22 @@ class ScheduledRestart(
     fun staggerMs(deviceId: String?): Long =
         FleetStagger.offsetMs(deviceId, TimeUnit.MINUTES.toMillis(STAGGER_MIN))
 
-    /** A full device reboot, available only as device owner. Also the remote `reboot` command. */
+    /**
+     * A full device reboot, available only as device owner. Also the remote `reboot` command.
+     *
+     * On its own thread because the call can block its caller until the device goes down. On the
+     * main thread (the stall reboot, called from a slot deadline) that would stop the shutdown
+     * broadcast reaching [hu.receptor.player.security.TamperLog], and the reboot would be logged
+     * as a power loss (DEMO-07-3, 2026-10-31).
+     */
     fun rebootDevice(reason: String) {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        runCatching {
-            log.w(TAG, reason)
-            dpm.reboot(PlayerDeviceAdminReceiver.componentName(context))
-        }.onFailure { log.e(TAG, "Reboot refused", it) }
+        Thread({
+            runCatching {
+                log.w(TAG, reason)
+                dpm.reboot(PlayerDeviceAdminReceiver.componentName(context))
+            }.onFailure { log.e(TAG, "Reboot refused", it) }
+        }, "device-reboot").start()
     }
 
     internal companion object {

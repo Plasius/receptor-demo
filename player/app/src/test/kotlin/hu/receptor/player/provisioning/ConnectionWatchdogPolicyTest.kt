@@ -18,13 +18,13 @@ class ConnectionWatchdogPolicyTest {
         assertThat(p.onTick(start + 5 * min, start, null, longUp)).isEqualTo(Action.NONE)
     }
 
-    @Test fun `ten minutes unreachable toggles Wi-Fi once per outage`() {
+    @Test fun `ten minutes unreachable reconnects Wi-Fi once per outage`() {
         val p = ConnectionWatchdogPolicy()
-        assertThat(p.onTick(start + 10 * min, start, null, longUp)).isEqualTo(Action.TOGGLE_WIFI)
+        assertThat(p.onTick(start + 10 * min, start, null, longUp)).isEqualTo(Action.RECONNECT_WIFI)
         assertThat(p.onTick(start + 11 * min, start, null, longUp)).isEqualTo(Action.NONE)
-        // A new outage gets its own toggle.
+        // A new outage gets its own reconnect.
         val next = start + hour
-        assertThat(p.onTick(next + 10 * min, next, null, longUp)).isEqualTo(Action.TOGGLE_WIFI)
+        assertThat(p.onTick(next + 10 * min, next, null, longUp)).isEqualTo(Action.RECONNECT_WIFI)
     }
 
     @Test fun `thirty minutes unreachable reboots`() {

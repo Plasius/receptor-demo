@@ -327,7 +327,7 @@ class PlayerService : Service() {
                 // An offline unit asks for its provisioned Wi-Fi explicitly, because some
                 // firmware gives up auto-joining a network after one failed attempt.
                 wifiKeeper.tick(System.currentTimeMillis())
-                // Server unreachable for long: Wi-Fi off/on at 10 min, a reboot at 30 (D53).
+                // Server unreachable for long: Wi-Fi reconnect at 10 min, a reboot at 30 (D53).
                 connectionWatchdog()
                 // Switches to a pre-loaded future loop when its time comes, online or not.
                 publishScheduled("clock")
@@ -375,12 +375,12 @@ class PlayerService : Service() {
             val reachedAt = maxOf(PlayerStatus.lastHeartbeatAtMs ?: 0L, serviceStartedAtMs)
             val config = PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this))
             when (connectionPolicy.onTick(now, reachedAt, config.connectivityRebootAtMs, android.os.SystemClock.elapsedRealtime())) {
-                hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.TOGGLE_WIFI -> {
+                hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.RECONNECT_WIFI -> {
                     val wifi = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
                     if (!wifi.isWifiEnabled) return
-                    log.w(TAG, "Server unreachable for 10 min; switching Wi-Fi off and on")
-                    wifi.isWifiEnabled = false
-                    scope.launch { delay(5_000); runCatching { wifi.isWifiEnabled = true } }
+                    log.w(TAG, "Server unreachable for 10 min; reconnecting Wi-Fi")
+                    wifi.disconnect()
+                    wifi.reconnect()
                 }
                 hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.REBOOT -> {
                     config.connectivityRebootAtMs = now

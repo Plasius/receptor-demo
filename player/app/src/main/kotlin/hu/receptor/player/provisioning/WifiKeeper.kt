@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import hu.receptor.player.core.common.PlayerLog
 import hu.receptor.player.kiosk.KioskController
+import hu.receptor.player.kiosk.KioskMaintenance
 
 /**
  * Reconnects an offline unit to the networks it was provisioned with (see [WifiKeeperPolicy]).
@@ -29,15 +30,19 @@ class WifiKeeper(
             val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
 
             val online = connectivity.activeNetwork != null
-            val saved = wifi.configuredNetworks.orEmpty()
-            val candidates = networks.ssids.filter { ssid -> saved.any { it.SSID == "\"$ssid\"" } }
-            val ssid = policy.onTick(nowMs, online, candidates) ?: return
+            if (policy.shouldEnableWifi(online, wifi.isWifiEnabled, KioskMaintenance.isOpen)) {
+                log.w(TAG, "Offline with Wi-Fi switched off; switching it on")
+                wifi.isWifiEnabled = true
+            }
+            val ssid = policy.onTick(nowMs, online, networks.ssids.toList()) ?: return
 
-            if (!wifi.isWifiEnabled) runCatching { wifi.isWifiEnabled = true }
-            val id = saved.first { it.SSID == "\"$ssid\"" }.networkId
-            val accepted = wifi.enableNetwork(id, true)
-            wifi.reconnect()
-            log.w(TAG, "Offline; explicitly asked to join provisioned Wi-Fi '$ssid' (accepted=$accepted)")
+            // The platform may hide its saved list from us (it returned nothing to FORGET_WIFI on
+            // DEMO-01-1 and 06-2). Then reconnect() is all we can ask for; it lets the platform
+            // pick from its saved networks. The size in the log line settles whether this happens.
+            val saved = wifi.configuredNetworks.orEmpty()
+            val accepted = saved.firstOrNull { it.SSID == "\"$ssid\"" }?.let { wifi.enableNetwork(it.networkId, true) }
+            val reconnecting = wifi.reconnect()
+            log.w(TAG, "Offline; asked to join Wi-Fi '$ssid' (saved list ${saved.size}, accepted=$accepted, reconnect=$reconnecting)")
         }.onFailure { log.w(TAG, "Wi-Fi keeper tick failed", it) }
     }
 

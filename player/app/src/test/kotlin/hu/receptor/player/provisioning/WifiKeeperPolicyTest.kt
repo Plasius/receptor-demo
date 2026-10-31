@@ -42,6 +42,16 @@ class WifiKeeperPolicyTest {
     }
 
     @Test
+    fun `Wi-Fi left off comes back on only when it is needed`() {
+        assertThat(policy.shouldEnableWifi(online = false, wifiEnabled = false, maintenanceOpen = false)).isTrue()
+        assertThat(policy.shouldEnableWifi(online = false, wifiEnabled = true, maintenanceOpen = false)).isFalse()
+        // Ethernet, or anything else that works.
+        assertThat(policy.shouldEnableWifi(online = true, wifiEnabled = false, maintenanceOpen = false)).isFalse()
+        // A technician may have switched it off on purpose.
+        assertThat(policy.shouldEnableWifi(online = false, wifiEnabled = false, maintenanceOpen = true)).isFalse()
+    }
+
+    @Test
     fun `nothing provisioned, nothing asked`() {
         assertThat(policy.onTick(0, online = false, candidates = emptyList())).isNull()
         assertThat(policy.onTick(600_000, online = false, candidates = emptyList())).isNull()

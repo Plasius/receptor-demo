@@ -21,6 +21,15 @@ class WifiKeeperPolicy(
     private var lastAttemptAt: Long? = null
     private var next = 0
 
+    /**
+     * Whether to switch Wi-Fi back on. A unit with Wi-Fi off and no other network can never
+     * recover by itself, across reboots too (suspected on DEMO-06-1). Not while a technician
+     * has the kiosk open, who may have switched it off on purpose, and not on a working
+     * Ethernet unit, which has no need of it.
+     */
+    fun shouldEnableWifi(online: Boolean, wifiEnabled: Boolean, maintenanceOpen: Boolean): Boolean =
+        !online && !wifiEnabled && !maintenanceOpen
+
     /** The SSID to ask for now, or null to leave the platform alone. */
     fun onTick(nowMs: Long, online: Boolean, candidates: List<String>): String? {
         if (online) {
