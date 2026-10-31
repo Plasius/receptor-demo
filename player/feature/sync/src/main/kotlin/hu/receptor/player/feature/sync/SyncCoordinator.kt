@@ -231,7 +231,9 @@ class SyncCoordinator(
     }
 
     private suspend fun heartbeatLoop(scope: CoroutineScope) {
-        val backoff = Backoff()
+        // Nothing wakes this wait when the network returns, so a long one would show a recovered
+        // unit as offline, and could get it rebooted by the connection watchdog (D53).
+        val backoff = Backoff(maxMs = HEARTBEAT_MAX_BACKOFF_MS)
         var intervalSec = DEFAULT_HEARTBEAT_SEC
 
         while (scope.isActive) {
@@ -379,6 +381,7 @@ class SyncCoordinator(
 
         const val TAG = "SyncCoordinator"
         const val DEFAULT_HEARTBEAT_SEC = 60
+        const val HEARTBEAT_MAX_BACKOFF_MS = 2 * 60_000L
         /** The server accepts 200; a backlog drains over a few heartbeats instead. */
         const val MAX_EVENTS_PER_HEARTBEAT = 50
 

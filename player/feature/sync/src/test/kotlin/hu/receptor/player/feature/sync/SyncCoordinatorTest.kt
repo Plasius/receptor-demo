@@ -287,6 +287,16 @@ class SyncCoordinatorTest {
         assertThat(waits.last()).isGreaterThan(waits.first())
     }
 
+    @Test fun `a long outage never stretches heartbeat retries past two minutes`() = runTest {
+        server.forcedHeartbeatStatus = 500
+        val waits = runLoop(iterations = 12).requested
+
+        assertThat(waits).hasSize(12)
+        assertThat(waits.max()).isAtMost(SyncCoordinator.HEARTBEAT_MAX_BACKOFF_MS)
+        // Still backed off: the cap must not turn into a tight retry.
+        assertThat(waits.last()).isAtLeast(SyncCoordinator.HEARTBEAT_MAX_BACKOFF_MS / 2)
+    }
+
     @Test fun `a healthy heartbeat clears the server's stored playback error`() = runTest {
         status.playbackError = "decoder died"
         runLoop(iterations = 1)
