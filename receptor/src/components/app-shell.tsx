@@ -33,12 +33,7 @@ import { cn } from "@/lib/utils";
  * two-way split would misrepresent it as a category.
  *
  * Pénzügy is now one page: an editable cash-flow table (line item × month,
- * by hand or via a Gemini prompt) that replaced the old FinanceEntry-based
- * tabs (Tételek/Kategóriák/Kintlévőségek/Ismétlődő költségek/Cashflow-
- * előrejelzés/Egyeztetés) as the Dashboard's source of truth. Dokumentumok
- * (supplier-invoice scanning into FinanceEntry) has no nav entry anymore for
- * the same reason — its code is left in place, just unreachable, in case it's
- * wanted again. Számlázás is unrelated to either: it's the real issued-
+ * by hand or via a Gemini prompt), the Dashboard's source of truth. Számlázás is unrelated to either: it's the real issued-
  * invoice lifecycle (retry/void/record payment), labelled "Számlázz.hu" since
  * that's the actual integration it manages. Kampány kiszámlázás is a read-only
  * lens onto the same booking data, per client+month, to make clear what a

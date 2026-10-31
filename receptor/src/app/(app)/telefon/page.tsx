@@ -16,7 +16,7 @@ export default async function TelefonPage() {
   const user = await requireUser();
   const now = new Date();
   const [{ devices }, alerts] = await Promise.all([
-    loadDeviceRows(now),
+    loadDeviceRows(),
     prisma.deviceAlert.findMany({
       where: { closedAt: null },
       orderBy: { openedAt: "desc" },

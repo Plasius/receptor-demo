@@ -10,7 +10,6 @@ import {
   locationSchema,
   deviceTypeSchema,
   deviceSchema,
-  deviceCapexSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
 import { findCampaignBlockingSlotReduction } from "@/server/booking/queries";
@@ -298,7 +297,7 @@ export async function updateDeviceAction(id: string, formData: FormData): Promis
 }
 
 /**
- * Deletes a screen. Its CAPEX rows cascade with it, but play logs do not:
+ * Deletes a screen. Play logs do not cascade:
  * PlayLog.device is Restrict precisely so that deleting a screen cannot destroy
  * the evidence it produced (FM-30). Without this check that arrives as a raw
  * foreign-key crash instead of an explanation.
@@ -314,50 +313,6 @@ export async function deleteDeviceAction(id: string): Promise<ActionResult> {
 
   await prisma.device.delete({ where: { id } });
   await writeAuditLog({ userId: actor.id, action: "delete", entityType: "Device", entityId: id });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-// ── Eszköz-beruházás (CAPEX) ───────────────────────────────────────────
-
-export async function createDeviceCapexAction(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const parsed = deviceCapexSchema.safeParse(formToRecord(formData));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
-
-  const capex = await prisma.deviceCapex.create({ data: parsed.data });
-  await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceCapex", entityId: capex.id });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-export async function updateDeviceCapexAction(id: string, formData: FormData): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const parsed = deviceCapexSchema.safeParse(formToRecord(formData));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Érvénytelen adat." };
-
-  const before = await prisma.deviceCapex.findUnique({ where: { id } });
-  if (!before) return { ok: false, error: "Nincs ilyen beruházási tétel." };
-
-  await prisma.deviceCapex.update({ where: { id }, data: parsed.data });
-  await writeAuditLog({
-    userId: actor.id,
-    action: "update",
-    entityType: "DeviceCapex",
-    entityId: id,
-    changes: diffFields(before, parsed.data),
-  });
-  revalidateMasterData();
-  return { ok: true };
-}
-
-export async function deleteDeviceCapexAction(id: string): Promise<ActionResult> {
-  const actor = await requirePermission("manageMasterData");
-  const existing = await prisma.deviceCapex.findUnique({ where: { id } });
-  if (!existing) return { ok: false, error: "Nincs ilyen beruházási tétel." };
-
-  await prisma.deviceCapex.delete({ where: { id } });
-  await writeAuditLog({ userId: actor.id, action: "delete", entityType: "DeviceCapex", entityId: id });
   revalidateMasterData();
   return { ok: true };
 }

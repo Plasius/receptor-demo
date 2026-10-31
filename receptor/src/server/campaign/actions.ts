@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
-import { CAMPAIGN_STATUSES } from "@/server/extraction/schemas";
+import { CAMPAIGN_STATUSES } from "@/lib/campaign-status";
 import { campaignDeleteBlockedMessage } from "@/server/campaign/queries";
 import { monthRange, toDateOnly } from "@/lib/dates";
 import { refreshMonthInvoice } from "@/server/invoicing/issue";

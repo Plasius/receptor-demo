@@ -10,9 +10,6 @@ import {
   createDeviceAction,
   updateDeviceAction,
   deleteDeviceAction,
-  createDeviceCapexAction,
-  updateDeviceCapexAction,
-  deleteDeviceCapexAction,
 } from "@/server/masterdata/actions";
 import {
   issueRegistrationTokenAction,
@@ -29,7 +26,6 @@ import {
 } from "@/server/signage/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -57,33 +53,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate, formatDateTime } from "@/lib/dates";
-import { formatMoney, toMajor } from "@/lib/money";
+import { formatDateTime } from "@/lib/dates";
 import { hu } from "@/lib/hu";
 
-type DeviceCapex = {
-  id: string;
-  purchaseMinor: number;
-  installationMinor: number;
-  cablingMinor: number;
-  ancillaryMinor: number;
-  totalMinor: number;
-  usefulLifeMonths: number;
-  purchaseDate: string;
-  monthlyAmortizationMinor: number;
-  supplierDocumentId: string | null;
-  notes: string | null;
-};
-
-/**
- * One row, both faces of the same physical screen: inventory/CAPEX (what an
- * operator enters once when a screen is bought and installed) and runtime
- * telemetry (what the screen itself reports every heartbeat). These used to
- * be two separate pages — Lejátszók and Eszközök — but they describe the
- * exact same set of rows, just at different moments in a device's life, so
- * keeping them apart only meant cross-linking two tables that always needed
- * to agree with each other.
- */
 export type Device = {
   id: string;
   assetId: string;
@@ -102,7 +74,6 @@ export type Device = {
   simIdentifier: string | null;
   latitude: number | null;
   longitude: number | null;
-  capex: DeviceCapex[];
   // Runtime (self-reported, never edited by an operator)
   status: "unregistered" | "online" | "offline";
   lastSeenAt: string | null;
@@ -262,202 +233,6 @@ function DeviceForm({
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-function CapexForm({ deviceId, capex, documents, onSubmit, pending }: {
-  deviceId: string;
-  capex?: DeviceCapex;
-  documents: Option[];
-  onSubmit: (formData: FormData) => void;
-  pending: boolean;
-}) {
-  return (
-    <form action={onSubmit} className="space-y-4">
-      <input type="hidden" name="deviceId" value={deviceId} />
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor={`purchase-${deviceId}`}>Vételár</Label>
-          <MoneyInput
-            id={`purchase-${deviceId}`}
-            name="purchaseMajor"
-            defaultValue={capex ? toMajor(capex.purchaseMinor) : undefined}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`install-${deviceId}`}>Telepítés</Label>
-          <MoneyInput
-            id={`install-${deviceId}`}
-            name="installationMajor"
-            defaultValue={capex ? toMajor(capex.installationMinor) : 0}
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor={`cabling-${deviceId}`}>Kábelezés</Label>
-          <MoneyInput
-            id={`cabling-${deviceId}`}
-            name="cablingMajor"
-            defaultValue={capex ? toMajor(capex.cablingMinor) : 0}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`ancillary-${deviceId}`}>Egyéb</Label>
-          <MoneyInput
-            id={`ancillary-${deviceId}`}
-            name="ancillaryMajor"
-            defaultValue={capex ? toMajor(capex.ancillaryMinor) : 0}
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor={`life-${deviceId}`}>Élettartam (hónap)</Label>
-          <Input
-            id={`life-${deviceId}`}
-            name="usefulLifeMonths"
-            type="number"
-            min={1}
-            defaultValue={capex?.usefulLifeMonths ?? 36}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`date-${deviceId}`}>Vásárlás dátuma</Label>
-          <Input id={`date-${deviceId}`} name="purchaseDate" type="date" defaultValue={capex?.purchaseDate} required />
-        </div>
-      </div>
-      {documents.length > 0 && (
-        <div className="space-y-2">
-          <Label htmlFor={`doc-${deviceId}`}>Beszállítói számla (opcionális)</Label>
-          <Select
-            name="supplierDocumentId"
-            items={Object.fromEntries(documents.map((d) => [d.id, d.name]))}
-            defaultValue={capex?.supplierDocumentId ?? undefined}
-          >
-            <SelectTrigger id={`doc-${deviceId}`} className="w-full">
-              <SelectValue placeholder="Nincs kiválasztva" />
-            </SelectTrigger>
-            <SelectContent>
-              {documents.map((d) => (
-                <SelectItem key={d.id} value={d.id}>
-                  {d.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      <div className="space-y-2">
-        <Label htmlFor={`notes-${deviceId}`}>{hu.common.notes}</Label>
-        <Input id={`notes-${deviceId}`} name="notes" defaultValue={capex?.notes ?? ""} />
-      </div>
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {hu.common.save}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function CapexDialog({ device, documents }: { device: Device; documents: Option[] }) {
-  const [open, setOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<DeviceCapex | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function handleCreate(formData: FormData) {
-    startTransition(async () => {
-      const result = await createDeviceCapexAction(formData);
-      if (result.ok) toast.success("Beruházási tétel rögzítve.");
-      else toast.error(result.error);
-    });
-  }
-
-  function handleUpdate(formData: FormData) {
-    startTransition(async () => {
-      if (!editTarget) return;
-      const result = await updateDeviceCapexAction(editTarget.id, formData);
-      if (result.ok) {
-        toast.success("Beruházási tétel frissítve.");
-        setEditTarget(null);
-      } else {
-        toast.error(result.error);
-      }
-    });
-  }
-
-  function handleDelete(id: string) {
-    startTransition(async () => {
-      const result = await deleteDeviceCapexAction(id);
-      if (result.ok) toast.success("Beruházási tétel törölve.");
-      else toast.error(result.error);
-    });
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setEditTarget(null);
-      }}
-    >
-      <DialogTrigger render={<Button readOnlySafe variant="outline" size="sm">Beruházás ({device.capex.length})</Button>} />
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Beruházás (CAPEX) — {device.assetId}</DialogTitle>
-        </DialogHeader>
-        {editTarget ? (
-          <CapexForm
-            deviceId={device.id}
-            capex={editTarget}
-            documents={documents}
-            onSubmit={handleUpdate}
-            pending={pending}
-          />
-        ) : (
-          <>
-            {device.capex.length > 0 && (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Vásárlás</TableHead>
-                    <TableHead>Összesen</TableHead>
-                    <TableHead>Élettartam</TableHead>
-                    <TableHead>Havi écsökkenés</TableHead>
-                    <TableHead className="text-right">{hu.common.actions}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {device.capex.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell>{formatDate(c.purchaseDate)}</TableCell>
-                      <TableCell>{formatMoney(c.totalMinor)}</TableCell>
-                      <TableCell>{c.usefulLifeMonths} hó</TableCell>
-                      <TableCell>{formatMoney(c.monthlyAmortizationMinor)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1.5">
-                          <Button variant="outline" size="sm" disabled={pending} onClick={() => setEditTarget(c)}>
-                            {hu.common.edit}
-                          </Button>
-                          <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(c.id)}>
-                            {hu.common.delete}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-            <CapexForm deviceId={device.id} documents={documents} onSubmit={handleCreate} pending={pending} />
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -703,18 +478,26 @@ export function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit:
   );
 }
 
+/** Sort order of the list: 0 = worst. Equal ranks keep their order (by asset id). */
+function problemRank(d: Device): number {
+  if (d.status === "offline") return 0;
+  if (d.lastPlaybackError) return 1;
+  if (d.playlistUpToDate === false) return 2;
+  if (d.clockDriftWarning || d.rebootExpiredAt) return 3;
+  if (d.status === "unregistered") return 4;
+  return 5;
+}
+
 export function DevicesSection({
   devices,
   locations,
   deviceTypes,
-  documents,
   canEdit,
   canSimulate,
 }: {
   devices: Device[];
   locations: (Option & { networkName: string })[];
   deviceTypes: Option[];
-  documents: Option[];
   canEdit: boolean;
   canSimulate: boolean;
 }) {
@@ -800,14 +583,23 @@ export function DevicesSection({
     });
   }
 
+  const withErrors = devices.filter((d) => d.lastPlaybackError);
+  // Anything red comes first, so nobody has to scroll to find it.
+  const problemsFirst = [...devices].sort((a, b) => problemRank(a) - problemRank(b));
+
   return (
     <div className="space-y-4">
-      {(offline.length > 0 || drifting.length > 0 || stale.length > 0) && (
+      {(offline.length > 0 || withErrors.length > 0 || drifting.length > 0 || stale.length > 0) && (
         <Card className="border-destructive">
           <CardContent className="space-y-1 pt-6 text-sm">
             {offline.length > 0 && (
               <p className="font-medium text-destructive">
                 {offline.length} képernyő offline: {offline.map((d) => d.assetId).join(", ")}
+              </p>
+            )}
+            {withErrors.length > 0 && (
+              <p className="font-medium text-destructive">
+                {withErrors.length} képernyőn lejátszási hiba: {withErrors.map((d) => d.assetId).join(", ")}
               </p>
             )}
             {stale.length > 0 && (
@@ -854,7 +646,7 @@ export function DevicesSection({
               </span>
             </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Törzsadat, beruházás és futásidejű állapot — ugyanaz a képernyő, egy sorban.
+              Törzsadat és futásidejű állapot — ugyanaz a képernyő, egy sorban.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -934,7 +726,7 @@ export function DevicesSection({
                     </TableCell>
                   </TableRow>
                 )}
-                {devices.map((d) => (
+                {problemsFirst.map((d) => (
                   <TableRow key={d.id}>
                     {/* Identity, place and hardware in one cell, so the table fits a laptop window. */}
                     <TableCell className="min-w-[8rem]">
@@ -1039,7 +831,6 @@ export function DevicesSection({
                           nativeButton={false}
                           render={<Link href={`/kampanyok?tab=foglaltsag&network=${d.networkId}&screen=${d.locationId}`}>Naptár</Link>}
                         />
-                        <CapexDialog device={d} documents={documents} />
                         <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
                           {hu.common.edit}
                         </Button>

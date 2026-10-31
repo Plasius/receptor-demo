@@ -19,15 +19,10 @@ export default async function LejatszokPage() {
 
   const now = new Date();
 
-  const [{ devices, devicesRaw }, locations, deviceTypesRaw, costInvoiceDocuments] = await Promise.all([
-    loadDeviceRows(now),
+  const [{ devices, devicesRaw }, locations, deviceTypesRaw] = await Promise.all([
+    loadDeviceRows(),
     prisma.location.findMany({ include: { network: true }, orderBy: { name: "asc" } }),
     prisma.deviceType.findMany({ orderBy: { name: "asc" } }),
-    prisma.document.findMany({
-      where: { purpose: "cost_invoice", status: "approved" },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, filename: true },
-    }),
   ]);
 
   const [uptime, antiTheft] = await Promise.all([getUptimeHistory(devicesRaw.map((d) => d.id), now), getAntiTheftView()]);
@@ -51,7 +46,7 @@ export default async function LejatszokPage() {
     <div className="space-y-6">
       <PageHeader
         title={hu.nav.lejatszok}
-        description="A képernyők törzsadata, beruházása és futásidejű állapota (online/offline, futó lista, regisztráció) egy helyen."
+        description="A képernyők törzsadata és futásidejű állapota (online/offline, futó lista, regisztráció) egy helyen."
       />
       <Tabs defaultValue="lejatszok">
         <TabsList>
@@ -73,7 +68,6 @@ export default async function LejatszokPage() {
             devices={devices}
             locations={locations.map((l) => ({ id: l.id, name: l.name, networkName: l.network.name }))}
             deviceTypes={deviceTypesRaw.map((d) => ({ id: d.id, name: d.name }))}
-            documents={costInvoiceDocuments.map((doc) => ({ id: doc.id, name: doc.filename }))}
             canEdit={canEdit}
             canSimulate={process.env.NODE_ENV !== "production"}
           />

@@ -1,7 +1,5 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
-import { computeMonthlyAmortizationMinor, computeCapexTotalMinor } from "@/server/finance/capex";
-import { monthRange } from "@/lib/dates";
 import { listPlayers, getDeviceBandwidthUsage } from "@/server/signage/queries";
 
 /**
@@ -9,13 +7,12 @@ import { listPlayers, getDeviceBandwidthUsage } from "@/server/signage/queries";
  * client — shared by Lejátszók and the phone home screen (/telefon), so both
  * show the same status and drive the same remote controls.
  */
-export async function loadDeviceRows(now = new Date()) {
-  const { start: currentMonthStart } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
+export async function loadDeviceRows() {
   const [players, bandwidthUsage, devicesRaw] = await Promise.all([
     listPlayers(),
     getDeviceBandwidthUsage(),
     prisma.device.findMany({
-      include: { location: { include: { network: true } }, deviceType: true, capex: true },
+      include: { location: { include: { network: true } }, deviceType: true },
       orderBy: { assetId: "asc" },
     }),
   ]);
@@ -42,19 +39,6 @@ export async function loadDeviceRows(now = new Date()) {
       simIdentifier: d.simIdentifier,
       latitude: d.location.latitude,
       longitude: d.location.longitude,
-      capex: d.capex.map((c) => ({
-        id: c.id,
-        purchaseMinor: c.purchaseMinor,
-        installationMinor: c.installationMinor,
-        cablingMinor: c.cablingMinor,
-        ancillaryMinor: c.ancillaryMinor,
-        totalMinor: computeCapexTotalMinor(c),
-        usefulLifeMonths: c.usefulLifeMonths,
-        purchaseDate: c.purchaseDate.toISOString().slice(0, 10),
-        monthlyAmortizationMinor: computeMonthlyAmortizationMinor(c, currentMonthStart) ?? 0,
-        supplierDocumentId: c.supplierDocumentId,
-        notes: c.notes,
-      })),
       status: runtime.status,
       lastSeenAt: runtime.lastSeenAt ? runtime.lastSeenAt.toISOString() : null,
       lastSeenIp: runtime.lastSeenIp,

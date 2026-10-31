@@ -9,6 +9,7 @@ import { purgeUptimeHistory } from "@/server/signage/uptime";
 import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/anti-theft";
 import { refreshAsnDatabase } from "@/server/signage/asn";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
+import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
 
 const MAX_BATCH = 10;
 
@@ -74,12 +75,6 @@ async function processPendingJobs(): Promise<void> {
   globalForScheduler.schedulerLastTickAt = new Date();
 }
 
-async function checkRecurringCosts(): Promise<void> {
-  const today = new Date();
-  if (today.getUTCDate() !== 1) return;
-  await enqueueJob("recurring_cost_generation", {});
-}
-
 async function enqueueDailyInvoiceStatusCheck(): Promise<void> {
   await enqueueJob("invoice_status_check", {});
 }
@@ -109,12 +104,6 @@ async function checkLandlordPaymentDrafts(): Promise<void> {
   await enqueueJob("landlord_payment_draft", {});
 }
 
-async function checkDeviceAmortization(): Promise<void> {
-  const today = new Date();
-  if (today.getUTCDate() !== 1) return;
-  await enqueueJob("device_amortization", {});
-}
-
 async function enqueuePlayLogAggregate(): Promise<void> {
   await enqueueJob("playlog_aggregate", {});
 }
@@ -128,13 +117,6 @@ async function checkPlayLogPurge(): Promise<void> {
   const today = new Date();
   if (today.getUTCDate() !== 1) return;
   await enqueueJob("playlog_purge", {});
-}
-
-/** REQ-M12-09: heti ütemezett export — minden hétfőn. */
-async function checkScheduledExport(): Promise<void> {
-  const today = new Date();
-  if (today.getUTCDay() !== 1) return;
-  await enqueueJob("scheduled_export", {});
 }
 
 /**
@@ -175,16 +157,17 @@ export function startScheduler(): void {
     sendMonthlyPartnerReports().catch((e) => logger.error({ err: e }, "havi partnerriport hiba"));
   });
 
-  cron.schedule("0 3 * * *", () => {
-    checkRecurringCosts().catch((e) => logger.error({ err: e }, "ismétlődő költség ellenőrzési hiba"));
-  });
-
   cron.schedule("0 6 * * *", () => {
     enqueueDailyInvoiceStatusCheck().catch((e) => logger.error({ err: e }, "számla-státusz job hiba"));
   });
 
   cron.schedule("0 4 * * *", () => {
     checkCampaignMonthlyInvoicing().catch((e) => logger.error({ err: e }, "havi kampány-számlázási hiba"));
+  });
+
+  // Landlord payouts by e-mail on the last day of each month, 8:00 Budapest in winter.
+  cron.schedule("0 7 * * *", () => {
+    sendMonthEndLandlordPayouts().catch((e) => logger.error({ err: e }, "bérbeadói kifizetés e-mail hiba"));
   });
 
   cron.schedule("0 5 * * *", () => {
@@ -197,14 +180,6 @@ export function startScheduler(): void {
 
   cron.schedule("30 3 * * *", () => {
     checkLandlordPaymentDrafts().catch((e) => logger.error({ err: e }, "bérbeadói kifizetési vázlat hiba"));
-  });
-
-  cron.schedule("0 3 * * *", () => {
-    checkDeviceAmortization().catch((e) => logger.error({ err: e }, "écsökkenési hiba"));
-  });
-
-  cron.schedule("0 6 * * *", () => {
-    checkScheduledExport().catch((e) => logger.error({ err: e }, "ütemezett export hiba"));
   });
 
   cron.schedule("0 2 * * *", () => {
