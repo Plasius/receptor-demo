@@ -88,6 +88,12 @@ class PlayoutEngine(
         // starts at once rather than waiting for a boundary that will never come.
         if (activeLoop == null || activeLoop?.slots?.isEmpty() == true) {
             start(loop)
+        } else if (activeLoop?.sameContentAs(loop) == true) {
+            // Only the version changed, as after a switch to a pre-loaded loop followed by the
+            // early poll (D51). A swap would re-prepare the decoder for nothing, and loop swaps
+            // are where units have frozen.
+            activeLoop = loop
+            pendingLoop = null
         } else if (loop.fingerprint != activeLoop?.fingerprint) {
             log.i(TAG, "Loop ${loop.fingerprint} staged; swapping at the next loop boundary")
             pendingLoop = loop
@@ -357,7 +363,7 @@ class PlayoutEngine(
     /** Reported by the surface when the decoder fails; the slot is counted as an error. */
     fun onDecoderError(detail: String) {
         currentErrors++
-        onAnomaly(PlayoutAnomaly(PlayoutAnomaly.Type.DECODER_ERROR, detail))
+        onAnomaly(PlayoutAnomaly(PlayoutAnomaly.Type.DECODER_ERROR, "$detail | playing ${currentMedia?.assetId}"))
         surface.showBlack()
     }
 

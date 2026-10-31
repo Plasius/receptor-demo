@@ -120,6 +120,10 @@ data class Loop(
      * feed is worth fetching at all. A unit with no info slot never makes that request.
      */
     fun hasInfo(): Boolean = requiredMedia().any { it.mediaType == MediaType.INFO }
+
+    /** The same slots and timing, whatever the version string says: playing either is identical. */
+    fun sameContentAs(other: Loop): Boolean =
+        loopDurationSec == other.loopDurationSec && slots == other.slots
 }
 
 /**

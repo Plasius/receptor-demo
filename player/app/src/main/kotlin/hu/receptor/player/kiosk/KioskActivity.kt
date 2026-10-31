@@ -103,6 +103,7 @@ class KioskActivity : AppCompatActivity() {
     private var presentation: PlayoutPresentation? = null
     private var router: DisplayRouter? = null
     private var decoderCapabilities: hu.receptor.player.feature.playout.DecoderCapabilities? = null
+    private var loopCollector: kotlinx.coroutines.Job? = null
 
     private lateinit var videoPlane: SurfaceView
     private lateinit var blackPlane: View
@@ -285,7 +286,10 @@ class KioskActivity : AppCompatActivity() {
         // flow to emit again — on a display change there may be no new emission at all.
         PlayoutController.readyLoop.value?.let { playout.setLoop(it) }
 
-        lifecycleScope.launch {
+        // A rebuilt engine must not leave the old one listening: it would restart on a released
+        // player at the next new loop.
+        loopCollector?.cancel()
+        loopCollector = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 PlayoutController.readyLoop.collect { loop ->
                     if (loop != null) {
@@ -697,7 +701,10 @@ class KioskActivity : AppCompatActivity() {
         kiosk.applyPolicies()
         hideSystemBars()
         kiosk.startLockTask(this)
-        log.i(TAG, "Kiosk re-locked after the maintenance window")
+        // Settings in front of the kiosk can take the video surface away, and DEMO-09-1 froze
+        // twice with the window open (2026-10-30/31). A new player costs a moment's black.
+        routePlayoutTo(router?.target)
+        log.i(TAG, "Kiosk re-locked after the maintenance window; player rebuilt")
     }
 
     private val isUnderMaintenance: Boolean

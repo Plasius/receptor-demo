@@ -64,7 +64,11 @@ sealed interface PlayerCommand {
      */
     data class Reboot(override val requestId: String) : PlayerCommand
 
+    /** Send the player's recent log, so a fault can be read without a site visit (D57). */
+    data class UploadLog(override val requestId: String) : PlayerCommand
+
     companion object {
+        const val TYPE_UPLOAD_LOG = "uploadLog"
         const val TYPE_SCREENSHOT = "screenshot"
         const val TYPE_SET_VOLUME = "setVolume"
         const val TYPE_SET_BRIGHTNESS = "setBrightness"
@@ -90,6 +94,7 @@ sealed interface PlayerCommand {
                 return SetVolume(requestId, percent)
             }
             if (type == TYPE_REBOOT) return Reboot(requestId)
+            if (type == TYPE_UPLOAD_LOG) return UploadLog(requestId)
             if (type == TYPE_SET_BRIGHTNESS) {
                 val percent = runCatching { obj["percent"]?.jsonPrimitive?.intOrNull }.getOrNull()
                     ?.takeIf { it in 0..100 } ?: return null

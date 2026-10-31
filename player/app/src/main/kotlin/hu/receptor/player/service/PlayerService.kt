@@ -87,6 +87,7 @@ import javax.inject.Inject
 class PlayerService : Service() {
 
     @Inject lateinit var log: PlayerLog
+    @Inject lateinit var rotatingLog: hu.receptor.player.core.common.RotatingLog
     @Inject lateinit var config: PlayerConfigStore
     @Inject lateinit var secretsLazy: Lazy<DeviceSecretStore>
     @Inject lateinit var telemetryLazy: Lazy<DeviceTelemetryProvider>
@@ -243,6 +244,7 @@ class PlayerService : Service() {
             playlistSync = PlaylistSync(apiSource, mediaSource, log),
             playLogUploader = PlayLogUploader(apiSource, playLogStoreLazy.get(), correctedClock, log),
             screenshots = ScreenshotService(apiSource, ScreenCapture.source, log),
+            logUploads = hu.receptor.player.feature.sync.LogUploadService(apiSource, rotatingLog::tail, log),
             onDeviceCommands = ::handleDeviceCommands,
             onLoopReady = { loop, rawJson ->
                 log.i(TAG, "Loop ready to play: ${loop.slots.size} slots, ${loop.loopDurationSec}s")
@@ -311,8 +313,8 @@ class PlayerService : Service() {
      *  3. WorkManager and AlarmManager independently restart a service that has stopped
      *     reporting, on two different schedulers, because JobScheduler is genuinely
      *     unreliable on some AOSP builds;
-     *  4. the playout watchdog catches a screen that has frozen while the app still looks
-     *     healthy — the failure nothing else can detect.
+     *  4. the engine's stalled-video check catches a screen that has frozen while the app still
+     *     looks healthy (NOTHING_RENDERED, then a reboot; D55).
      */
     private fun startWatchdogs() {
         scheduleWorkManagerWatchdog()
@@ -329,6 +331,8 @@ class PlayerService : Service() {
                 wifiKeeper.tick(System.currentTimeMillis())
                 // Server unreachable for long: Wi-Fi reconnect at 10 min, a reboot at 30 (D53).
                 connectionWatchdog()
+                trackOutage()
+                PlayerStatus.clearPlaybackErrorAfter(PLAYBACK_ERROR_CLEAN_MS)
                 // Switches to a pre-loaded future loop when its time comes, online or not.
                 publishScheduled("clock")
                 // Volume is changed only in the maintenance window; anything that moves it while
@@ -389,6 +393,26 @@ class PlayerService : Service() {
                 hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.NONE -> Unit
             }
         }.onFailure { log.w(TAG, "Connection watchdog failed", it) }
+    }
+
+    private val outageTracker by lazy {
+        val prefs = DeviceStorage.context(this).getSharedPreferences("outage", Context.MODE_PRIVATE)
+        hu.receptor.player.provisioning.OutageTracker(
+            load = { prefs.getString("current", null) },
+            save = { prefs.edit().putString("current", it).apply() },
+        )
+    }
+
+    /** Tallies an outage from the inside, and reports it as a heartbeat event on return. */
+    private fun trackOutage() {
+        runCatching {
+            if (PlayerStatus.display.value.registration !is hu.receptor.player.feature.sync.RegistrationState.Registered) return
+            outageTracker.onTick(System.currentTimeMillis(), PlayerStatus.lastHeartbeatAtMs, serviceStartedAtMs, wifiKeeper::snapshot)
+                ?.let { report ->
+                    log.w(TAG, "Connection restored after an outage: $report")
+                    tamperLog.record("outage", detail = report)
+                }
+        }.onFailure { log.w(TAG, "Outage tracking failed", it) }
     }
 
     private val scheduledRestart by lazy { hu.receptor.player.watchdog.ScheduledRestart(this, log) }
@@ -723,6 +747,7 @@ class PlayerService : Service() {
         const val RECONCILE_WAIT_MS = 10 * 60_000L
         const val RECONCILE_POLL_MS = 5_000L
         const val LIVENESS_INTERVAL_MS = 60_000L
+        const val PLAYBACK_ERROR_CLEAN_MS = 60 * 60_000L
         const val UPDATE_CHECK_AFTER_REBOOT_MS = 60_000L
         const val HARDWARE_EVERY_MS = 24 * 60 * 60_000L
         const val MEMORY_SAMPLE_EVERY = 5

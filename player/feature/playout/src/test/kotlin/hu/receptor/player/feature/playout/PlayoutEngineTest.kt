@@ -361,6 +361,41 @@ class PlayoutEngineTest {
         assertThat(afterSwap).isNotEmpty()
     }
 
+    @Test fun `a new version of the same content does not re-prepare the decoder`() {
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1), fingerprint = "fp-by-clock"))
+        scheduler.advance(10_500)
+
+        // The early poll after a switch to a pre-loaded loop: same slots, another version.
+        engine.setLoop(loop(slot(0), slot(1), fingerprint = "fp-by-poll"))
+        scheduler.advance(40_000)
+
+        val prepares = surface.calls.filterIsInstance<FakePlayoutSurface.Call.Prepare>()
+        assertThat(prepares.map { it.fingerprint }).containsExactly("fp-by-clock")
+        assertThat(engine.currentLoop()?.fingerprint?.value).isEqualTo("fp-by-poll")
+    }
+
+    @Test fun `going back to the running content cancels a staged swap`() {
+        val engine = engine()
+        engine.setLoop(loop(slot(0), slot(1), fingerprint = "fp-a"))
+        scheduler.advance(5_000)
+        engine.setLoop(loop(slot(0), fingerprint = "fp-b"))
+
+        engine.setLoop(loop(slot(0), slot(1), fingerprint = "fp-a2"))
+        scheduler.advance(40_000)
+
+        assertThat(surface.calls.filterIsInstance<FakePlayoutSurface.Call.Prepare>()).hasSize(1)
+    }
+
+    @Test fun `a decoder error names the creative on screen`() {
+        val engine = engine()
+        engine.setLoop(loop(slot(0)))
+
+        engine.onDecoderError("FAILED_RUNTIME_CHECK")
+
+        assertThat(anomalies.last().detail).isEqualTo("FAILED_RUNTIME_CHECK | playing asset-0")
+    }
+
     @Test fun `stopping releases the surface and halts the loop`() {
         val engine = engine()
         engine.setLoop(loop(slot(0), slot(1)))

@@ -13,6 +13,22 @@ class RotatingLogTest {
     private fun log(maxBytes: Long = 1_000, files: Int = 3) =
         RotatingLog(temp.newFolder(), maxBytesPerFile = maxBytes, fileCount = files) { 0L }
 
+    @Test fun `tail returns the newest bytes in order, across a rotation`() {
+        val log = log(maxBytes = 200, files = 3)
+        repeat(30) { log.append('I', "Test", "line-$it") }
+
+        val text = log.tail(300).decodeToString()
+
+        assertThat(text.length).isEqualTo(300)
+        assertThat(text).contains("line-29")
+        assertThat(text.indexOf("line-28")).isLessThan(text.indexOf("line-29"))
+        assertThat(log.tail(1_000_000).size.toLong()).isEqualTo(log.totalBytes())
+    }
+
+    @Test fun `tail of an empty log is empty`() {
+        assertThat(log().tail(100)).isEmpty()
+    }
+
     @Test fun `lines are written and read back`() {
         val log = log()
         log.append('I', "Test", "hello")

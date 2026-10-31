@@ -34,6 +34,21 @@ object PlayerStatus {
     @Volatile var activePlaylistVersion: String? = null
     /** Null when healthy; sending null clears the server's stored error. */
     @Volatile var lastPlaybackError: String? = null
+        set(value) {
+            field = value
+            lastPlaybackErrorAtMs = System.currentTimeMillis()
+        }
+    @Volatile private var lastPlaybackErrorAtMs: Long = 0
+
+    /**
+     * Forgets the error after [cleanMs] without a new one, so the field means "failing now". It
+     * used to stay until the next restart, which misread as a live fault. The play log keeps every
+     * failed play regardless.
+     */
+    fun clearPlaybackErrorAfter(cleanMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        if (lastPlaybackError != null && nowMs - lastPlaybackErrorAtMs >= cleanMs) lastPlaybackError = null
+    }
+
     /** Filled in by Phase 4. */
     @Volatile var pendingPlayLogHours: Int = 0
     @Volatile var upcomingLoops: Int = 0

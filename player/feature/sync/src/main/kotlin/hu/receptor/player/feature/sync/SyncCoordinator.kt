@@ -48,6 +48,7 @@ class SyncCoordinator(
     private val playLogUploader: PlayLogUploader? = null,
     /** Null on a unit with no screen to capture — a bench build, or a test. */
     private val screenshots: ScreenshotService? = null,
+    private val logUploads: LogUploadService? = null,
     /**
      * Commands the app itself carries out — today `setVolume`. Called on every heartbeat that
      * brings any; the receiver de-duplicates by requestId (commands repeat until echoed).
@@ -268,6 +269,7 @@ class SyncCoordinator(
                     // heartbeat, which is what tells the operator this unit is alive.
                     if (outcome.commands.isNotEmpty()) {
                         scope.launch { screenshots?.handle(outcome.commands) }
+                        scope.launch { logUploads?.handle(outcome.commands) }
                         runCatching { onDeviceCommands(outcome.commands) }
                             .onFailure { log.w(TAG, "Device command failed", it) }
                     }

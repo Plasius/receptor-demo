@@ -63,6 +63,13 @@ interface PlayerApi {
         @Body body: RequestBody,
     ): Response<ScreenshotResponse>
 
+    /** Gzipped log text, answering one `uploadLog` command. Statuses as for [screenshot]. */
+    @POST("api/player/log")
+    suspend fun log(
+        @Header("X-Request-Id") requestId: String,
+        @Body body: RequestBody,
+    ): Response<Unit>
+
     /** Unauthenticated reachability probe that costs no credential. */
     @GET("api/health")
     suspend fun health(): Response<Unit>

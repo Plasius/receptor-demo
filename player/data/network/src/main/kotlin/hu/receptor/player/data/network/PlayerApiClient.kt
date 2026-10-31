@@ -57,15 +57,24 @@ class PlayerApiClient(
      * the storage a queue of them would cost, and an image of a screen from an hour ago
      * answers nobody's question.
      */
-    suspend fun screenshot(requestId: String, jpeg: ByteArray): ScreenshotUpload {
+    suspend fun screenshot(requestId: String, jpeg: ByteArray): ScreenshotUpload =
+        upload({ api.screenshot(requestId, jpeg.toRequestBody(JPEG, 0, jpeg.size)) }) { it?.capturedAt }
+
+    /** Uploads the log against the request that asked for it; statuses as for [screenshot]. */
+    suspend fun uploadLog(requestId: String, gzipped: ByteArray): ScreenshotUpload =
+        upload({ api.log(requestId, gzipped.toRequestBody(GZIP, 0, gzipped.size)) }) { null }
+
+    private suspend fun <T> upload(
+        send: suspend () -> Response<T>,
+        capturedAt: (T?) -> String?,
+    ): ScreenshotUpload {
         if (!ClockSanity.isPlausible(wallClock.nowMs())) {
             return ScreenshotUpload.Retry("device clock not plausible")
         }
         return try {
-            val body = jpeg.toRequestBody(JPEG, 0, jpeg.size)
-            val response = api.screenshot(requestId, body)
+            val response = send()
             if (response.isSuccessful) {
-                ScreenshotUpload.Accepted(response.body()?.capturedAt)
+                ScreenshotUpload.Accepted(capturedAt(response.body()))
             } else {
                 val raw = runCatching { response.errorBody()?.string() }.getOrNull()
                 when (response.code()) {
@@ -85,6 +94,7 @@ class PlayerApiClient(
 
     private companion object {
         val JPEG = "image/jpeg".toMediaType()
+        val GZIP = "application/gzip".toMediaType()
     }
 
     private suspend fun <T> call(block: suspend () -> Response<T>): Result<T> {

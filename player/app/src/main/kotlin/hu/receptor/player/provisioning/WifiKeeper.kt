@@ -46,5 +46,27 @@ class WifiKeeper(
         }.onFailure { log.w(TAG, "Wi-Fi keeper tick failed", it) }
     }
 
-    private companion object { const val TAG = "WifiKeeper" }
+    /** The connection as it stands, for the outage report. Reads only. */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    fun snapshot(): OutageSample {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val info = wifi.connectionInfo
+        return OutageSample(
+            wifiEnabled = wifi.isWifiEnabled,
+            hasNetwork = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null,
+            wifiState = info?.supplicantState?.name ?: "UNKNOWN",
+            rssi = info?.rssi?.takeIf { it > NO_SIGNAL_RSSI },
+            savedNetworks = wifi.configuredNetworks.orEmpty().size,
+            temperatureC = runCatching {
+                java.io.File("/sys/class/thermal/thermal_zone0/temp").readText().trim().toInt() / 1000
+            }.getOrNull(),
+        )
+    }
+
+    private companion object {
+        const val TAG = "WifiKeeper"
+        /** What Android reports when not associated. */
+        const val NO_SIGNAL_RSSI = -127
+    }
 }

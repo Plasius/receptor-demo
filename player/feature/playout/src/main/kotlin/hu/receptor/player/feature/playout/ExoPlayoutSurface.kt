@@ -99,7 +99,7 @@ class ExoPlayoutSurface(
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     log.e(TAG, "Playback error: ${error.errorCodeName}", error)
-                    onDecoderError(error.errorCodeName)
+                    onDecoderError(describe(error))
                     // An error leaves ExoPlayer IDLE, where the next slot's seekTo + play
                     // renders nothing: every later video would stay black until the next
                     // playlist change. Re-preparing lets the next slot decode afresh.
@@ -223,6 +223,20 @@ class ExoPlayoutSurface(
         // Released once, at process end. Creating a player per slot is the classic signage
         // leak: released codecs linger and the box eventually exhausts MediaCodec instances.
         player.release()
+    }
+
+    /**
+     * Reaches the operator as `lastPlaybackError`: the code name alone (FAILED_RUNTIME_CHECK on
+     * STG-RETAIL-01, 2026-10-31) says neither what failed nor in which file.
+     */
+    private fun describe(error: PlaybackException): String {
+        val root = generateSequence(error.cause) { it.cause }.lastOrNull()
+        val file = player.currentMediaItem?.localConfiguration?.uri?.lastPathSegment?.take(12)
+        return listOfNotNull(
+            error.errorCodeName,
+            file?.let { "file $it" },
+            root?.let { "${it.javaClass.simpleName}: ${it.message}" },
+        ).joinToString(" | ").take(300)
     }
 
     private fun hidePlanes() {

@@ -196,6 +196,7 @@ class FakeReceptorServer {
                 path == "/api/player/screenshot" -> {
                     screenshotRequests.incrementAndGet(); authed(request) { screenshot(request) }
                 }
+                path == "/api/player/log" -> authed(request) { logUpload(request) }
                 path == "/api/player/playlog" -> {
                     playLogRequests.incrementAndGet(); authed(request) { playLog(request) }
                 }
@@ -346,6 +347,22 @@ class FakeReceptorServer {
             contentType = request.getHeader("Content-Type"),
         )
         return json(200, """{"capturedAt":"${iso(serverTimeMs)}"}""")
+    }
+
+    // ---- log upload ---------------------------------------------------------------
+
+    data class ReceivedLog(val requestId: String?, val body: ByteArray, val contentType: String?)
+
+    val logs: MutableList<ReceivedLog> = java.util.Collections.synchronizedList(mutableListOf())
+
+    /** Answered once each, in order, before uploads start succeeding. */
+    val forcedLogStatuses: java.util.Queue<Int> = java.util.concurrent.ConcurrentLinkedQueue()
+
+    private fun logUpload(request: RecordedRequest): MockResponse {
+        val body = request.body.readByteArray()
+        logs += ReceivedLog(request.getHeader("X-Request-Id"), body, request.getHeader("Content-Type"))
+        forcedLogStatuses.poll()?.let { return json(it, """{"error":"forced"}""") }
+        return json(200, "{}")
     }
 
     // ---- heartbeat ----------------------------------------------------------------

@@ -22,6 +22,11 @@ class PlayerCommandTest {
         assertThat(commands).containsExactly(PlayerCommand.Screenshot("b1c9", 320, 180))
     }
 
+    @Test fun `reads an upload-log command`() {
+        assertThat(parse("""[{"type":"uploadLog","requestId":"a1"}]"""))
+            .containsExactly(PlayerCommand.UploadLog("a1"))
+    }
+
     @Test fun `fills in a missing size`() {
         val only = parse("""[{"type":"screenshot","requestId":"b1c9"}]""").single()
 

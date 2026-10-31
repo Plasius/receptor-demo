@@ -107,6 +107,7 @@ class PlaylistSync(
             // The entire point. Nothing below this line runs, so no media traffic occurs —
             // unless a future loop's creatives are still missing from an earlier attempt.
             if (!upcomingComplete) fetchUpcoming(media, schedule)
+            cleanCacheOnce(media, schedule)
             return PlaylistOutcome.Unchanged(loop.fingerprint, response.nextPollSeconds)
         }
 
@@ -141,6 +142,20 @@ class PlaylistSync(
             }
         }
     }
+
+    /**
+     * Evicts creatives nothing has referenced for a month, once per process, so about daily given
+     * the nightly reboot. Only on an unchanged poll: by then playout has swapped to this schedule,
+     * so nothing still playing can be deleted, and a failure here costs nothing.
+     */
+    private suspend fun cleanCacheOnce(media: hu.receptor.player.data.media.MediaRepository, schedule: hu.receptor.player.core.model.LoopSchedule) {
+        if (cacheCleaned) return
+        cacheCleaned = true
+        runCatching { media.collectGarbage(schedule.requiredMedia().map { it.contentHash }.toSet()) }
+            .onFailure { log.w(TAG, "Cache clean-up failed", it) }
+    }
+
+    private var cacheCleaned = false
 
     private suspend fun fetchUpcoming(media: hu.receptor.player.data.media.MediaRepository, schedule: hu.receptor.player.core.model.LoopSchedule) {
         val needed = schedule.upcomingOnlyMedia()

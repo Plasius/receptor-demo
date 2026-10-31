@@ -92,6 +92,28 @@ class RotatingLog(
         return chunks.asReversed().flatten().takeLast(maxLines)
     }
 
+    /** The newest [maxBytes] of the log, oldest first, for an upload on request. */
+    fun tail(maxBytes: Int): ByteArray {
+        val chunks = mutableListOf<ByteArray>()
+        synchronized(lock) {
+            var remaining = maxBytes.toLong()
+            for (i in 0 until fileCount) {
+                if (remaining <= 0) break
+                val f = file(i)
+                if (!f.isFile) continue
+                val take = minOf(remaining, f.length())
+                val bytes = ByteArray(take.toInt())
+                java.io.RandomAccessFile(f, "r").use {
+                    it.seek(f.length() - take)
+                    it.readFully(bytes)
+                }
+                chunks += bytes
+                remaining -= take
+            }
+        }
+        return chunks.asReversed().fold(ByteArray(0)) { all, part -> all + part }
+    }
+
     fun totalBytes(): Long = (0 until fileCount).sumOf { file(it).length() }
 
     private companion object {

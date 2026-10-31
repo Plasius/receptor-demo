@@ -66,6 +66,34 @@ class PlaylistSyncTest {
 
     @After fun tearDown() = server.shutdown()
 
+    @Test fun `an old creative is evicted after a month, what the schedule needs never is`() = runTest {
+        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("old")))
+        val old = sync.poll(null) as PlaylistOutcome.ReadyToSwap
+        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("new")))
+        val current = sync.poll(old.loop.fingerprint) as PlaylistOutcome.ReadyToSwap
+        val oldHash = old.loop.requiredMedia().single().contentHash
+        val currentHash = current.loop.requiredMedia().single().contentHash
+
+        clock.advance(31L * 24 * 60 * 60_000)
+        server.resetCounters()
+        sync.poll(current.loop.fingerprint)
+
+        assertThat(repository.localFile(oldHash)).isNull()
+        assertThat(repository.localFile(currentHash)).isNotNull()
+        assertThat(server.mediaRequestCount()).isEqualTo(0)
+    }
+
+    @Test fun `a recently used creative is kept`() = runTest {
+        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("old")))
+        val old = sync.poll(null) as PlaylistOutcome.ReadyToSwap
+        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("new")))
+        val current = sync.poll(old.loop.fingerprint) as PlaylistOutcome.ReadyToSwap
+
+        sync.poll(current.loop.fingerprint)
+
+        assertThat(repository.localFile(old.loop.requiredMedia().single().contentHash)).isNotNull()
+    }
+
     @Test fun `the poll surfaces the server's requested cadence`() = runTest {
         // The backend controls fleet load through nextPollSeconds; the client must carry
         // it back rather than hardcoding 300.

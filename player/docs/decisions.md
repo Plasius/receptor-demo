@@ -449,6 +449,8 @@ Verified across four consecutive restarts: zero occurrences.
    WorkManager needs no Play Services, which matters on an AOSP box.
 4. **`PlayoutWatchdog`** catches the failure none of the others can: the screen frozen while
    the app reports itself perfectly healthy — online, heartbeating, on the right playlist.
+   **Corrected 2026-10-31:** this class was never connected to anything, and it is deleted. A frozen
+   decoder is caught by the engine (D55). Nothing watches the slot scheduler itself.
 
 Layer 4 watches two independent signals, because either can fail alone: that the scheduler
 ticked, *and* that frames actually rendered. A ticking scheduler in front of a wedged decoder
@@ -1228,6 +1230,19 @@ the reboot that would have cleared it had to wait out the 3-hour cap. Stall rebo
 minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts the count again
 (`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
 All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.
+
+## D57 — Reading a unit's log and outages without a visit
+
+2026-10-31. DEMO-07-3 and DEMO-06-1 went unexplained because their logs are reachable only by adb
+from the unit's own network. Two additions, using no new connection (D41):
+
+- **`outage` event:** after 5 minutes without an answered heartbeat, the unit tallies its Wi-Fi state,
+  signal, saved-network count and temperature each minute, across reboots, and sends one heartbeat
+  event on return. Receptor stores unknown event types as they are, so this needs no server change.
+- **`uploadLog` command:** on the operator's request only, the newest 4 MB of log, gzipped, one POST
+  (`/api/player/log`, `X-Request-Id`, `application/gzip`; statuses as for a screenshot). Inert until
+  Receptor implements it, and the contract is Receptor's to confirm in `docs/player-api.md`. The log
+  holds no secrets: digits of the PIN, tokens and Wi-Fi passwords are never written to it.
 
 ## D56 — All media is Full HD; 4K playback is dropped
 
