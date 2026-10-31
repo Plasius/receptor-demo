@@ -3,7 +3,7 @@
 Android player for the Receptor DOOH network. Runs on the Demobox totems — Huidu RK3566
 "3566MV" signage units, native 2160×3840 portrait, Android 11 — polls the Receptor player API,
 caches ad creatives locally, plays a fixed-timing loop 24/7, and reports hourly
-proof-of-play. 24 of 25 screens were registered as of 2026-10-31.
+proof-of-play. All 25 screens were registered as of 2026-10-31.
 
 **Sibling project:** the server is Receptor, in `~/Desktop/receptor` (Next.js; admin UI
 `/lejatszok`, the player API, the update host). The two are developed side by side, each in
