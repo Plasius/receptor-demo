@@ -9,6 +9,12 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-31 (not breaking — `lastPlaybackError` clears, player 0.2.141+):**
+
+- `lastPlaybackError` is no longer kept until the app restarts: from 0.2.141 the player clears it after a
+  clean hour, and the text carries the cause, the file's hash prefix and the creative on screen (up to 300
+  characters). Older players keep the old behaviour.
+
 **2026-10-31 (not breaking — Full HD only):**
 
 - No file above 1080×1920 (1920×1080 landscape) is ever listed in a playlist. Receptor refuses larger
@@ -406,7 +412,7 @@ the player in this request body.
   "freeMemoryBytes": 512000000,
   "screenOn": true,
   "networkType": "wifi",                   // wifi | ethernet | cellular
-  "lastPlaybackError": null,               // or a short message
+  "lastPlaybackError": null,               // or a short message; 0.2.141+ clears it after a clean hour
   "pendingPlayLogHours": 0,                // buffered hours not yet uploaded
   "audioPercent": 35,                      // optional (v67+): screen volume now, 0–100
   "appliedVolumeRequestId": "c3d7…",       // optional (v67+): last setVolume applied
