@@ -7,6 +7,8 @@ import { prisma } from "@/server/db/client";
 import { POST as register } from "@/app/api/player/register/route";
 import { GET as playlist } from "@/app/api/player/playlist/route";
 import { POST as heartbeat } from "@/app/api/player/heartbeat/route";
+import { POST as uploadLog } from "@/app/api/player/log/route";
+import { readPlayerLog } from "@/server/signage/player-log";
 import { POST as playlog } from "@/app/api/player/playlog/route";
 import { POST as screenshot } from "@/app/api/player/screenshot/route";
 import { SCREENSHOT_REQUEST_TTL_MS, SCREENSHOT_MAX_BYTES } from "@/server/signage/queries";
@@ -976,5 +978,37 @@ describe("updateManifestVersion (app updates via the heartbeat)", () => {
     } finally {
       delete process.env.PLAYER_UPDATES_DIR;
     }
+  });
+});
+
+describe("remote log upload", () => {
+  const gz = Buffer.from([0x1f, 0x8b, 8, 0, 1, 2, 3]);
+  const upload = (secret: string, id: string | null, body: Buffer = gz) =>
+    new Request(`${BASE}/log`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/gzip", ...(id ? { "X-Request-Id": id } : {}) },
+      body: new Uint8Array(body),
+    });
+
+  it("delivers the command, stores the log once, and refuses anything unrequested", async () => {
+    const { secret, device } = await registeredDevice();
+    expect((await uploadLog(upload(secret, "req-1"))).status).toBe(409);
+
+    await prisma.device.update({ where: { id: device.id }, data: { logRequestId: "req-1", logRequestedAt: new Date() } });
+    const hb = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(hb.commands).toContainEqual({ type: "uploadLog", requestId: "req-1" });
+
+    expect((await uploadLog(upload(secret, null))).status).toBe(422);
+    expect((await uploadLog(upload(secret, "req-1", Buffer.from("not gzip!")))).status).toBe(422);
+    expect((await uploadLog(upload(secret, "req-1", Buffer.alloc(2 * 1024 * 1024 + 1, 0x1f)))).status).toBe(413);
+    expect((await uploadLog(upload(secret, "req-1"))).status).toBe(200);
+    expect(await readPlayerLog(device.id)).toEqual(gz);
+
+    const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(after.logRequestId).toBeNull();
+    expect(after.lastLogAt).not.toBeNull();
+    const again = await (await heartbeat(post(`${BASE}/heartbeat`, {}, secret))).json();
+    expect(again.commands).toEqual([]);
+    expect((await uploadLog(upload(secret, "req-1"))).status).toBe(409);
   });
 });

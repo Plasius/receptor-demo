@@ -123,7 +123,7 @@ export function PhoneHome({
               <Card className={cn("border-l-4", a.kind === "foreign_network" ? "border-l-red-600" : "border-l-amber-500")}>
                 <CardContent className="py-3 text-sm">
                   <p className="font-semibold">
-                    {a.kind === "foreign_network" ? "Lopásgyanú" : "Nem jelentkezik"}: {a.assetId}
+                    {a.kind === "foreign_network" ? "Lopásgyanú" : a.kind === "playback_errors" ? "Hibás lejátszás" : "Nem jelentkezik"}: {a.assetId}
                   </p>
                   <p className="text-muted-foreground">
                     {a.locationName} · {formatDateTime(a.since)} óta

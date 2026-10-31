@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/server/db/client";
+import { pendingLogRequestId } from "@/server/signage/player-log";
 import { listPlayers, getDeviceBandwidthUsage } from "@/server/signage/queries";
 
 /**
@@ -40,6 +41,8 @@ export async function loadDeviceRows() {
       latitude: d.location.latitude,
       longitude: d.location.longitude,
       status: runtime.status,
+      logRequested: pendingLogRequestId(d) !== null,
+      lastLogAt: d.lastLogAt ? d.lastLogAt.toISOString() : null,
       lastSeenAt: runtime.lastSeenAt ? runtime.lastSeenAt.toISOString() : null,
       lastSeenIp: runtime.lastSeenIp,
       playerAppVersion: runtime.playerAppVersion,

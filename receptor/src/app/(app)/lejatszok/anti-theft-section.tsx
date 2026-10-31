@@ -58,8 +58,10 @@ export type AntiTheftView = {
   mailEnabled: boolean;
 };
 
-const KIND_LABEL: Record<string, string> = { offline: "Nem jelentkezik", foreign_network: "Idegen hálózat" };
-const RESOLUTION_LABEL: Record<string, string> = { back_online: "Újra él", accepted: "Elfogadva", theft: "Lopásként jelölve" };
+const KIND_LABEL: Record<string, string> = {
+  playback_errors: "Hibás lejátszás", offline: "Nem jelentkezik", foreign_network: "Idegen hálózat" };
+const RESOLUTION_LABEL: Record<string, string> = {
+  recovered: "rendbe jött", back_online: "Újra él", accepted: "Elfogadva", theft: "Lopásként jelölve" };
 
 function useAction() {
   const [pending, startTransition] = useTransition();
@@ -110,9 +112,11 @@ export function AntiTheftSection({ view, canEdit, canSettings }: { view: AntiThe
                         Elfogad
                       </Button>
                     )}
-                    <Button size="sm" variant="destructive" disabled={pending} onClick={() => markStolen(a)}>
-                      Lopás
-                    </Button>
+                    {a.kind !== "playback_errors" && (
+                      <Button size="sm" variant="destructive" disabled={pending} onClick={() => markStolen(a)}>
+                        Lopás
+                      </Button>
+                    )}
                   </div>
                 )
               }

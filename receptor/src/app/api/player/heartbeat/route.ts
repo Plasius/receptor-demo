@@ -13,6 +13,7 @@ import {
 } from "@/server/signage/queries";
 import { recordHeartbeat } from "@/server/signage/uptime";
 import { recordDeviceEvents, recordHardware, trackNetwork } from "@/server/signage/anti-theft";
+import { pendingLogRequestId } from "@/server/signage/player-log";
 import { updateManifestVersion } from "@/server/signage/update-manifest";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
@@ -125,6 +126,7 @@ export async function POST(req: Request) {
     | { type: "setVolume"; requestId: string; percent: number }
     | { type: "setBrightness"; requestId: string; percent: number }
     | { type: "reboot"; requestId: string }
+    | { type: "uploadLog"; requestId: string }
   )[] = [];
   const screenshotRequestId = pendingScreenshotRequestId(updated, now);
   if (screenshotRequestId) {
@@ -141,6 +143,8 @@ export async function POST(req: Request) {
   if (brightness) commands.push({ type: "setBrightness", ...brightness });
   const reboot = pendingRebootCommand(pendingVolume, now);
   if (reboot) commands.push({ type: "reboot", ...reboot });
+  const logRequestId = pendingLogRequestId(updated, now);
+  if (logRequestId) commands.push({ type: "uploadLog", requestId: logRequestId });
 
   // Changes whenever the self-update manifest changes: the player fetches it now (player-api.md §4).
   const manifestVersion = await updateManifestVersion();

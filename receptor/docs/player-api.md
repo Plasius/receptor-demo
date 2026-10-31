@@ -9,6 +9,11 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-10-31 (not breaking — remote log upload):**
+
+- New heartbeat command `uploadLog { requestId }`, answered by `POST /api/player/log`. See "Commands" in §4.
+  Sent only when an operator asks. Players that don't know it ignore it.
+
 **2026-10-31 (not breaking — `lastPlaybackError` clears, player 0.2.141+):**
 
 - `lastPlaybackError` is no longer kept until the app restarts: from 0.2.141 the player clears it after a
@@ -459,7 +464,8 @@ key** — never act on the same `requestId` twice.
   { "type": "screenshot", "requestId": "b1c9…", "width": 960, "height": 540 },
   { "type": "setVolume", "requestId": "c3d7…", "percent": 35 },
   { "type": "setBrightness", "requestId": "d4e8…", "percent": 70 },
-  { "type": "reboot", "requestId": "e5f9…" }
+  { "type": "reboot", "requestId": "e5f9…" },
+  { "type": "uploadLog", "requestId": "f6a0…" }
 ]
 ```
 
@@ -537,6 +543,28 @@ Receptor clears the request and records the time (Lejátszók: "utolsó távoli 
 - About 60 s after a remote reboot the player checks the update manifest right away (normally
   5–35 min) — the button doubles as the quick way to land a release on one screen.
 - A reboot never touches the registration or the device secret.
+
+#### `uploadLog` → `POST /api/player/log`
+
+Upload the player's log. Same lifecycle as `screenshot`, but it expires after **10 minutes**, and only the
+latest log per device is kept.
+
+```
+POST /api/player/log
+Authorization: Bearer <deviceSecret>
+X-Request-Id: <requestId from the command>
+Content-Type: application/gzip
+
+<raw gzip bytes, about 1 MB at most>
+```
+
+`200 { "receivedAt": "…" }` on success.
+
+| Status | Meaning | Player action |
+|---|---|---|
+| `409` | No matching pending request | Drop it, do not retry |
+| `413` | Body over 2 MB | Retry once with less |
+| `422` | Missing `X-Request-Id`, or body is not gzip | Drop it |
 
 **Clock synchronisation.** FMEA FM-30 names unsynchronised device clocks as a cause of
 evidence loss. The server computes the offset on every heartbeat, stores it

@@ -8,6 +8,7 @@ import { enqueueRenditionJob } from "@/server/signage/renditions";
 import { purgeUptimeHistory } from "@/server/signage/uptime";
 import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/anti-theft";
 import { refreshAsnDatabase } from "@/server/signage/asn";
+import { checkPlaybackErrors } from "@/server/signage/playback-alerts";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
 import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
 
@@ -142,6 +143,9 @@ export function startScheduler(): void {
   // (downloaded when missing or older than ~a month, also right at start).
   cron.schedule("*/5 * * * *", () => {
     checkOfflineDevices().catch((e) => logger.error({ err: e }, "lopásvédelem: kiesés-ellenőrzési hiba"));
+  });
+  cron.schedule("2-59/5 * * * *", () => {
+    checkPlaybackErrors().catch((e) => logger.error({ err: e }, "hibás lejátszás ellenőrzési hiba"));
   });
   cron.schedule("23 * * * *", () => {
     purgeAntiTheftHistory().catch((e) => logger.error({ err: e }, "lopásvédelem: takarítási hiba"));

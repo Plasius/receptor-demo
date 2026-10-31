@@ -20,6 +20,7 @@ import {
   setVolumeAction,
   setBrightnessAction,
   rebootDeviceAction,
+  requestPlayerLogAction,
   type ActionResult,
   getScreenshotStatusAction,
   type ScreenshotStatus,
@@ -95,6 +96,8 @@ export type Device = {
   brightnessPercent: number | null;
   pendingBrightnessPercent: number | null;
   rebootPendingSince: string | null;
+  logRequested: boolean;
+  lastLogAt: string | null;
   rebootExpiredAt: string | null;
   lastRemoteRebootAt: string | null;
   lastConnectivityRebootAt: string | null;
@@ -357,6 +360,30 @@ export const brightnessControl = (d: Device): LevelControl => ({
  * Also the quickest way to land a new player release on one screen: the player
  * checks for updates about a minute after a remote reboot.
  */
+/** Asks the player for its log (arrives within a minute or two) and downloads the last one. */
+function LogControls({ device }: { device: Device }) {
+  const [pending, startTransition] = useTransition();
+  function request() {
+    startTransition(async () => {
+      const result = await requestPlayerLogAction(device.id);
+      if (result.ok) toast.success("Napló kérve — a következő életjelnél elindul a feltöltés.");
+      else toast.error(result.error);
+    });
+  }
+  return (
+    <>
+      <Button variant="outline" size="sm" disabled={pending || device.logRequested} onClick={request}>
+        {device.logRequested ? "Napló kérve…" : "Napló kérése"}
+      </Button>
+      {device.lastLogAt && (
+        <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/api/devices/${device.id}/log`}>
+          Napló letöltése ({formatDateTime(device.lastLogAt)})
+        </a>
+      )}
+    </>
+  );
+}
+
 export function RebootDialog({ device }: { device: Device }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -825,6 +852,7 @@ export function DevicesSection({
                           <LevelDialog device={d} control={brightnessControl(d)} />
                         )}
                         {d.status !== "unregistered" && canEdit && <RebootDialog device={d} />}
+                        {d.status !== "unregistered" && canEdit && <LogControls device={d} />}
                         <Button
                           variant="outline"
                           size="sm"

@@ -582,6 +582,10 @@ model Device {
   /// Player v94+ connection watchdog: when the unit last rebooted itself after
   /// 30 minutes without an answered heartbeat (heartbeat connectivityRebootAt).
   lastConnectivityRebootAt  DateTime?
+  /// Pending log upload (heartbeat `uploadLog`), cleared by POST /api/player/log.
+  logRequestId              String?
+  logRequestedAt            DateTime?
+  lastLogAt                 DateTime?
 
   // ── Anti-theft (docs/plan-anti-theft.md) ──────────────────────────────
   /// Hardware identity as the player reports it (heartbeat `hardware`) — the
@@ -659,8 +663,9 @@ model PartnerReportMail {
 }
 
 /// An alert incident. kind: "offline" (silent beyond the threshold) |
-/// "foreign_network" (heartbeat from a provider the screen never used).
-/// resolution: "back_online" | "accepted" | "theft" | null while open.
+/// "foreign_network" (heartbeat from a provider the screen never used) |
+/// "playback_errors" (an hour with too many failed plays; silentSince = that hour).
+/// resolution: "back_online" | "accepted" | "theft" | "recovered" | null while open.
 model DeviceAlert {
   id           String    @id @default(cuid())
   deviceId     String

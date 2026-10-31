@@ -364,6 +364,28 @@ export async function requestScreenshotAction(deviceId: string): Promise<ActionR
   return { ok: true };
 }
 
+/** Asks a screen for its log (heartbeat `uploadLog`). A newer request replaces a pending one. */
+export async function requestPlayerLogAction(deviceId: string): Promise<ActionResult> {
+  const actor = await requirePermission("manageMasterData");
+  const device = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!device) return { ok: false, error: "Nincs ilyen eszköz." };
+  if (!device.playerSecretHash) return { ok: false, error: "Az eszköz nincs regisztrálva." };
+
+  await prisma.device.update({
+    where: { id: deviceId },
+    data: { logRequestId: randomUUID(), logRequestedAt: new Date() },
+  });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Device",
+    entityId: deviceId,
+    changes: { naploKeres: { old: null, new: "kérve" } },
+  });
+  revalidatePath("/lejatszok");
+  return { ok: true };
+}
+
 /**
  * Queues a remote volume change (0–100 %) for a screen. It reaches the player
  * as a heartbeat `setVolume` command; a newer request replaces a pending one.
