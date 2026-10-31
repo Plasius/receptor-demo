@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
-import android.os.Build
 import hu.receptor.player.core.common.PlayerLog
 
 /**
@@ -91,7 +90,7 @@ class WifiProvisioner(
     /**
      * The entries to save for one network.
      *
-     * A password-protected network gets **two**: WPA2 and, on Android 10+, WPA3. Saving only
+     * A password-protected network gets **two**: WPA2 and WPA3. Saving only
      * WPA2 is what failed on the vivo: an iPhone hotspot in its default mode offers WPA3, and
      * Android will not use a WPA2-only entry against a WPA3-only access point. Settings avoids
      * this by adding the WPA3 variant itself; the old API does not, so we do. Routers that
@@ -100,15 +99,14 @@ class WifiProvisioner(
     internal fun configsFor(
         ssid: String,
         password: String?,
-        sdkInt: Int = Build.VERSION.SDK_INT,
         /**
          * A network that does not broadcast its name. Without the flag the platform never
          * probes for it, so the saved entry would never match anything in a scan.
          */
         hidden: Boolean = false,
-    ): List<WifiConfiguration> = baseConfigsFor(ssid, password, sdkInt).onEach { it.hiddenSSID = hidden }
+    ): List<WifiConfiguration> = baseConfigsFor(ssid, password).onEach { it.hiddenSSID = hidden }
 
-    private fun baseConfigsFor(ssid: String, password: String?, sdkInt: Int): List<WifiConfiguration> {
+    private fun baseConfigsFor(ssid: String, password: String?): List<WifiConfiguration> {
         val quoted = "\"$ssid\""
         if (password.isNullOrEmpty()) {
             return listOf(WifiConfiguration().apply {
@@ -121,17 +119,12 @@ class WifiProvisioner(
             preSharedKey = "\"$password\""
             allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK)
         }
-        if (sdkInt < Build.VERSION_CODES.Q) return listOf(psk)
         val sae = WifiConfiguration().apply {
             SSID = quoted
             preSharedKey = "\"$password\""
-            if (sdkInt >= Build.VERSION_CODES.R) {
-                // The public route to WPA3: also turns on the protected management frames
-                // WPA3 requires — without them the entry would never match the router.
-                setSecurityParams(WifiConfiguration.SECURITY_TYPE_SAE)
-            } else {
-                allowedKeyManagement.set(WifiConfiguration.KeyMgmt.SAE)
-            }
+            // The public route to WPA3: also turns on the protected management frames WPA3
+            // requires. Without them the entry would never match the router.
+            setSecurityParams(WifiConfiguration.SECURITY_TYPE_SAE)
         }
         return listOf(psk, sae)
     }

@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
@@ -140,9 +139,7 @@ class KioskController(private val context: Context) {
         attempt("suppress supplier players") { hideSupplierPlayers() }
 
         attempt("keep uninstalled packages") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
-            }
+            dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         }
     }
 

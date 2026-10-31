@@ -1,6 +1,5 @@
 package hu.receptor.player.kiosk
 
-import hu.receptor.player.BuildConfig
 import hu.receptor.player.config.PlayerConfigStore
 import hu.receptor.player.feature.playout.info.InfoScreenView
 import android.widget.Button
@@ -42,11 +41,9 @@ import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.playout.DecoderProbe
 import hu.receptor.player.feature.playout.ExoPlayoutSurface
 import hu.receptor.player.feature.playout.PlayoutEngine
-import hu.receptor.player.playout.DisplayRouter
 import hu.receptor.player.playout.PlayoutController
 import hu.receptor.player.screenshot.ScreenCapture
 import hu.receptor.player.screenshot.SurfaceScreenCapturer
-import hu.receptor.player.playout.PlayoutPresentation
 import hu.receptor.player.status.PlayerStatus
 import hu.receptor.player.watchdog.StallRebootPolicy
 import javax.inject.Inject
@@ -100,17 +97,12 @@ class KioskActivity : AppCompatActivity() {
 
     private lateinit var kiosk: KioskController
     private var engine: PlayoutEngine? = null
-    private var presentation: PlayoutPresentation? = null
-    private var router: DisplayRouter? = null
-    private var decoderCapabilities: hu.receptor.player.feature.playout.DecoderCapabilities? = null
     private var loopCollector: kotlinx.coroutines.Job? = null
 
     private lateinit var videoPlane: SurfaceView
     private lateinit var blackPlane: View
     private lateinit var imagePlane: ImageView
     private lateinit var infoPlane: InfoScreenView
-    /** Whichever info plane is on the screen showing content: ours, or an external display's. */
-    private var currentInfoPlane: InfoScreenView? = null
     private var currentSurface: ExoPlayoutSurface? = null
     private lateinit var statusText: TextView
     private lateinit var diagnosticsPanel: View
@@ -172,89 +164,39 @@ class KioskActivity : AppCompatActivity() {
      * recreated Activity resumes the same content rather than waiting for the next poll.
      */
     private fun startPlayout() {
-        // Recorded once and surfaced on the diagnostics screen. Knowing whether a given box
-        // advertises HEVC, or only one 4K decoder instance, turns "the video stutters on
-        // that screen" from a mystery into a lookup.
-        val capabilities = DecoderProbe.probe(log)
-        decoderCapabilities = capabilities
-        PlayerStatus.decoderSummary = capabilities.summary()
-
-        // An attached signage monitor wins over the device's own screen. On the real fleet
-        // there is no choice to make, so this is inert there.
-        router = DisplayRouter(this, log) { display -> routePlayoutTo(display) }.also { it.start() }
+        PlayerStatus.decoderSummary = DecoderProbe.summary(log)
+        buildPlayout()
     }
 
     /**
-     * (Re)builds the playout engine against whichever screen should be showing content.
-     *
-     * The engine is rebuilt rather than re-pointed because the render planes belong to a
-     * window, and a Presentation is a different window. Loop *phase* survives regardless —
-     * PlayoutController holds the anchor — so unplugging and reseating a cable resumes at
-     * the slot that is due rather than restarting the cycle.
+     * (Re)builds the player and engine. Loop phase comes from the wall clock (D38), so a rebuild
+     * resumes at the slot that is due rather than restarting the cycle.
      */
-    /** A TextureView in the SurfaceView's place, same size and z-order; reused on re-route. */
-    private fun textureVideoPlane(): android.view.TextureView {
-        val parent = videoPlane.parent as ViewGroup
-        (0 until parent.childCount).map(parent::getChildAt)
-            .firstOrNull { it is android.view.TextureView }
-            ?.let { return it as android.view.TextureView }
-        val texture = android.view.TextureView(this)
-        parent.addView(texture, parent.indexOfChild(videoPlane) + 1, videoPlane.layoutParams)
-        videoPlane.visibility = View.GONE
-        log.i(TAG, "Video renders through a TextureView")
-        return texture
-    }
-
-    private fun routePlayoutTo(display: android.view.Display?) {
+    private fun buildPlayout() {
         engine?.stop()
         engine = null
-        presentation?.dismiss()
-        presentation = null
 
-        val planes: Triple<SurfaceView, View, ImageView> = if (display != null) {
-            val shown = PlayoutPresentation(this, display).also {
-                it.show()
-                presentation = it
-            }
-            statusText.text = getString(R.string.status_external_display)
-            statusText.visibility = View.VISIBLE
-            Triple(shown.videoPlane, shown.blackPlane, shown.imagePlane)
-        } else {
-            statusText.visibility = View.GONE
-            Triple(videoPlane, blackPlane, imagePlane)
-        }
+        statusText.visibility = View.GONE
+        infoPlane.clock = correctedClock::nowMs
+        infoPlane.feed = PlayoutController.infoFeed.value
 
-        val info = presentation?.infoPlane ?: infoPlane
-        info.clock = correctedClock::nowMs
-        info.feed = PlayoutController.infoFeed.value
-        currentInfoPlane = info
-
-        // Video through a TextureView unless the build opts out (D50). External displays keep
-        // their SurfaceView: that path is untested on the GPU route.
-        val videoTexture = if (BuildConfig.VIDEO_TEXTURE_VIEW && display == null) textureVideoPlane() else null
-
-        // What a screenshot command captures: the video layer plus whatever is drawn above
-        // it on the screen actually showing content.
+        // What a screenshot command captures: the video layer plus whatever is drawn above it.
         ScreenCapture.current = SurfaceScreenCapturer(
-            videoPlane = planes.first,
-            videoTexture = videoTexture,
-            // Every plane that can sit above the video, bottom to top. The info plane was missing
-            // here — added after screenshots were — so an info slot captured whatever lay behind it.
-            overlays = listOf(planes.second, planes.third, info, statusText, diagnosticsPanel),
-            opaque = listOf(planes.second, planes.third, info),
+            videoPlane = videoPlane,
+            // Every plane that can sit above the video, bottom to top.
+            overlays = listOf(blackPlane, imagePlane, infoPlane, statusText, diagnosticsPanel),
+            opaque = listOf(blackPlane, imagePlane, infoPlane),
             log = log,
         )
 
-
         val surface = ExoPlayoutSurface(
             context = this,
-            videoPlane = planes.first,
-            videoTexture = videoTexture,
-            blackPlane = planes.second,
-            imagePlane = planes.third,
+            videoPlane = videoPlane,
+            blackPlane = blackPlane,
+            imagePlane = imagePlane,
             log = log,
             onDecoderError = { engine?.onDecoderError(it) },
-            infoPlane = info,
+            infoPlane = infoPlane,
         )
         currentSurface = surface
         surface.setVolume(if (PlayoutController.audible.value) 1f else 0f)
@@ -283,7 +225,7 @@ class KioskActivity : AppCompatActivity() {
         engine = playout
 
         // Resume immediately if a loop is already available, rather than waiting for the
-        // flow to emit again — on a display change there may be no new emission at all.
+        // flow to emit again: on a rebuild there may be no new emission at all.
         PlayoutController.readyLoop.value?.let { playout.setLoop(it) }
 
         // A rebuilt engine must not leave the old one listening: it would restart on a released
@@ -293,7 +235,7 @@ class KioskActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 PlayoutController.readyLoop.collect { loop ->
                     if (loop != null) {
-                        if (presentation == null) statusText.visibility = View.GONE
+                        statusText.visibility = View.GONE
                         playout.setLoop(loop)
                     }
                 }
@@ -361,7 +303,7 @@ class KioskActivity : AppCompatActivity() {
     private fun observeInfoFeed() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                PlayoutController.infoFeed.collect { currentInfoPlane?.feed = it }
+                PlayoutController.infoFeed.collect { infoPlane.feed = it }
             }
         }
     }
@@ -386,8 +328,6 @@ class KioskActivity : AppCompatActivity() {
     }
 
     private fun render(display: PlayerStatus.Display) {
-        // While playing to an external monitor, this screen stays a status readout.
-        if (presentation != null) return
         // Once content is playing the screen shows only content.
         if (PlayoutController.readyLoop.value != null) {
             statusText.visibility = View.GONE
@@ -703,7 +643,7 @@ class KioskActivity : AppCompatActivity() {
         kiosk.startLockTask(this)
         // Settings in front of the kiosk can take the video surface away, and DEMO-09-1 froze
         // twice with the window open (2026-10-30/31). A new player costs a moment's black.
-        routePlayoutTo(router?.target)
+        buildPlayout()
         log.i(TAG, "Kiosk re-locked after the maintenance window; player rebuilt")
     }
 
@@ -732,12 +672,8 @@ class KioskActivity : AppCompatActivity() {
         // The player is released with the Activity. It is created once per Activity, never
         // per slot: a player per slot is the classic signage leak, and the box eventually
         // runs out of MediaCodec instances.
-        router?.stop()
-        router = null
         engine?.stop()
         engine = null
-        presentation?.dismiss()
-        presentation = null
         super.onDestroy()
     }
 

@@ -35,16 +35,6 @@ class WifiProvisionerTest {
 
     @Test @Config(sdk = [30])
     @Suppress("DEPRECATION")
-    fun `Android 9 has no WPA3, so WPA2 only`() {
-        // Robolectric cannot boot this app below its minSdk, so the version is passed in.
-        val configs = provisioner().configsFor("operator-hotspot", "12341234", sdkInt = 28)
-
-        assertThat(configs).hasSize(1)
-        assertThat(configs.single().uses(WifiConfiguration.KeyMgmt.WPA_PSK)).isTrue()
-    }
-
-    @Test @Config(sdk = [30])
-    @Suppress("DEPRECATION")
     fun `an open network is saved once, without a password`() {
         val configs = provisioner().configsFor("Starbucks HotSpot", null)
 

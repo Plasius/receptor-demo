@@ -18,7 +18,6 @@
     <string name="status_deactivated">Az eszköz le van tiltva</string>
     <string name="status_no_connection">Nincs kapcsolat a szerverrel</string>
     <string name="status_no_loop">Nincs letöltött hurok</string>
-    <string name="status_external_display">Lejátszás a csatlakoztatott kijelzőn</string>
     <!-- Kiosk escape hatch (D42) -->
     <string name="escape_prompt">Kioszk feloldása\n\nAdja meg a PIN-kódot</string>
     <string name="escape_wrong">Hibás PIN-kód</string>

@@ -22,11 +22,6 @@ val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIn
 // again without a site visit. Debug builds have none unless one is passed — they are debug-signed,
 // so they could never install a release build anyway, only fail at it three times.
 val releaseUpdateManifestUrl = "https://receptor.example.com/player-updates/manifest.json"
-// Video on the SurfaceView's hardware layer by default: on the shipping RK3566 units it plays
-// portrait 4K, honours rotation flags and is visible to screenshots, at no GPU cost (D50).
-// -Preceptor.videoTextureView=true routes video through a TextureView (GPU) instead — needed
-// only on chips whose hardware layer screenshots cannot see, like the Amlogic demo panel.
-val videoTextureView: Boolean = project.findProperty("receptor.videoTextureView") == "true"
 val updateManifestUrlOverride: String? = project.findProperty("receptor.updateManifestUrl") as String?
 
 android {
@@ -39,9 +34,7 @@ android {
         // Play Store in this deployment, so targeting 31+ only inherits exact-alarm gates,
         // FGS-launch-from-background restrictions and FGS type enforcement, all of which
         // are pure cost for a device-owner kiosk.
-        // 30 for everything that ships. -Preceptor.demoMinSdk=28 makes a rehearsal build for
-        // the supplier's Android 9 demo panel; release tasks refuse to run with it set.
-        minSdk = (project.findProperty("receptor.demoMinSdk") as String?)?.toInt() ?: 30
+        minSdk = 30
         targetSdk = 30
         versionCode = appVersionCode
         versionName = "0.2.$appVersionCode"
@@ -79,11 +72,9 @@ android {
                 "String", "UPDATE_MANIFEST_URL",
                 "\"${updateManifestUrlOverride ?: releaseUpdateManifestUrl}\"",
             )
-            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "$videoTextureView")
         }
         debug {
             buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrlOverride ?: ""}\"")
-            buildConfigField("boolean", "VIDEO_TEXTURE_VIEW", "$videoTextureView")
         }
     }
 
@@ -139,12 +130,4 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
-}
-
-// A demo build exists to rehearse provisioning on the supplier's Android 9 panel. It must
-// never become a release: the fleet runs Android 11+, and D2 records why 30 is the floor.
-if (project.findProperty("receptor.demoMinSdk") != null) {
-    tasks.matching { it.name.contains("Release") }.configureEach {
-        doFirst { throw GradleException("receptor.demoMinSdk is for rehearsal builds only; refusing a release build") }
-    }
 }

@@ -3,7 +3,6 @@ package hu.receptor.player.feature.playout
 import android.content.Context
 import android.graphics.ImageDecoder
 import android.view.SurfaceView
-import android.view.TextureView
 import android.view.View
 import android.widget.ImageView
 import androidx.media3.common.C
@@ -62,12 +61,6 @@ class ExoPlayoutSurface(
     private val onDecoderError: (String) -> Unit,
     /** The info-screen plane (spec §6a). Absent, info slots show black. */
     private val infoPlane: InfoScreenView? = null,
-    /**
-     * Experimental: when set, video renders into this instead of [videoPlane]. A TextureView
-     * is composited by the GPU, which honours a file's rotation flag; the Amlogic hardware
-     * video layer behind a SurfaceView ignores it.
-     */
-    private val videoTexture: TextureView? = null,
 ) : PlayoutSurface {
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
@@ -81,7 +74,7 @@ class ExoPlayoutSurface(
         )
         .build()
         .apply {
-            if (videoTexture != null) setVideoTextureView(videoTexture) else setVideoSurfaceView(videoPlane)
+            setVideoSurfaceView(videoPlane)
             repeatMode = Player.REPEAT_MODE_OFF
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
             volume = 0f
