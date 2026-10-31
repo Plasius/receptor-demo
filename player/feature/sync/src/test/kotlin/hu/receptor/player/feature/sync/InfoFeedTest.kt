@@ -52,7 +52,6 @@ class InfoFeedTest {
         assetId = "info-1", bytes = config.toByteArray(),
         mimeType = "application/vnd.receptor.info+json", mediaType = "info",
     )
-    private val house = FakeMediaAsset("house", FakeMediaAsset.content("house", 1_000))
 
     private val apiSource = ApiSource { if (online) api else null }
     private val feedFile: File get() = File(tmp.root, "info_feed.json")
@@ -62,7 +61,6 @@ class InfoFeedTest {
         server.start()
         server.deviceSecret = "device-secret"
         server.slots = listOf(FakeSlot.direct(0, infoAsset))
-        server.fallbackMedia = house
         api = PlayerApiFactory.create(
             baseUrl = server.baseUrl(),
             client = PlayerApiFactory.okHttpClient(secrets),
@@ -96,7 +94,7 @@ class InfoFeedTest {
         assertThat(media.assetId).isEqualTo("info-1")
     }
 
-    @Test fun `without it, an old build gets the house creative instead of black`() {
+    @Test fun `without it, an old build is not sent the info item`() {
         // What a build from before this feature sends: no capability header at all.
         val response = OkHttpClient().newCall(
             Request.Builder().url(server.baseUrl() + "api/player/playlist")
@@ -105,7 +103,6 @@ class InfoFeedTest {
 
         assertThat(response).doesNotContain("info-1")
         assertThat(response).contains("\"kind\":\"empty\"")
-        assertThat(response).contains("\"id\":\"house\"")
     }
 
     // ---- feed -------------------------------------------------------------------------

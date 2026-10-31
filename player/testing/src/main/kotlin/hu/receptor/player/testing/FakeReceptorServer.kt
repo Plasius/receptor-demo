@@ -29,8 +29,6 @@ import java.util.concurrent.atomic.AtomicLong
  *  - `contentHash` bare hex, `playlistVersion` `sha256:`-prefixed (§1)
  *  - `ETag: "<bare hex>"`, `If-None-Match` by exact string equality (§2)
  *  - single `bytes=a-b` Range only; **416 when `end >= size`, no clamping** (§3)
- *  - `playlistVersion` excludes `fallbackMedia` (§4)
- *  - `fallbackMedia` on every slot, non-null only when `media` is null (§5)
  *  - `kind: "direct"` can arrive with `media: null` (§5)
  *  - play-log rejects `kind: "empty"` with a 422 for the WHOLE batch (§6)
  *  - play-log `entries` 1..2000; empty array is a 422 (§7)
@@ -55,7 +53,6 @@ class FakeReceptorServer {
 
     var slotDurationSec: Int = 10
     var slots: List<FakeSlot> = emptyList()
-    var fallbackMedia: FakeMediaAsset? = null
     var nextPollSeconds: Int = 300
     var nextHeartbeatSeconds: Int = 60
 
@@ -165,7 +162,7 @@ class FakeReceptorServer {
     }
 
     private fun allMedia(): List<FakeMediaAsset> =
-        (slots.mapNotNull { it.media } + listOfNotNull(fallbackMedia) + library)
+        (slots.mapNotNull { it.media } + library)
             .distinctBy { it.assetId }
 
     // ---- dispatch -----------------------------------------------------------------
@@ -256,10 +253,6 @@ class FakeReceptorServer {
     /**
      * Hashes exactly what the server hashes, and no more: loop geometry plus
      * `[slotIndex, kind, bookingId, media.contentHash, durationSec]` per slot.
-     *
-     * `fallbackMedia` is excluded — that omission is the whole reason the client needs its
-     * own LoopFingerprint, so the fake must reproduce it faithfully rather than doing the
-     * obvious thing.
      */
     fun playlistVersion(): String {
         val canonical = buildString {
@@ -300,14 +293,11 @@ class FakeReceptorServer {
         val slotsJson = ordered.joinToString(",") { s ->
             var offset = 0
             for (o in ordered) { if (o.slotIndex == s.slotIndex) break; offset += o.durationSec }
-            // fallbackMedia appears on EVERY slot, non-null exactly when media is null.
-            val fb = if (s.media == null) fallbackMedia?.let { mediaJson(it) } ?: "null" else "null"
             """
             {"slotIndex":${s.slotIndex},"startOffsetSec":$offset,"durationSec":${s.durationSec},
              "kind":"${s.kind}","bookingId":${quoteOrNull(s.bookingId)},
              "campaignId":${quoteOrNull(s.campaignId)},
-             "media":${s.media?.let { mediaJson(it) } ?: "null"},
-             "fallbackMedia":$fb}
+             "media":${s.media?.let { mediaJson(it) } ?: "null"}}
             """.trimIndent().replace("\n", "")
         }
         // playsPerHourPerSlot is intentionally left unrounded, as the server leaves it.

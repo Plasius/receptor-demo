@@ -64,12 +64,11 @@ class PlayoutEngineTest {
         index: Int,
         kind: SlotKind = SlotKind.DIRECT,
         media: MediaRef? = ref("asset-$index"),
-        fallback: MediaRef? = null,
         durationSec: Int = 10,
     ) = LoopSlot(
         slotIndex = index, startOffsetSec = index * 10, durationSec = durationSec,
         kind = kind, bookingId = "booking-$index", campaignId = null,
-        media = media, fallbackMedia = fallback,
+        media = media,
     )
 
     private fun loop(vararg slots: LoopSlot, fingerprint: String = "fp-1") = Loop(
@@ -150,7 +149,7 @@ class PlayoutEngineTest {
 
     // ---- what goes on screen -------------------------------------------------------
 
-    @Test fun `an unsold slot with no house creative shows black`() {
+    @Test fun `an unsold slot shows black`() {
         engine().setLoop(loop(slot(0), slot(1, kind = SlotKind.EMPTY, media = null)))
 
         scheduler.advance(10_500)
@@ -158,21 +157,11 @@ class PlayoutEngineTest {
         assertThat(surface.visibleCalls().last()).isEqualTo(FakePlayoutSurface.Call.Black)
     }
 
-    @Test fun `an unsold slot with a house creative shows it`() {
-        engine().setLoop(
-            loop(slot(0), slot(1, kind = SlotKind.EMPTY, media = null, fallback = ref("house")))
-        )
-        scheduler.advance(10_500)
-
-        assertThat(surface.visibleCalls().last())
-            .isEqualTo(FakePlayoutSurface.Call.Video(1, "house"))
-    }
-
-    @Test fun `a sold slot with no creative plays the house ad and raises an alarm`() {
+    @Test fun `a sold slot with no creative shows black and raises an alarm`() {
         // The client is being billed for delivery they are not getting. It must be loud
         // locally; Phase 4 emits no play-log row for it.
         engine().setLoop(
-            loop(slot(0, media = null, fallback = ref("house")), slot(1))
+            loop(slot(0, media = null), slot(1))
         )
         scheduler.advance(1_000)
 
@@ -416,7 +405,7 @@ class PlayoutEngineTest {
     private fun packed(slotIndex: Int, position: Int) = LoopSlot(
         slotIndex = slotIndex, startOffsetSec = position * 10, durationSec = 10,
         kind = SlotKind.DIRECT, bookingId = null, campaignId = "campaign-$slotIndex",
-        media = ref("asset-$slotIndex"), fallbackMedia = null,
+        media = ref("asset-$slotIndex"),
     )
 
     @Test fun `a packed loop with gaps in slotIndex plays back to back and reports network numbers`() {

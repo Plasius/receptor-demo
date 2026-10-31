@@ -105,7 +105,7 @@ class SurfaceScreenCapturer(
         if (!covered && !copyVideoInto(bitmap, width, height)) {
             // Expected between videos, while the surface is being recreated, or with the
             // panel asleep. The overlays still go on, and the operator still learns
-            // something: the house creative, the status line, or a black screen.
+            // something: an image, the status line, or a black screen.
             log.i(TAG, "No video layer in this capture")
         }
         drawOverlays(Canvas(bitmap), width.toFloat() / srcWidth, height.toFloat() / srcHeight)

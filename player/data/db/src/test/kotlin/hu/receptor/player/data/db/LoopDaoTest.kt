@@ -45,7 +45,7 @@ class LoopDaoTest {
 
     @Test fun `two loops sharing a playlistVersion are distinct rows`() = runTest {
         // The reason the key is the local fingerprint, not the server's playlistVersion:
-        // that version excludes fallbackMedia, so one version can describe two real loops.
+        // one version can describe two real loops.
         val dao = db.loops()
         dao.insertSnapshot(snapshot("fp-a", "sha256:same", LoopState.RETIRED))
         dao.insertSnapshot(snapshot("fp-b", "sha256:same", LoopState.ACTIVE))

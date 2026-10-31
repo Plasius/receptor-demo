@@ -233,7 +233,7 @@ class PlayoutEngine(
         // normal play: the slot did its job, and loop timing outranks the creative. It is
         // recorded as an anomaly so chronic over-length content is visible to operations
         // rather than silently truncated forever.
-        val declared = (currentMedia ?: slot.media ?: slot.fallbackMedia)
+        val declared = (currentMedia ?: slot.media)
             ?.declaredDurationSec?.times(1000L) ?: 0L
         val hardCut = declared > plannedMs
 
@@ -315,8 +315,8 @@ class PlayoutEngine(
         }
 
         if (slot.kind == hu.receptor.player.core.model.SlotKind.DIRECT && slot.media == null) {
-            // A sold slot showing the house creative: the client is being billed for
-            // delivery they are not receiving. Loud locally; no play-log row is emitted.
+            // A sold slot showing black: the client is being billed for delivery they are not
+            // receiving. Loud locally; no play-log row is emitted.
             onAnomaly(
                 PlayoutAnomaly(
                     PlayoutAnomaly.Type.SOLD_SLOT_WITHOUT_CREATIVE,

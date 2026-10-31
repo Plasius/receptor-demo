@@ -33,12 +33,11 @@ class PlayLogRecorderTest {
         index: Int = 0,
         kind: SlotKind = SlotKind.DIRECT,
         media: MediaRef? = ref("asset-$index"),
-        fallback: MediaRef? = null,
         bookingId: String? = "booking-$index",
         campaignId: String? = null,
     ) = LoopSlot(
         slotIndex = index, startOffsetSec = index * 10, durationSec = 10, kind = kind,
-        bookingId = bookingId, campaignId = campaignId, media = media, fallbackMedia = fallback,
+        bookingId = bookingId, campaignId = campaignId, media = media,
     )
 
     private fun at(iso: String) = HourBoundaries.parseUtc(iso)
@@ -63,9 +62,9 @@ class PlayLogRecorderTest {
         assertThat(row.playedMs).isEqualTo(10_000)
     }
 
-    @Test fun `an unsold slot is never recorded, even when the house creative played`() = runTest {
+    @Test fun `an unsold slot is never recorded, even when something is on screen`() = runTest {
         recorder.record(
-            slot(kind = SlotKind.EMPTY, media = null, fallback = ref("house"), bookingId = null),
+            slot(kind = SlotKind.EMPTY, media = null, bookingId = null),
             at("2026-09-01T09:14:00.000Z"), 10_000, 0, atMs = 0,
         )
         assertThat(store.all()).isEmpty()
@@ -74,18 +73,17 @@ class PlayLogRecorderTest {
     @Test fun `an unfilled programmatic slot is never recorded`() = runTest {
         // Its proof-of-play belongs to Broadsign, not to Receptor.
         recorder.record(
-            slot(index = 5, kind = SlotKind.PROGRAMMATIC, media = null, fallback = ref("house"), bookingId = null),
+            slot(index = 5, kind = SlotKind.PROGRAMMATIC, media = null, bookingId = null),
             at("2026-09-01T09:14:00.000Z"), 10_000, 0, atMs = 0,
         )
         assertThat(store.all()).isEmpty()
     }
 
     @Test fun `a sold slot with no creative is NOT recorded as delivered`() = runTest {
-        // The subtle one. The house creative played, but this booking delivered nothing.
-        // Recording it would let a client be billed — and a delivery guarantee be met — on
+        // Recording it would let a client be billed, and a delivery guarantee be met, on
         // advertising that never aired.
         recorder.record(
-            slot(media = null, fallback = ref("house")),
+            slot(media = null),
             at("2026-09-01T09:14:00.000Z"), 10_000, 0, atMs = 0,
         )
         assertThat(store.all()).isEmpty()

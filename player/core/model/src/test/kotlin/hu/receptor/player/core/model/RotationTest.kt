@@ -31,7 +31,7 @@ class RotationTest {
     ) = LoopSlot(
         slotIndex = 5, startOffsetSec = 50, durationSec = 10, kind = SlotKind.DIRECT,
         bookingId = "bright-optika", campaignId = null,
-        media = media, fallbackMedia = null, mediaRotation = rotation,
+        media = media, mediaRotation = rotation,
         mediaRotationLoops = holdLoops,
     )
 
@@ -112,19 +112,10 @@ class RotationTest {
         // the player must behave exactly as it did before.
         val s = LoopSlot(
             slotIndex = 0, startOffsetSec = 0, durationSec = 10, kind = SlotKind.DIRECT,
-            bookingId = "bk", campaignId = null, media = a, fallbackMedia = null,
+            bookingId = "bk", campaignId = null, media = a,
         )
         assertThat((0L..5L).map { s.mediaAt(atLoop(it), 60)!!.assetId }.distinct())
             .containsExactly("slot6-a")
-    }
-
-    @Test fun `an unsold slot still falls back to the house creative`() {
-        val house = ref("house", 9)
-        val s = LoopSlot(
-            slotIndex = 2, startOffsetSec = 20, durationSec = 10, kind = SlotKind.EMPTY,
-            bookingId = null, campaignId = null, media = null, fallbackMedia = house,
-        )
-        assertThat(s.mediaAt(atLoop(3), 60)!!.assetId).isEqualTo("house")
     }
 
     @Test fun `every creative in the rotation must be downloaded before the loop plays`() {

@@ -54,7 +54,7 @@ class InfoPlayoutTest {
 
     private fun slot(index: Int, media: MediaRef, rotation: List<MediaRef> = emptyList()) = LoopSlot(
         slotIndex = index, startOffsetSec = index * 10, durationSec = 10, kind = SlotKind.DIRECT,
-        bookingId = "booking-$index", campaignId = null, media = media, fallbackMedia = null,
+        bookingId = "booking-$index", campaignId = null, media = media,
         mediaRotation = rotation,
     )
 

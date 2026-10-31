@@ -52,12 +52,6 @@ sealed interface PlaylistOutcome {
  *  4. Otherwise ask the repository for what is missing, which checks local storage per
  *     content hash before touching the network.
  *
- * Step 2 uses a locally computed fingerprint rather than the server's `playlistVersion`
- * because that version excludes `fallbackMedia`: the house creative can change with no
- * version bump, and gating on the server's value alone would never fetch it. Computing our
- * own costs nothing — the body is already in hand — and the bug it prevents is *discarding*
- * that body when the version happens to match.
- *
  * A new loop is only ever offered for swap once every asset it needs is local and verified.
  * There is no path here that returns a partially downloaded loop.
  */

@@ -90,14 +90,16 @@ private fun LoopSlot.toEntity(fingerprint: LoopFingerprint) = LoopSlotEntity(
     mediaDurationSec = media?.declaredDurationSec,
     mediaWidthPx = media?.widthPx,
     mediaHeightPx = media?.heightPx,
-    fallbackAssetId = fallbackMedia?.assetId,
-    fallbackContentHash = fallbackMedia?.contentHash?.hex,
-    fallbackMimeType = fallbackMedia?.mimeType,
-    fallbackMediaType = fallbackMedia?.mediaType?.name,
-    fallbackSizeBytes = fallbackMedia?.sizeBytes,
-    fallbackDurationSec = fallbackMedia?.declaredDurationSec,
-    fallbackWidthPx = fallbackMedia?.widthPx,
-    fallbackHeightPx = fallbackMedia?.heightPx,
+    // Unused since the house creative was removed. The columns stay: changing this table means a
+    // migration on the database that also holds unsent play logs, which is not worth the risk.
+    fallbackAssetId = null,
+    fallbackContentHash = null,
+    fallbackMimeType = null,
+    fallbackMediaType = null,
+    fallbackSizeBytes = null,
+    fallbackDurationSec = null,
+    fallbackWidthPx = null,
+    fallbackHeightPx = null,
 )
 
 private fun LoopSlotEntity.toDomain() = LoopSlot(
@@ -110,10 +112,6 @@ private fun LoopSlotEntity.toDomain() = LoopSlot(
     media = mediaRef(
         mediaAssetId, mediaContentHash, mediaMimeType, mediaType,
         mediaSizeBytes, mediaDurationSec, mediaWidthPx, mediaHeightPx,
-    ),
-    fallbackMedia = mediaRef(
-        fallbackAssetId, fallbackContentHash, fallbackMimeType, fallbackMediaType,
-        fallbackSizeBytes, fallbackDurationSec, fallbackWidthPx, fallbackHeightPx,
     ),
 )
 

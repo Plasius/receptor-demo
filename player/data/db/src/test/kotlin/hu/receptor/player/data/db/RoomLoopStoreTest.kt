@@ -52,11 +52,11 @@ class RoomLoopStoreTest {
         loopDurationSec = slots.size * 10, slots = slots,
     )
 
-    private fun slot(i: Int, kind: SlotKind, media: MediaRef?, fallback: MediaRef? = null) =
+    private fun slot(i: Int, kind: SlotKind, media: MediaRef?) =
         LoopSlot(
             slotIndex = i, startOffsetSec = i * 10, durationSec = 10, kind = kind,
             bookingId = if (kind == SlotKind.DIRECT) "booking-$i" else null,
-            campaignId = null, media = media, fallbackMedia = fallback,
+            campaignId = null, media = media,
         )
 
     @Test fun `a stored loop round-trips exactly`() = runTest {
@@ -64,10 +64,10 @@ class RoomLoopStoreTest {
             "fp-1",
             listOf(
                 slot(0, SlotKind.DIRECT, ref("booked", 1)),
-                slot(1, SlotKind.EMPTY, null, ref("house", 2)),
-                slot(2, SlotKind.PROGRAMMATIC, null, ref("house", 2)),
-                slot(3, SlotKind.DIRECT, null, ref("house", 2)),   // sold, no creative
-                slot(4, SlotKind.EMPTY, null, null),               // black
+                slot(1, SlotKind.EMPTY, null),
+                slot(2, SlotKind.PROGRAMMATIC, null),
+                slot(3, SlotKind.DIRECT, null),   // sold, no creative
+                slot(4, SlotKind.EMPTY, null),               // black
                 slot(5, SlotKind.DIRECT, ref("still", 3, MediaType.IMAGE)),
             ),
         )
@@ -121,8 +121,8 @@ class RoomLoopStoreTest {
             "fp-1",
             listOf(
                 slot(0, SlotKind.DIRECT, ref("booked", 1)),
-                slot(1, SlotKind.DIRECT, null, ref("house", 2)),
-                slot(2, SlotKind.EMPTY, null, ref("house", 2)),
+                slot(1, SlotKind.DIRECT, null),
+                slot(2, SlotKind.EMPTY, null),
             ),
         )
         store.saveActive(original, "{}", 1_000)

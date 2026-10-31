@@ -16,6 +16,9 @@ Verified: 2026-09-02, against Receptor at `/Users/plasius/Desktop/receptor`.
 
 ## Behaviours the client depends on
 
+`fallbackMedia` (§4, §5) and the `empty` kind were removed from the API on 2026-10-16, and from the
+player on 2026-10-31 (D58). Those sections are history.
+
 ### 1. `contentHash` is bare hex; `playlistVersion` is prefixed
 
 The doc (§3) shows `"contentHash": "sha256:ab12…"`. The server returns the raw column,

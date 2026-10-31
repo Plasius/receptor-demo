@@ -22,8 +22,7 @@ import hu.receptor.player.data.network.dto.PlaylistResponse
  * the geometry. Where the two disagree, that is worth surfacing rather than papering over.
  *
  * **It does not branch on `kind` when resolving what to show.** Every slot resolves as
- * `media ?: fallbackMedia ?: Black`, which handles the reachable-but-undocumented case of a
- * `direct` slot whose booking has no creative. `kind` is carried through only so the play
+ * `media ?: Black`, which handles a `direct` slot whose booking has no creative. `kind` is carried through only so the play
  * log can classify the row.
  */
 object LoopBuilder {
@@ -57,7 +56,6 @@ object LoopBuilder {
                     bookingId = dto.bookingId,
                     campaignId = dto.campaignId,
                     media = dto.media?.toRef(),
-                    fallbackMedia = dto.fallbackMedia?.toRef(),
                     // A single-item list is not a rotation; treating it as one would only
                     // add a branch that behaves identically.
                     mediaRotation = dto.mediaRotation
@@ -70,8 +68,7 @@ object LoopBuilder {
 
         val version = PlaylistVersion(response.playlistVersion)
         return Loop(
-            // Locally computed, because the server's playlistVersion excludes
-            // fallbackMedia — see docs/spec-notes.md §4.
+            // Locally computed, so that rotation membership counts too.
             fingerprint = LoopFingerprint.of(version, slots),
             playlistVersion = version,
             slotCount = response.loop.slotCount,

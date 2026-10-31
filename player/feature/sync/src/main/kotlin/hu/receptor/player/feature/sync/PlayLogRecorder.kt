@@ -15,10 +15,8 @@ import hu.receptor.player.core.time.HourBoundaries
  *
  *  - an `empty` slot is unsold — nobody is owed anything;
  *  - an unfilled `programmatic` slot belongs to Broadsign's proof-of-play, not Receptor's;
- *  - a `direct` slot **whose booking has no creative** produces nothing either, and that is
- *    the subtle one. The house creative played, but the booking delivered nothing. Recording
- *    it as delivered would let a client be billed, and a 97% guarantee be met, on advertising
- *    that never aired. The absence is the honest record, and the anomaly raised at playout
+ *  - a `direct` slot **whose booking has no creative** produces nothing either: the booking
+ *    delivered nothing. The absence is the honest record, and the anomaly raised at playout
  *    time is what makes it visible.
  *
  * **Hour attribution** uses the hour the slot *started*, on the server-corrected clock. A

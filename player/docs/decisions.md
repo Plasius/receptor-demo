@@ -1231,6 +1231,16 @@ minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts t
 (`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
 All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.
 
+## D58 — Single-purpose player: code the fleet never uses is removed
+
+Operator decision, 2026-10-31. Removed: external-display routing, the TextureView video path (D50's
+option), the Android 9 build option and branches (D45's rehearsal; the local git tag
+`android9-demo-last` has them, should a separate Android 9 build be wanted), most of the decoder probe
+(D5, D19), and the house creative (`fallbackMedia`, removed from the API on 2026-10-16; in-house
+material now runs as a campaign). A slot with no creative shows black. The `fallback*` database
+columns stay, always null: dropping them means a migration on the database holding unsent play logs,
+which is not worth the risk. WorkManager stays as a safety layer (D29).
+
 ## D57 — Reading a unit's log and outages without a visit
 
 2026-10-31. DEMO-07-3 and DEMO-06-1 went unexplained because their logs are reachable only by adb

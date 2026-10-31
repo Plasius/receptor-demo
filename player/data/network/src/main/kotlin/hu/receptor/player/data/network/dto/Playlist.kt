@@ -46,12 +46,6 @@ data class SlotDto(
     /** Null on empty and programmatic slots — and on a direct slot with no bound creative. */
     val media: MediaDto? = null,
     /**
-     * Present on every slot, non-null exactly when [media] is null. Notably NOT covered by
-     * `playlistVersion`, which is why the client computes its own LoopFingerprint.
-     * See docs/spec-notes.md §4 and §5.
-     */
-    val fallbackMedia: MediaDto? = null,
-    /**
      * All creatives this booking rotates through, in order.
      *
      * Optional and absent on servers that resolve rotation themselves, in which case the

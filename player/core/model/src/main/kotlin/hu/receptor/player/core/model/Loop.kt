@@ -2,10 +2,7 @@ package hu.receptor.player.core.model
 
 import java.security.MessageDigest
 
-/**
- * What a slot actually puts on screen, after resolving the playlist's `media` /
- * `fallbackMedia` / neither.
- */
+/** What a slot actually puts on screen: its creative, or black if it has none. */
 sealed interface ResolvedItem {
     data class Media(val ref: MediaRef) : ResolvedItem
     data object Black : ResolvedItem
@@ -14,13 +11,8 @@ sealed interface ResolvedItem {
 /**
  * One slot of the loop, already resolved.
  *
- * [item] is `media ?: fallbackMedia ?: Black`, applied uniformly regardless of [kind].
- * That uniformity matters: the server can return `kind: "direct"` with `media: null` (a
- * booking with no bound creative) alongside a non-null `fallbackMedia`, which the spec
- * document's example does not suggest is possible. Resolving uniformly makes that data
- * rather than a special branch. See docs/spec-notes.md §5.
- *
- * [kind] is then used only to classify play-log rows, never to decide what to render.
+ * [item] is `media`, or black. A slot can arrive with no creative whatever its [kind], so [kind]
+ * is used only to classify play-log rows, never to decide what to render.
  */
 data class LoopSlot(
     val slotIndex: Int,
@@ -31,8 +23,6 @@ data class LoopSlot(
     val campaignId: String?,
     /** The slot's own creative, if the booking has one. Null on empty/programmatic slots. */
     val media: MediaRef?,
-    /** The network house creative, non-null only when [media] is null. */
-    val fallbackMedia: MediaRef?,
     /**
      * Every creative this booking rotates through, in order, when it has more than one.
      *
@@ -60,8 +50,8 @@ data class LoopSlot(
      * loop, and a network sold as one inventory unit would then be showing two different
      * adverts simultaneously.
      *
-     * Falls back to the single creative, then the house creative, then black, so a slot
-     * without rotation behaves exactly as before.
+     * Falls back to the single creative, then black, so a slot without rotation behaves exactly
+     * as before.
      */
     fun itemAt(wallClockMs: Long, loopDurationSec: Int): ResolvedItem {
         if (mediaRotation.isEmpty() || loopDurationSec <= 0) return item
@@ -75,16 +65,15 @@ data class LoopSlot(
     fun mediaAt(wallClockMs: Long, loopDurationSec: Int): MediaRef? =
         (itemAt(wallClockMs, loopDurationSec) as? ResolvedItem.Media)?.ref
     val item: ResolvedItem
-        get() = (media ?: fallbackMedia)?.let { ResolvedItem.Media(it) } ?: ResolvedItem.Black
+        get() = media?.let { ResolvedItem.Media(it) } ?: ResolvedItem.Black
 
     /**
      * Whether this slot produces a play-log row.
      *
      * Only a direct slot playing its own booked creative counts. Empty slots and unfilled
      * programmatic slots produce nothing (product decision). A direct slot whose booking
-     * has *no* creative also produces nothing: that booking genuinely delivered nothing,
-     * and recording the house creative as delivered would corrupt the 97% delivery
-     * evidence. It raises a local anomaly instead.
+     * has *no* creative also produces nothing: that booking genuinely delivered nothing. It
+     * raises a local anomaly instead.
      */
     val isReportable: Boolean
         get() = kind == SlotKind.DIRECT && media != null
@@ -112,7 +101,7 @@ data class Loop(
      * missing file and show black.
      */
     fun requiredMedia(): List<MediaRef> =
-        slots.flatMap { listOfNotNull(it.media, it.fallbackMedia) + it.mediaRotation }
+        slots.flatMap { listOfNotNull(it.media) + it.mediaRotation }
             .distinctBy { it.contentHash.hex }
 
     /**
@@ -127,14 +116,8 @@ data class Loop(
 }
 
 /**
- * A locally computed identity for a loop, covering everything that should trigger a swap.
- *
- * Necessary because the server's `playlistVersion` **excludes `fallbackMedia`**: the
- * network's house creative can change with no version bump, and a client that gated on
- * `playlistVersion` alone would never fetch it. See docs/spec-notes.md §4.
- *
- * This costs no extra bandwidth. The 300 s poll already returns the whole body; the bug it
- * prevents is *discarding* that body when the version happens to be unchanged.
+ * A locally computed identity for a loop, covering everything that should trigger a swap:
+ * the server's version plus each slot's rotation list.
  *
  * `playlistVersion` remains what we send the server. This is only ever local.
  */
@@ -149,8 +132,6 @@ value class LoopFingerprint(val value: String) {
                 slots.sortedBy { it.slotIndex }.forEach { slot ->
                     append('|')
                     append(slot.slotIndex)
-                    append(':')
-                    append(slot.fallbackMedia?.contentHash?.hex ?: "-")
                     // The rotation list is part of the loop's identity too. The server's
                     // playlistVersion covers only the *current* item, so a change to the
                     // other creatives in a rotation would otherwise go unnoticed.

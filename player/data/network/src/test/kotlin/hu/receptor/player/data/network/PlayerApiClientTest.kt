@@ -108,7 +108,6 @@ class PlayerApiClientTest {
     @Test fun `parses a playlist with every slot shape the server can emit`() = runTest {
         register()
         val booked = FakeMediaAsset.small("booked")
-        server.fallbackMedia = FakeMediaAsset.small("house")
         server.slots = listOf(
             FakeSlot.direct(0, booked),
             FakeSlot.directWithoutCreative(1),
@@ -121,12 +120,9 @@ class PlayerApiClientTest {
         assertThat(playlist.slots).hasSize(4)
         // Bare hex survives the round trip into a ContentHash.
         assertThat(playlist.slots[0].media!!.contentHash.hex).isEqualTo(booked.contentHash)
-        // A direct slot with no creative, carrying a house creative instead.
+        // A direct slot with no creative.
         assertThat(SlotKind.fromWire(playlist.slots[1].kind)).isEqualTo(SlotKind.DIRECT)
         assertThat(playlist.slots[1].media).isNull()
-        assertThat(playlist.slots[1].fallbackMedia).isNotNull()
-        // fallbackMedia is null where the slot has its own creative.
-        assertThat(playlist.slots[0].fallbackMedia).isNull()
         assertThat(playlist.playlistVersion).startsWith("sha256:")
     }
 

@@ -25,7 +25,7 @@ class InfoRotationTest {
 
     private val slot = LoopSlot(
         slotIndex = 3, startOffsetSec = 30, durationSec = 10, kind = SlotKind.DIRECT,
-        bookingId = "booking-3", campaignId = null, media = video, fallbackMedia = null,
+        bookingId = "booking-3", campaignId = null, media = video,
         mediaRotation = listOf(video, info), mediaRotationLoops = 1,
     )
 

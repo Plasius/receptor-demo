@@ -148,24 +148,6 @@ class PlaylistSyncTest {
         assertThat(server.mediaRequestCount()).isEqualTo(1)
     }
 
-    @Test fun `a new house creative is fetched even though playlistVersion is unchanged`() = runTest {
-        // The gap that would otherwise be invisible: the server's version hash excludes
-        // fallbackMedia, so gating on it alone would leave the new creative undownloaded
-        // and the old one playing indefinitely.
-        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("a")), FakeSlot.empty(1))
-        server.fallbackMedia = FakeMediaAsset.small("house-1")
-        val first = sync.poll(null) as PlaylistOutcome.ReadyToSwap
-        val versionBefore = server.playlistVersion()
-        server.resetCounters()
-
-        server.fallbackMedia = FakeMediaAsset.small("house-2")
-        val outcome = sync.poll(first.loop.fingerprint)
-
-        assertThat(server.playlistVersion()).isEqualTo(versionBefore)
-        assertThat(outcome).isInstanceOf(PlaylistOutcome.ReadyToSwap::class.java)
-        assertThat(server.mediaRequestCount()).isEqualTo(1)
-    }
-
     @Test fun `a loop with a missing asset is never offered for swap`() = runTest {
         // "Never play a partially downloaded loop" — there must be no path that returns
         // ReadyToSwap while an asset is absent.

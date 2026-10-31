@@ -44,7 +44,6 @@ class LoopBuilderTest {
 
     @Test fun `resolves every slot shape the server can emit`() = runTest {
         val booked = FakeMediaAsset.small("booked")
-        server.fallbackMedia = FakeMediaAsset.small("house")
         server.slots = listOf(
             FakeSlot.direct(0, booked),
             FakeSlot.directWithoutCreative(1),
@@ -61,38 +60,16 @@ class LoopBuilderTest {
         assertThat(loop.slots[0].item)
             .isEqualTo(ResolvedItem.Media(loop.slots[0].media!!))
         assertThat(loop.slots[0].isReportable).isTrue()
-        // A sold slot with no creative falls back, and reports nothing — the booking
-        // genuinely delivered nothing.
+        // A sold slot with no creative is black and reports nothing: the booking delivered nothing.
         assertThat(loop.slots[1].media).isNull()
-        assertThat(loop.slots[1].item).isInstanceOf(ResolvedItem.Media::class.java)
+        assertThat(loop.slots[1].item).isEqualTo(ResolvedItem.Black)
         assertThat(loop.slots[1].isReportable).isFalse()
         assertThat(loop.slots.drop(1).none { it.isReportable }).isTrue()
     }
 
     @Test fun `a slot with neither creative resolves to black`() = runTest {
-        server.fallbackMedia = null
         server.slots = listOf(FakeSlot.empty(0))
         assertThat(loop().slots[0].item).isEqualTo(ResolvedItem.Black)
-    }
-
-    @Test fun `requiredMedia counts the house creative once, not once per slot`() = runTest {
-        server.fallbackMedia = FakeMediaAsset.small("house")
-        server.slots = listOf(FakeSlot.empty(0), FakeSlot.empty(1), FakeSlot.empty(2))
-
-        assertThat(loop().requiredMedia()).hasSize(1)
-    }
-
-    @Test fun `the fingerprint changes when only the house creative changes`() = runTest {
-        // The gap that the server's playlistVersion leaves open, closed locally.
-        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("a")), FakeSlot.empty(1))
-        server.fallbackMedia = FakeMediaAsset.small("house-1")
-        val before = loop()
-
-        server.fallbackMedia = FakeMediaAsset.small("house-2")
-        val after = loop()
-
-        assertThat(after.playlistVersion).isEqualTo(before.playlistVersion)
-        assertThat(after.fingerprint).isNotEqualTo(before.fingerprint)
     }
 
     @Test fun `a well-formed loop reports no geometry anomaly`() = runTest {

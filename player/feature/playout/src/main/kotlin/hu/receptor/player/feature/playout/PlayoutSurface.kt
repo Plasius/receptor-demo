@@ -39,7 +39,7 @@ interface PlayoutSurface {
      */
     fun showInfo(slotIndex: Int, ref: MediaRef, config: InfoConfig)
 
-    /** Shows black — an unsold slot with no house creative, or a decoder failure. */
+    /** Shows black — an unsold slot, or a decoder failure. */
     fun showBlack()
 
     /**

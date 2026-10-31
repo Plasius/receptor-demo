@@ -91,40 +91,13 @@ class FakeReceptorServerTest {
         assertThat(body).contains("\"playlistVersion\":\"sha256:")
     }
 
-    @Test fun `fallbackMedia appears on every slot, non-null only where media is null`() {
-        registerDevice()
-        server.fallbackMedia = FakeMediaAsset.small("house")
-        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("a")), FakeSlot.empty(1))
-
-        val body = get("api/player/playlist").use { it.body!!.string() }
-
-        // Present on both slots; null on the one that has its own creative.
-        assertThat(Regex("\"fallbackMedia\":").findAll(body).count()).isEqualTo(2)
-        assertThat(body).contains("\"fallbackMedia\":null")
-        assertThat(body).contains("\"id\":\"house\"")
-    }
-
     @Test fun `a direct slot can carry a null media`() {
         registerDevice()
-        server.fallbackMedia = FakeMediaAsset.small("house")
         server.slots = listOf(FakeSlot.directWithoutCreative(0))
 
         val body = get("api/player/playlist").use { it.body!!.string() }
         assertThat(body).contains("\"kind\":\"direct\"")
         assertThat(body).contains("\"media\":null")
-    }
-
-    @Test fun `playlistVersion ignores the fallback creative`() {
-        // The gap the client's LoopFingerprint exists to close. If this assertion ever
-        // fails, the client has been protecting against a problem that no longer exists.
-        registerDevice()
-        server.slots = listOf(FakeSlot.direct(0, FakeMediaAsset.small("a")), FakeSlot.empty(1))
-
-        server.fallbackMedia = FakeMediaAsset.small("house-1")
-        val before = server.playlistVersion()
-        server.fallbackMedia = FakeMediaAsset.small("house-2")
-
-        assertThat(server.playlistVersion()).isEqualTo(before)
     }
 
     @Test fun `playsPerHourPerSlot can be fractional`() {
