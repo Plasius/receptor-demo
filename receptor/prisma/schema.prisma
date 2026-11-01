@@ -682,6 +682,10 @@ model DeviceAlert {
   closedAt     DateTime?
   resolution   String?
   resolvedById String?
+  /// playback_errors only: automatic recovery. Log asked for, then one reboot.
+  /// A set autoRebootAt means this alert never reboots the screen again.
+  autoLogRequestedAt DateTime?
+  autoRebootAt       DateTime?
 
   @@index([deviceId, kind, closedAt])
   @@index([closedAt])

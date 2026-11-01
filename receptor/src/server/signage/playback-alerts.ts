@@ -1,8 +1,11 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/server/db/client";
+import { writeAuditLog } from "@/server/audit/log";
 import { sendMail } from "@/server/mail/send";
 import { sendPush } from "@/server/push/send";
 import { getAlertSettings, inQuietHours } from "@/server/signage/anti-theft";
+import { LOG_REQUEST_TTL_MS } from "@/server/signage/player-log";
 
 /**
  * Failing-screen alert (user decision 2026-10-31): an hour with at least 5 % of
@@ -20,6 +23,84 @@ const timeFmt = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", 
 const url = () => `${process.env.APP_URL ?? "https://receptor.example.com"}/lejatszok`;
 
 type Hour = { hourStart: Date; plays: number; errors: number };
+
+const HOUR_MS = 3_600_000;
+/** One automatic reboot per screen in this long, whatever the alerts. */
+const AUTO_REBOOT_MIN_GAP_MS = 3 * HOUR_MS;
+const ONLINE_WITHIN_MS = 3 * 60_000;
+
+export type RecoveryState = {
+  /** The hour the alert is about. */
+  failingHour: Date | null;
+  lastSeenAt: Date | null;
+  lastUptimeSec: number | null;
+  lastPlaybackError: string | null;
+  active: boolean;
+  theftReportedAt: Date | null;
+  rebootRequestId: string | null;
+  lastAutoRebootAt: Date | null;
+};
+
+/**
+ * Whether a screen on an open alert should be recovered now. Only for a current
+ * problem: the failing hour is the last complete one, the screen has not started
+ * since that hour ended, and the error still shows. So an alert about an hour
+ * already dealt with never reboots a healthy screen.
+ */
+export function shouldAutoRecover(s: RecoveryState, now: Date): boolean {
+  if (!s.failingHour || !s.active || s.theftReportedAt || s.rebootRequestId || !s.lastPlaybackError) return false;
+  const thisHour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+  if (s.failingHour.getTime() !== thisHour - HOUR_MS) return false;
+  if (!s.lastSeenAt || now.getTime() - s.lastSeenAt.getTime() > ONLINE_WITHIN_MS) return false;
+  if (s.lastUptimeSec === null || s.lastUptimeSec < (now.getTime() - thisHour) / 1000) return false;
+  if (s.lastAutoRebootAt && now.getTime() - s.lastAutoRebootAt.getTime() < AUTO_REBOOT_MIN_GAP_MS) return false;
+  return true;
+}
+
+/**
+ * Automatic recovery (user decision 2026-11-01): save the screen's log, then one
+ * reboot. Never a second reboot for the same alert. Waits for the log only as
+ * long as the request lives, so a missing log never leaves a screen frozen.
+ * AUTO_RECOVERY="off" in .env switches it off.
+ */
+async function autoRecover(now: Date, recipients: string[]): Promise<void> {
+  if (process.env.AUTO_RECOVERY === "off") return;
+  const alerts = await prisma.deviceAlert.findMany({
+    where: { kind: "playback_errors", closedAt: null, autoRebootAt: null },
+    include: { device: { include: { location: true } } },
+  });
+  for (const a of alerts) {
+    const d = a.device;
+    const previous = await prisma.deviceAlert.findFirst({
+      where: { deviceId: d.id, autoRebootAt: { not: null } },
+      orderBy: { autoRebootAt: "desc" },
+    });
+    const state = { ...d, failingHour: a.silentSince, lastAutoRebootAt: previous?.autoRebootAt ?? null };
+    if (!shouldAutoRecover(state, now)) continue;
+
+    if (!a.autoLogRequestedAt) {
+      await prisma.deviceAlert.update({ where: { id: a.id }, data: { autoLogRequestedAt: now } });
+      await prisma.device.update({ where: { id: d.id }, data: { logRequestId: randomUUID(), logRequestedAt: now } });
+      continue;
+    }
+    const logArrived = d.lastLogAt !== null && d.lastLogAt >= a.autoLogRequestedAt;
+    if (!logArrived && now.getTime() - a.autoLogRequestedAt.getTime() < LOG_REQUEST_TTL_MS) continue;
+
+    await prisma.deviceAlert.update({ where: { id: a.id }, data: { autoRebootAt: now } });
+    await prisma.device.update({ where: { id: d.id }, data: { rebootRequestId: randomUUID(), rebootRequestedAt: now } });
+    await writeAuditLog({
+      userId: null,
+      action: "update",
+      entityType: "Device",
+      entityId: d.id,
+      changes: { tavoliUjrainditas: { old: null, new: "automatikus (hibás lejátszás)" } },
+    });
+    const label = `${d.assetId} · ${d.location.name}`;
+    const text = `Automatikus újraindítás a hibás lejátszás miatt. Napló: ${logArrived ? "elmentve" : "nem érkezett meg"}. Ehhez a riasztáshoz több automatikus újraindítás nem lesz.`;
+    await sendMail({ to: recipients, subject: `Automatikus újraindítás: ${label}`, text: `${label}: ${text}\n${url()}` }, { type: "DeviceAlert", id: a.id });
+    await sendPush({ title: `Automatikus újraindítás: ${label}`, body: text, url: "/telefon", tag: `playback-${d.id}` });
+  }
+}
 
 export function isFailingHour(h: Pick<Hour, "plays" | "errors">): boolean {
   return h.plays >= MIN_PLAYS_PER_HOUR && h.errors / h.plays >= PLAYBACK_ALERT_RATIO;
@@ -61,6 +142,8 @@ export async function checkPlaybackErrors(now = new Date()): Promise<void> {
       }
     }
   }
+
+  await autoRecover(now, settings.recipients);
 
   if (inQuietHours(now, settings.quietFrom, settings.quietTo)) return;
   const pending = await prisma.deviceAlert.findMany({

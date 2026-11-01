@@ -16,7 +16,7 @@ vi.mock("@/server/signage/anti-theft", () => ({
   inQuietHours: () => false,
 }));
 
-const { checkPlaybackErrors, isFailingHour } = await import("@/server/signage/playback-alerts");
+const { checkPlaybackErrors, isFailingHour, shouldAutoRecover } = await import("@/server/signage/playback-alerts");
 
 const H = 3_600_000;
 const now = new Date(Date.now() + 366 * 24 * H);
@@ -69,5 +69,76 @@ describe("failing-screen alert", () => {
     await checkPlaybackErrors(now);
     expect(await alerts(old.id)).toHaveLength(0);
     expect(await alerts(healthy.id)).toHaveLength(0);
+  });
+});
+
+describe("automatic recovery", () => {
+  async function failing() {
+    const d = await device();
+    await log(d, 1, 360, 350);
+    await prisma.device.update({
+      where: { id: d.id },
+      data: { lastSeenAt: now, lastUptimeSec: 50_000, lastPlaybackError: "NOTHING_RENDERED", playerSecretHash: `h-${d.id}` },
+    });
+    return d;
+  }
+  const row = (id: string) => prisma.device.findUniqueOrThrow({ where: { id } });
+  const later = (min: number) => new Date(now.getTime() + min * 60_000);
+
+  it("saves the log first, reboots once, and never twice for the same alert", async () => {
+    const d = await failing();
+    await checkPlaybackErrors(now); // opens the alert
+    await checkPlaybackErrors(later(1)); // asks for the log
+    let dev = await row(d.id);
+    expect(dev.logRequestId).not.toBeNull();
+    expect(dev.rebootRequestId).toBeNull();
+
+    await prisma.device.update({ where: { id: d.id }, data: { logRequestId: null, logRequestedAt: null, lastLogAt: later(2), lastSeenAt: later(2) } });
+    await checkPlaybackErrors(later(3));
+    dev = await row(d.id);
+    const firstReboot = dev.rebootRequestId;
+    expect(firstReboot).not.toBeNull();
+    expect(mails.some((m) => m.subject.startsWith("Automatikus") && m.subject.includes(d.assetId) && m.text.includes("elmentve"))).toBe(true);
+
+    // Reboot confirmed, still failing, same alert open: nothing more.
+    await prisma.device.update({ where: { id: d.id }, data: { rebootRequestId: null, rebootRequestedAt: null, lastSeenAt: later(5) } });
+    await checkPlaybackErrors(later(6));
+    dev = await row(d.id);
+    expect(dev.rebootRequestId).toBeNull();
+    expect((await alerts(d.id)).filter((a) => a.autoRebootAt)).toHaveLength(1);
+  });
+
+  it("reboots anyway if the log never arrives", async () => {
+    const d = await failing();
+    await checkPlaybackErrors(now);
+    await checkPlaybackErrors(later(1));
+    await prisma.device.update({ where: { id: d.id }, data: { lastSeenAt: later(5) } });
+    await checkPlaybackErrors(later(6));
+    expect((await row(d.id)).rebootRequestId).toBeNull(); // still waiting
+    await prisma.device.update({ where: { id: d.id }, data: { lastSeenAt: later(12) } });
+    await checkPlaybackErrors(later(12));
+    expect((await row(d.id)).rebootRequestId).not.toBeNull();
+  });
+
+  it("acts only on a current problem", () => {
+    const hourStart = hour(0);
+    const at = new Date(hourStart.getTime() + 10 * 60_000);
+    const ok = {
+      failingHour: new Date(hourStart.getTime() - H),
+      lastSeenAt: at,
+      lastUptimeSec: 50_000,
+      lastPlaybackError: "x",
+      active: true,
+      theftReportedAt: null,
+      rebootRequestId: null,
+      lastAutoRebootAt: null,
+    };
+    expect(shouldAutoRecover(ok, at)).toBe(true);
+    expect(shouldAutoRecover({ ...ok, lastPlaybackError: null }, at)).toBe(false); // error gone
+    expect(shouldAutoRecover({ ...ok, lastUptimeSec: 300 }, at)).toBe(false); // restarted since that hour
+    expect(shouldAutoRecover({ ...ok, failingHour: new Date(hourStart.getTime() - 2 * H) }, at)).toBe(false); // old hour
+    expect(shouldAutoRecover({ ...ok, lastSeenAt: new Date(at.getTime() - 10 * 60_000) }, at)).toBe(false); // offline
+    expect(shouldAutoRecover({ ...ok, lastAutoRebootAt: new Date(at.getTime() - H) }, at)).toBe(false); // under 3 h
+    expect(shouldAutoRecover({ ...ok, lastAutoRebootAt: new Date(at.getTime() - 4 * H) }, at)).toBe(true);
   });
 });
