@@ -41,6 +41,7 @@ import hu.receptor.player.di.ServerCorrectedClock
 import hu.receptor.player.feature.playout.DecoderProbe
 import hu.receptor.player.feature.playout.ExoPlayoutSurface
 import hu.receptor.player.feature.playout.PlayoutEngine
+import hu.receptor.player.playout.BootSettle
 import hu.receptor.player.playout.PlayoutController
 import hu.receptor.player.screenshot.ScreenCapture
 import hu.receptor.player.screenshot.SurfaceScreenCapturer
@@ -165,14 +166,19 @@ class KioskActivity : AppCompatActivity() {
      */
     private fun startPlayout() {
         PlayerStatus.decoderSummary = DecoderProbe.summary(log)
-        buildPlayout()
+        val waitMs = BootSettle.remainingMs(SystemClock.elapsedRealtime())
+        if (waitMs > 0) log.i(TAG, "Device just booted; first video in ${waitMs / 1000} s")
+        escapeHandler.postDelayed(buildPlayoutRunnable, waitMs)
     }
+
+    private val buildPlayoutRunnable = Runnable { buildPlayout() }
 
     /**
      * (Re)builds the player and engine. Loop phase comes from the wall clock (D38), so a rebuild
      * resumes at the slot that is due rather than restarting the cycle.
      */
     private fun buildPlayout() {
+        escapeHandler.removeCallbacks(buildPlayoutRunnable)
         engine?.stop()
         engine = null
 

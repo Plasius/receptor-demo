@@ -1231,6 +1231,13 @@ minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts t
 (`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
 All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.
 
+## D59 — Video waits until two minutes after a device boot
+
+Operator decision, 2026-11-01; the nightly reboot (D52) stays. The after-reboot failures (DEMO-07-3,
+03-1, 05-2) began with the first videos after boot, and a decoder not yet ready is one theory, unproven.
+So the first video waits until the device has been up 2 minutes. Cost: about a minute more black per
+reboot. An app restart on a long-running boot does not wait. Whether it helps shows only over nights.
+
 ## D58 — Single-purpose player: code the fleet never uses is removed
 
 Operator decision, 2026-10-31. Removed: external-display routing, the TextureView video path (D50's

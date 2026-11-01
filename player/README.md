@@ -25,7 +25,7 @@ The cache is keyed on `contentHash`, the only code able to issue a media request
 |---|---|
 | `docs/player-api.md` | The API contract. Byte-identical copy of `~/Desktop/receptor/docs/player-api.md`; re-copy after every Receptor change. |
 | `docs/spec-notes.md` | Where the running server **differs** from that document. The server wins. |
-| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D58). |
+| `docs/decisions.md` | Decisions that are not obvious from the code, and why (D1–D59). |
 | `docs/handover.md` | **Start here:** project state, working rules, secrets locations, setup routine. |
 | `docs/todo.md` | Open tasks in priority order. |
 | `docs/self-update.md` | Releases: signing key, `kiadas.sh`, canary → fleet. |
