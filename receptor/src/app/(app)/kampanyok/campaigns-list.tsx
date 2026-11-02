@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
 import { EditCampaignButton } from "./edit-campaign-button";
 import { OrderCell } from "./order-cell";
+import { ProofPhotosCell } from "./proof-photos-cell";
 import type { BookingFormContext, BookingFormValues } from "../foglaltsag/booking-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,6 +67,7 @@ type CampaignRow = {
   clientIsAgency: boolean;
   proofSentAt: string | null;
   hasProofImage: boolean;
+  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
   delivery: {
     deliveredPlays: number;
     expectedPlays: number;
@@ -262,12 +264,15 @@ export function CampaignsList({
   campaigns,
   bookingCtx,
   canEdit,
+  canPhotograph,
   period,
 }: {
   campaigns: CampaignRow[];
   /** Null when the viewer can't edit bookings. */
   bookingCtx: BookingFormContext | null;
   canEdit: boolean;
+  /** May take or delete igazolóképek (admin, operator, field staff). */
+  canPhotograph: boolean;
   period: string;
 }) {
   // Lemondva / Archivált campaigns are kept (evidence, billing history) but
@@ -346,6 +351,10 @@ export function CampaignsList({
                     <div>
                       <div className="text-xs font-medium text-muted-foreground">Visszaigazolás</div>
                       <ProofOfPlayCell campaign={c} canEdit={canEdit} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground">Igazolókép</div>
+                      <ProofPhotosCell campaignId={c.id} title={c.title} sites={c.proofSites} canPhotograph={canPhotograph} />
                     </div>
                     <div>
                       <div className="text-xs font-medium text-muted-foreground">Megrendelő</div>

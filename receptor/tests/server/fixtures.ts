@@ -59,7 +59,7 @@ export async function assignLocationToFramework(params: {
   });
 }
 
-export async function createTestUser(role: "admin" | "finance" | "operator" | "viewer" = "admin") {
+export async function createTestUser(role: "admin" | "finance" | "operator" | "viewer" | "fieldstaff" = "admin") {
   return prisma.user.create({
     data: { email: `${unique("teszt")}@example.test`, passwordHash: "x", name: unique("Teszt Felhasználó"), role },
   });

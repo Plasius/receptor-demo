@@ -3,14 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent, Menu, X, Smartphone } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent, Menu, X, Smartphone, Camera } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { hu } from "@/lib/hu";
 import type { SessionUser } from "@/server/auth/session";
-import { can } from "@/lib/roles";
+import { can, getsFleetAlerts } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 /**
@@ -55,6 +55,8 @@ const NAV_SECTIONS = [
       { href: "/dashboard", label: hu.nav.dashboard, icon: LayoutDashboard, permission: null },
       // The phone home screen (installed iPhone app starts here).
       { href: "/telefon", label: "Telefonos nézet", icon: Smartphone, permission: null },
+      // Igazolókép: a photo of every screen at the start of a campaign (phone page).
+      { href: "/igazolokep", label: "Igazolókép", icon: Camera, permission: "manageProofPhotos" },
     ],
   },
   {
@@ -172,7 +174,12 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
 
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => item.permission === null || can(user.role, item.permission)),
+    items: section.items.filter(
+      (item) =>
+        (item.permission === null || can(user.role, item.permission)) &&
+        // The screens-first phone view is not for logins without fleet alerts (field staff).
+        (item.href !== "/telefon" || getsFleetAlerts(user.role)),
+    ),
   })).filter((section) => section.items.length > 0);
 
   // Phone: the sidebar becomes a slide-out menu (closes when a link is tapped).
@@ -216,7 +223,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <Button readOnlySafe variant="ghost" size="icon" onClick={() => setMenuOpen(true)} title="Menü">
             <Menu className="size-5" />
           </Button>
-          <Link href="/telefon" className="text-lg font-semibold">
+          <Link href={getsFleetAlerts(user.role) ? "/telefon" : "/igazolokep"} className="text-lg font-semibold">
             {hu.app.name}
           </Link>
         </header>

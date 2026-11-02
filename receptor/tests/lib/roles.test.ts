@@ -40,6 +40,14 @@ describe("RBAC permission matrix", () => {
     expect(can("operator", "manageMasterData")).toBe(false);
   });
 
+  it("field staff member reads everything and may only take igazolóképek — never device maintenance", () => {
+    for (const perm of ALL_PERMISSIONS) {
+      expect(can("fieldstaff", perm)).toBe(perm === "viewAll" || perm === "manageProofPhotos");
+    }
+    expect(can("operator", "manageProofPhotos")).toBe(true);
+    expect(can("viewer", "manageProofPhotos")).toBe(false);
+  });
+
   it("every role is defined for every permission (no accidental gaps in the matrix)", () => {
     for (const role of ROLES) {
       for (const perm of ALL_PERMISSIONS) {

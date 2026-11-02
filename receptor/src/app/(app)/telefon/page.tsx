@@ -1,6 +1,7 @@
 import { prisma } from "@/server/db/client";
 import { requireUser } from "@/server/auth/guard";
-import { can } from "@/lib/roles";
+import { redirect } from "next/navigation";
+import { can, getsFleetAlerts } from "@/lib/roles";
 import { pushPublicKey } from "@/server/push/send";
 import { loadDeviceRows } from "../lejatszok/device-rows";
 import { PhoneHome } from "./phone-home";
@@ -14,6 +15,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function TelefonPage() {
   const user = await requireUser();
+  // The field staff's installed app opens here too (manifest start_url): no
+  // screens or alerts for them, straight to the igazolókép page.
+  if (!getsFleetAlerts(user.role)) redirect("/igazolokep");
   const now = new Date();
   const [{ devices }, alerts] = await Promise.all([
     loadDeviceRows(),

@@ -17,7 +17,7 @@ datasource db {
 // Auth / RBAC / audit
 // ─────────────────────────────────────────────────────────────────────────
 
-/// role: "admin" | "finance" | "operator" | "viewer"
+/// role: "admin" | "finance" | "operator" | "viewer" | "fieldstaff"
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -26,7 +26,7 @@ model User {
   username     String?  @unique
   passwordHash String
   name         String
-  /// admin | finance | operator | viewer — or partner_central | partner_store (portal only).
+  /// admin | finance | operator | viewer | fieldstaff — or partner_central | partner_store (portal only).
   role         String   @default("viewer")
   active       Boolean  @default(true)
   /// Partner portal logins only: whose network they belong to.
@@ -79,6 +79,7 @@ model User {
 
   @@index([email])
   @@index([partnerId])
+  proofPhotos         CampaignProofPhoto[]
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -332,6 +333,7 @@ model Location {
   statusHistory          LocationStatusHistory[]
   landlordPaymentLines   LandlordPaymentLine[]
   campaignScreens        CampaignScreen[]
+  proofPhotos            CampaignProofPhoto[]
   userAccess             UserLocationAccess[]
 
   @@index([networkId])
@@ -865,6 +867,7 @@ model Campaign {
   updatedAt DateTime @updatedAt
 
   screens        CampaignScreen[]
+  proofPhotos    CampaignProofPhoto[]
   media          CampaignMedia[]
   invoices       Invoice[]
   financeEntries FinanceEntry[]
@@ -890,6 +893,41 @@ model CampaignScreen {
 
   @@unique([campaignId, locationId])
   @@index([locationId, slotIndex])
+}
+
+/// Igazolókép: one photo per screen (location) per campaign, taken on site at
+/// the start of the campaign from the phone page /igazolokep. A retake
+/// replaces it. The phone's position at upload is kept as evidence.
+model CampaignProofPhoto {
+  id              String    @id @default(cuid())
+  campaignId      String
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  locationId      String
+  location        Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  storagePath     String
+  mime            String
+  sizeBytes       Int
+  /// When the server received it (the photo's own EXIF is not trusted or kept).
+  takenAt         DateTime
+  latitude        Float?
+  longitude       Float?
+  accuracyM       Float?
+  /// Metres from the phone to the location's map point at upload, if both known.
+  distanceM       Int?
+  uploadedById    String?
+  uploadedBy      User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  /// Google Drive copy (proof-photos/drive.ts): the path under the Drive
+  /// folder (Client_Campaign/Client_Campaign_Address_Date.jpg) once uploaded.
+  drivePath       String?
+  driveUploadedAt DateTime?
+  /// Set when the VPS copy was removed after a week on Drive; from then on
+  /// the photo is read from Drive.
+  localRemovedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([campaignId, locationId])
+  @@index([locationId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────

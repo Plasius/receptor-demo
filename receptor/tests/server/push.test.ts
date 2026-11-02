@@ -16,7 +16,7 @@ vi.mock("web-push", () => ({
 const { pushEnabled, sendPush } = await import("@/server/push/send");
 
 let n = 0;
-async function userWithSub(endpointTag: string, extra: { partnerId?: string; active?: boolean } = {}) {
+async function userWithSub(endpointTag: string, extra: { partnerId?: string; active?: boolean; role?: string } = {}) {
   const u = await prisma.user.create({
     data: { email: `push-${Date.now()}-${++n}@x.hu`, name: "Push", role: "admin", passwordHash: "x", ...extra },
   });
@@ -57,6 +57,14 @@ describe("push notifications", () => {
     expect(await prisma.pushSubscription.count({ where: { userId: gone.id } })).toBe(0);
     expect(await prisma.pushSubscription.count({ where: { userId: ok.id } })).toBe(1);
     expect(await prisma.pushSubscription.count({ where: { userId: inactive.id } })).toBe(1);
+  });
+
+  it("never sends fleet alerts to the field staff (their phone is for igazolókép only)", async () => {
+    await userWithSub("owner", { role: "fieldstaff" });
+    await userWithSub("admin2");
+    await sendPush({ title: "t", body: "b" });
+    expect(delivered.some((e) => e.includes("/owner-"))).toBe(false);
+    expect(delivered.some((e) => e.includes("/admin2-"))).toBe(true);
   });
 
   it("can target specific users (the test button reaches only the caller)", async () => {

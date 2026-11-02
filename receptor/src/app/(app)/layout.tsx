@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth/session";
 import { AppShell } from "@/components/app-shell";
-import { isPartnerRole } from "@/lib/roles";
+import { isPartnerRole, isReadOnlyRole } from "@/lib/roles";
 import { ReadOnlyProvider } from "@/components/read-only";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,8 +13,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Staging runs a copy of production data on the same server; the bar makes
   // it impossible to mistake one for the other (DEPLOY.md §10).
   const staging = process.env.RECEPTOR_ENV === "staging";
-  // Viewers (e.g. management) see every page but change nothing.
-  const readOnly = user.role === "viewer";
+  // Viewers and field staff see every page but change nothing (field staff: except
+  // the igazolókép page, which lifts this for itself).
+  const readOnly = isReadOnlyRole(user.role);
   return (
     <>
       {staging && (
@@ -24,7 +25,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       )}
       {readOnly && (
         <div className="bg-sky-600 px-4 py-1 text-center text-xs font-semibold text-white">
-          Csak megtekintés — mindent láthatsz, de semmit nem tudsz módosítani.
+          {user.role === "fieldstaff"
+            ? "Csak megtekintés — igazolóképet tölthetsz fel, mást nem tudsz módosítani."
+            : "Csak megtekintés — mindent láthatsz, de semmit nem tudsz módosítani."}
         </div>
       )}
       <ReadOnlyProvider readOnly={readOnly}>

@@ -5,6 +5,7 @@ import { prisma } from "@/server/db/client";
 import { requireUser } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { pushEnabled, sendPush } from "@/server/push/send";
+import { getsFleetAlerts } from "@/lib/roles";
 
 /**
  * The signed-in user's own push subscriptions (this phone). Any CMS role may
@@ -25,6 +26,7 @@ function deviceLabel(ua: string): string {
 
 export async function savePushSubscriptionAction(sub: SubscriptionJson): Promise<Result> {
   const user = await requireUser();
+  if (!getsFleetAlerts(user.role)) return { ok: false, error: "Ennek a fióknak nincsenek riasztásai." };
   if (!pushEnabled()) return { ok: false, error: "Ezen a szerveren nincs push értesítés beállítva." };
   const endpoint = sub.endpoint ?? "";
   const p256dh = sub.keys?.p256dh ?? "";

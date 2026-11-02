@@ -164,7 +164,7 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
   const existing = await prisma.location.findUnique({ where: { id } });
   if (!existing) return { ok: false, error: "Nincs ilyen helyszín." };
 
-  const [devices, financeEntries, recurringCosts, paymentLines, activeCampaigns] = await Promise.all([
+  const [devices, financeEntries, recurringCosts, paymentLines, activeCampaigns, proofPhotos] = await Promise.all([
     prisma.device.count({ where: { locationId: id } }),
     prisma.financeEntry.count({ where: { locationId: id } }),
     prisma.recurringCostTemplate.count({ where: { locationId: id } }),
@@ -172,6 +172,8 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
     prisma.campaignScreen.count({
       where: { locationId: id, campaign: { status: { in: ACTIVE_CAMPAIGN_STATUSES }, endDate: { gt: new Date() } } },
     }),
+    // Igazolóképek were sent to clients as evidence: they keep the site.
+    prisma.campaignProofPhoto.count({ where: { locationId: id } }),
   ]);
 
   const blocked = describeDeleteBlockers("helyszín", [
@@ -180,6 +182,7 @@ export async function deleteLocationAction(id: string): Promise<ActionResult> {
     { label: "ismétlődő költség", count: recurringCosts },
     { label: "bérbeadói kifizetési sor", count: paymentLines },
     { label: "futó kampány", count: activeCampaigns },
+    { label: "igazolókép", count: proofPhotos },
   ]);
   if (blocked) return { ok: false, error: blocked };
 

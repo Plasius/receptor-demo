@@ -11,6 +11,7 @@ import { refreshAsnDatabase } from "@/server/signage/asn";
 import { checkPlaybackErrors } from "@/server/signage/playback-alerts";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
 import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
+import { syncProofPhotosToDrive } from "@/server/proof-photos/drive";
 
 const MAX_BATCH = 10;
 
@@ -159,6 +160,11 @@ export function startScheduler(): void {
   // winter); sends last month's from the 3rd, once per login (deduped).
   cron.schedule("0 8 * * *", () => {
     sendMonthlyPartnerReports().catch((e) => logger.error({ err: e }, "havi partnerriport hiba"));
+  });
+
+  // Igazolóképek to Google Drive; the VPS copy goes a week later (proof-photos/drive.ts).
+  cron.schedule("7-59/10 * * * *", () => {
+    syncProofPhotosToDrive().catch((e) => logger.error({ err: e }, "igazolókép Drive-szinkron hiba"));
   });
 
   cron.schedule("0 6 * * *", () => {

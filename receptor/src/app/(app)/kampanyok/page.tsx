@@ -114,6 +114,7 @@ export default async function KampanyokPage({
               clientIsAgency: c.clientIsAgency,
               proofSentAt: c.proofSentAt ? c.proofSentAt.toISOString().slice(0, 10) : null,
               hasProofImage: c.hasProofImage,
+              proofSites: c.proofSites,
               delivery: delivery.get(c.id) ?? null,
               edit: {
                 id: c.id,
@@ -134,6 +135,7 @@ export default async function KampanyokPage({
             }))}
             bookingCtx={canBook ? bookingCtx : null}
             canEdit={canEdit}
+            canPhotograph={can(user.role, "manageProofPhotos")}
             period={`${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}`}
           />
         </TabsContent>

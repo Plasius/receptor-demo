@@ -1,0 +1,119 @@
+"use client";
+
+import { useTransition } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { Camera, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { formatDateTime } from "@/lib/dates";
+import { deleteProofPhotoAction } from "@/server/proof-photos/actions";
+
+type ProofSite = { locationId: string; address: string; photo: { id: string; takenAt: string } | null };
+
+/**
+ * Igazolókép: one photo per site, taken on the phone page at the start of the
+ * campaign. Shows how many are still missing and where; the ZIP is the folder
+ * that goes to the client.
+ */
+export function ProofPhotosCell({
+  campaignId,
+  title,
+  sites,
+  canPhotograph,
+}: {
+  campaignId: string;
+  title: string;
+  sites: ProofSite[];
+  canPhotograph: boolean;
+}) {
+  const [pending, startTransition] = useTransition();
+  const done = sites.filter((s) => s.photo).length;
+  const missing = sites.filter((s) => !s.photo);
+  if (sites.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
+
+  function remove(photoId: string, address: string) {
+    if (!window.confirm(`Törlöd a képet? ${address}`)) return;
+    startTransition(async () => {
+      const result = await deleteProofPhotoAction(photoId);
+      if (result.ok) toast.success("Kép törölve.");
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1 text-xs">
+      <Dialog>
+        <DialogTrigger
+          render={
+            <Button readOnlySafe size="sm" variant="ghost" className="h-6 px-1 text-xs">
+              <Camera className="size-3.5" />
+              {done}/{sites.length} kép{missing.length > 0 ? ` · ${missing.length} hiányzik` : ""}
+            </Button>
+          }
+        />
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Igazolóképek — {title}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>
+              {done}/{sites.length} helyszín kész
+            </span>
+            {done > 0 && (
+              <a href={`/api/campaigns/${campaignId}/proof-photos`} className="inline-flex items-center gap-1 font-medium underline">
+                <Download className="size-4" /> Letöltés mappaként (ZIP)
+              </a>
+            )}
+            {canPhotograph && missing.length > 0 && (
+              <Link href="/igazolokep" className="inline-flex items-center gap-1 font-medium underline">
+                <Camera className="size-4" /> Fotózás telefonon
+              </Link>
+            )}
+          </div>
+          {missing.length > 0 && (
+            <div className="text-sm">
+              <p className="font-medium">Még nincs kép ({missing.length}):</p>
+              <ul className="list-disc pl-5 text-muted-foreground">
+                {missing.map((s) => (
+                  <li key={s.locationId}>{s.address}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {sites
+              .filter((s) => s.photo)
+              .map((s) => (
+                <figure key={s.locationId} className="space-y-1">
+                  <a href={`/api/proof-photos/${s.photo!.id}`} target="_blank" rel="noopener">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- private, session-checked image */}
+                    <img
+                      src={`/api/proof-photos/${s.photo!.id}`}
+                      alt={s.address}
+                      loading="lazy"
+                      className="aspect-[3/4] w-full rounded border object-cover"
+                    />
+                  </a>
+                  <figcaption className="text-xs">
+                    <p className="font-medium [overflow-wrap:anywhere]">{s.address}</p>
+                    <p className="text-muted-foreground">{formatDateTime(s.photo!.takenAt)}</p>
+                    {canPhotograph && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => remove(s.photo!.id, s.address)}
+                        className="text-destructive underline"
+                      >
+                        Törlés
+                      </button>
+                    )}
+                  </figcaption>
+                </figure>
+              ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

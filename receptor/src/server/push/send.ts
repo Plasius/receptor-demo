@@ -44,7 +44,7 @@ export async function sendPush(message: PushMessage, userIds?: string[]): Promis
   }
   configure();
   const subs = await prisma.pushSubscription.findMany({
-    where: userIds ? { userId: { in: userIds } } : { user: { active: true, partnerId: null } },
+    where: userIds ? { userId: { in: userIds } } : { user: { active: true, partnerId: null, role: { not: "fieldstaff" } } },
   });
   let sent = 0;
   for (const s of subs) {

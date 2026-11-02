@@ -15,7 +15,7 @@ function contentHash(buffer: Buffer): string {
  * hívó felelőssége a contentHash összevetésével).
  */
 export async function saveFile(
-  subdir: "documents" | "invoices" | "contracts" | "exports" | "media" | "logos",
+  subdir: "documents" | "invoices" | "contracts" | "exports" | "media" | "logos" | "proof-photos",
   buffer: Buffer,
   originalFilename: string,
 ): Promise<{ storagePath: string; contentHash: string }> {

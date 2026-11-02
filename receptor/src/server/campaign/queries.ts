@@ -49,6 +49,8 @@ export type CampaignListRow = {
   clientIsAgency: boolean;
   proofSentAt: Date | null;
   hasProofImage: boolean;
+  /** Igazolókép per screen (site), by address: the photo, or null while it is still to take. */
+  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
   /** Everything the edit form needs (campaign = booking). */
   clientId: string;
   locationIds: string[];
@@ -67,7 +69,8 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       client: true,
       network: true,
       _count: { select: { screens: true } },
-      screens: { select: { locationId: true } },
+      screens: { select: { locationId: true, location: { select: { address: true, name: true } } } },
+      proofPhotos: { select: { id: true, locationId: true, takenAt: true } },
       media: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
       invoices: { select: { id: true }, take: 1 },
     },
@@ -94,6 +97,16 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       clientIsAgency: c.client.isAgency,
       proofSentAt: c.proofSentAt,
       hasProofImage: c.proofImagePath !== null,
+      proofSites: c.screens
+        .map((s) => {
+          const p = c.proofPhotos.find((ph) => ph.locationId === s.locationId);
+          return {
+            locationId: s.locationId,
+            address: s.location.address ?? s.location.name,
+            photo: p ? { id: p.id, takenAt: p.takenAt.toISOString() } : null,
+          };
+        })
+        .sort((a, b) => a.address.localeCompare(b.address, "hu")),
       clientId: c.clientId,
       locationIds: c.screens.map((s) => s.locationId),
       mediaAssetId: c.mediaAssetId,

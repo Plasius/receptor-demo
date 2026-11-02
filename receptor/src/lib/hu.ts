@@ -79,6 +79,7 @@ export const hu = {
     finance: "Pénzügy",
     operator: "Operátor",
     viewer: "Csak olvasás (megtekintő)",
+    fieldstaff: "Terepi munkatárs (olvasás + igazolókép)",
   },
   network: {
     singular: "Hálózat",
