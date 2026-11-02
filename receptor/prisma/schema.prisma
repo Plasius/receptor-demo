@@ -917,6 +917,10 @@ model CampaignProofPhoto {
   accuracyM       Float?
   /// Metres from the phone to the location's map point at upload, if both known.
   distanceM       Int?
+  /// "camera": taken on the spot from the phone page; "upload": an existing
+  /// picture chosen from the phone — then no position or distance is kept,
+  /// since where the phone is says nothing about where the picture was taken.
+  source          String    @default("camera")
   uploadedById    String?
   uploadedBy      User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   /// Google Drive copy (proof-photos/drive.ts): the path under the Drive

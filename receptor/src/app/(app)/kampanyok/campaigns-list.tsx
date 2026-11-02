@@ -67,7 +67,7 @@ type CampaignRow = {
   clientIsAgency: boolean;
   proofSentAt: string | null;
   hasProofImage: boolean;
-  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
+  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string; uploaded: boolean } | null }[];
   proofPhotosNotNeeded: boolean;
   delivery: {
     deliveredPlays: number;

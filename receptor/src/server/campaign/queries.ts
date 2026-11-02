@@ -51,7 +51,7 @@ export type CampaignListRow = {
   hasProofImage: boolean;
   /** Igazolókép per screen (site), by address: the photo, or null while it is still to take. */
   proofPhotosNotNeeded: boolean;
-  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
+  proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string; uploaded: boolean } | null }[];
   /** Everything the edit form needs (campaign = booking). */
   clientId: string;
   locationIds: string[];
@@ -71,7 +71,7 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       network: true,
       _count: { select: { screens: true } },
       screens: { select: { locationId: true, location: { select: { address: true, name: true } } } },
-      proofPhotos: { select: { id: true, locationId: true, takenAt: true } },
+      proofPhotos: { select: { id: true, locationId: true, takenAt: true, source: true } },
       media: { orderBy: { position: "asc" }, select: { mediaAssetId: true } },
       invoices: { select: { id: true }, take: 1 },
     },
@@ -105,7 +105,7 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
           return {
             locationId: s.locationId,
             address: s.location.address ?? s.location.name,
-            photo: p ? { id: p.id, takenAt: p.takenAt.toISOString() } : null,
+            photo: p ? { id: p.id, takenAt: p.takenAt.toISOString(), uploaded: p.source === "upload" } : null,
           };
         })
         .sort((a, b) => a.address.localeCompare(b.address, "hu")),

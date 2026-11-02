@@ -9,7 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { formatDateTime } from "@/lib/dates";
 import { deleteProofPhotoAction, setProofPhotosNotNeededAction } from "@/server/proof-photos/actions";
 
-type ProofSite = { locationId: string; address: string; photo: { id: string; takenAt: string } | null };
+type ProofSite = {
+  locationId: string;
+  address: string;
+  /** uploaded: chosen from the phone rather than taken on the spot. */
+  photo: { id: string; takenAt: string; uploaded: boolean } | null;
+};
 
 /**
  * Igazolókép: one photo per site, taken on the phone page at the start of the
@@ -128,7 +133,10 @@ export function ProofPhotosCell({
                   </a>
                   <figcaption className="text-xs">
                     <p className="font-medium [overflow-wrap:anywhere]">{s.address}</p>
-                    <p className="text-muted-foreground">{formatDateTime(s.photo!.takenAt)}</p>
+                    <p className="text-muted-foreground">
+                      {formatDateTime(s.photo!.takenAt)}
+                      {s.photo!.uploaded && " · feltöltött kép"}
+                    </p>
                     {canPhotograph && (
                       <button
                         type="button"

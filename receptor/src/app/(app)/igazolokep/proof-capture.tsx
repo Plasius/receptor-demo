@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, Check, LocateFixed, MapPin } from "lucide-react";
+import { ArrowLeft, Camera, Check, ImageUp, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -47,9 +47,11 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
   const [position, setPosition] = useState<Position | null>(null);
   const [geoState, setGeoState] = useState<"waiting" | "ok" | "denied" | "unavailable">("waiting");
   const [locationId, setLocationId] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string; source: "camera" | "upload" } | null>(null);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+  // An existing picture from the phone (no capture attribute: the photo library is offered).
+  const pickRef = useRef<HTMLInputElement>(null);
 
   function requestPosition() {
     if (!("geolocation" in navigator)) {
@@ -129,20 +131,25 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
     inputRef.current?.click();
   }
 
+  function openLibrary() {
+    pickRef.current?.click();
+  }
+
   function clearPhoto() {
     setPhoto((p) => {
       if (p) URL.revokeObjectURL(p.url);
       return null;
     });
     if (inputRef.current) inputRef.current.value = "";
+    if (pickRef.current) pickRef.current.value = "";
   }
 
-  async function onFile(file: File | undefined) {
+  async function onFile(file: File | undefined, source: "camera" | "upload") {
     if (!file) return;
     try {
       const blob = await toJpeg(file);
       clearPhoto();
-      setPhoto({ blob, url: URL.createObjectURL(blob) });
+      setPhoto({ blob, url: URL.createObjectURL(blob), source });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       toast.error("A képet nem sikerült megnyitni. Próbáld újra a kamerával.");
@@ -155,7 +162,8 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
     form.set("campaignId", campaign.id);
     form.set("locationId", site.locationId);
     form.set("photo", new File([photo.blob], "igazolokep.jpg", { type: "image/jpeg" }));
-    if (position) {
+    form.set("source", photo.source);
+    if (position && photo.source === "camera") {
       form.set("lat", String(position.lat));
       form.set("lng", String(position.lng));
       form.set("accuracy", String(position.accuracy));
@@ -174,14 +182,23 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
 
   // One camera input for both views, so a tap can open it before the campaign view has rendered.
   const fileInput = (
-    <input
-      ref={inputRef}
-      type="file"
-      accept="image/*"
-      capture="environment"
-      className="hidden"
-      onChange={(e) => onFile(e.target.files?.[0])}
-    />
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => onFile(e.target.files?.[0], "camera")}
+      />
+      <input
+        ref={pickRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => onFile(e.target.files?.[0], "upload")}
+      />
+    </>
   );
 
   if (!campaign) {
@@ -293,15 +310,26 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
               <Button size="lg" className="h-14 w-full text-lg" onClick={upload} disabled={pending}>
                 {pending ? "Feltöltés…" : `Feltöltés: ${site.address}`}
               </Button>
-              <Button size="lg" variant="outline" className="h-12 w-full" onClick={openCamera} disabled={pending}>
-                Új fotó
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button size="lg" variant="outline" className="h-12" onClick={openCamera} disabled={pending}>
+                  <Camera className="size-4" /> Új fotó
+                </Button>
+                <Button size="lg" variant="outline" className="h-12" onClick={openLibrary} disabled={pending}>
+                  <ImageUp className="size-4" /> Másik kép
+                </Button>
+              </div>
             </>
           ) : (
-            <Button size="lg" className="h-16 w-full text-lg" onClick={openCamera}>
-              <Camera className="size-6" />
-              {site.photo ? "Új fotó (lecseréli a mostanit)" : "Fotó készítése"}
-            </Button>
+            <>
+              <Button size="lg" className="h-16 w-full text-lg" onClick={openCamera}>
+                <Camera className="size-6" />
+                {site.photo ? "Új fotó (lecseréli a mostanit)" : "Fotó készítése"}
+              </Button>
+              <Button size="lg" variant="outline" className="h-12 w-full" onClick={openLibrary}>
+                <ImageUp className="size-4" />
+                Meglévő kép feltöltése
+              </Button>
+            </>
           )}
         </div>
       )}

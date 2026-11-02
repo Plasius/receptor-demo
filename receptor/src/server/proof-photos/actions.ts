@@ -60,8 +60,11 @@ export async function uploadProofPhotoAction(formData: FormData): Promise<ProofA
   const type = imageType(bytes);
   if (!type) return { ok: false, error: "Csak JPEG vagy PNG kép tölthető fel." };
 
-  const lat = optionalNumber(formData.get("lat"));
-  const lng = optionalNumber(formData.get("lng"));
+  // A picture chosen from the phone keeps no position: where the phone is now
+  // says nothing about where the picture was taken.
+  const source = formData.get("source") === "upload" ? "upload" : "camera";
+  const lat = source === "upload" ? null : optionalNumber(formData.get("lat"));
+  const lng = source === "upload" ? null : optionalNumber(formData.get("lng"));
   const accuracyM = optionalNumber(formData.get("accuracy"));
   const hasPosition = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   const distanceM =
@@ -82,6 +85,7 @@ export async function uploadProofPhotoAction(formData: FormData): Promise<ProofA
     longitude: hasPosition ? lng : null,
     accuracyM: hasPosition ? accuracyM : null,
     distanceM,
+    source,
     uploadedById: actor.id,
     // A new photo goes to Drive again (the scheduler copies it within minutes).
     drivePath: null,
@@ -104,7 +108,10 @@ export async function uploadProofPhotoAction(formData: FormData): Promise<ProofA
     entityType: "CampaignProofPhoto",
     entityId: photo.id,
     changes: {
-      igazolokep: { old: previous ? previous.takenAt : null, new: `${campaign.title} · ${location.address ?? location.name}` },
+      igazolokep: {
+        old: previous ? previous.takenAt : null,
+        new: `${campaign.title} · ${location.address ?? location.name}${source === "upload" ? " (feltöltött kép)" : ""}`,
+      },
       ...(distanceM !== null ? { tavolsagM: { old: previous?.distanceM ?? null, new: distanceM } } : {}),
     },
   });

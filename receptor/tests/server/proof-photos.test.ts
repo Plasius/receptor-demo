@@ -66,6 +66,16 @@ describe("igazolókép upload", () => {
     expect(row.distanceM).toBeLessThan(550);
   });
 
+  it("keeps no position for a picture chosen from the phone, and marks it as uploaded", async () => {
+    const { campaign, location } = await setup();
+    const fd = form(campaign.id, location.id, jpeg("lib"), [47.4873, 19.0918]);
+    fd.set("source", "upload");
+    expect(await uploadProofPhotoAction(fd)).toEqual({ ok: true });
+    const row = await prisma.campaignProofPhoto.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(row.source).toBe("upload");
+    expect([row.latitude, row.longitude, row.distanceM]).toEqual([null, null, null]);
+  });
+
   it("leaves a campaign ticked „Nem kell igazolókép” off the phone page", async () => {
     const { campaign } = await setup();
     const listed = async () =>
