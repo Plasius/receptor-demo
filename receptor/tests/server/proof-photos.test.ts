@@ -4,7 +4,9 @@ import { createTestBooking, createTestClient, createTestLocation, createTestNetw
 
 vi.mock("@/server/auth/guard", () => ({ requirePermission: async () => ({ id: null, role: "fieldstaff" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-const { uploadProofPhotoAction, deleteProofPhotoAction } = await import("@/server/proof-photos/actions");
+const { uploadProofPhotoAction, deleteProofPhotoAction, setProofPhotosNotNeededAction } = await import(
+  "@/server/proof-photos/actions"
+);
 const { listProofCampaigns } = await import("@/server/proof-photos/queries");
 
 const jpeg = (tag: string) =>
@@ -62,6 +64,17 @@ describe("igazolókép upload", () => {
     const row = await prisma.campaignProofPhoto.findFirstOrThrow({ where: { campaignId: campaign.id } });
     expect(row.distanceM).toBeGreaterThan(450);
     expect(row.distanceM).toBeLessThan(550);
+  });
+
+  it("leaves a campaign ticked „Nem kell igazolókép” off the phone page", async () => {
+    const { campaign } = await setup();
+    const listed = async () =>
+      (await listProofCampaigns(new Date("2026-11-02T10:00:00Z"))).some((c) => c.id === campaign.id);
+    expect(await listed()).toBe(true);
+    expect(await setProofPhotosNotNeededAction(campaign.id, true)).toEqual({ ok: true });
+    expect(await listed()).toBe(false);
+    await setProofPhotosNotNeededAction(campaign.id, false);
+    expect(await listed()).toBe(true);
   });
 
   it("refuses a site the campaign does not run on, and a file that is not a photo", async () => {

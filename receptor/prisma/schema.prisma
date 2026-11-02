@@ -854,6 +854,9 @@ model Campaign {
   proofSentAt    DateTime?
   proofImagePath String?
   proofImageMime String?
+  /// Igazolókép is not needed for this campaign (ticked on Kampányok): it is
+  /// left off the phone page and counts as nothing missing.
+  proofPhotosNotNeeded Boolean @default(false)
 
   /// Set on a partner's own spot (filled from the partner portal): never
   /// invoiced, not listed under Kampányok, uses only the network's partner slots.

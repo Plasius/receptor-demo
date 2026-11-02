@@ -115,6 +115,7 @@ export default async function KampanyokPage({
               proofSentAt: c.proofSentAt ? c.proofSentAt.toISOString().slice(0, 10) : null,
               hasProofImage: c.hasProofImage,
               proofSites: c.proofSites,
+              proofPhotosNotNeeded: c.proofPhotosNotNeeded,
               delivery: delivery.get(c.id) ?? null,
               edit: {
                 id: c.id,

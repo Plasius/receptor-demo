@@ -125,6 +125,10 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
   }, [campaigns, position]);
   const missingCount = missingBySite.reduce((n, e) => n + e.campaigns.length, 0);
 
+  function openCamera() {
+    inputRef.current?.click();
+  }
+
   function clearPhoto() {
     setPhoto((p) => {
       if (p) URL.revokeObjectURL(p.url);
@@ -139,6 +143,7 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
       const blob = await toJpeg(file);
       clearPhoto();
       setPhoto({ blob, url: URL.createObjectURL(blob) });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       toast.error("A képet nem sikerült megnyitni. Próbáld újra a kamerával.");
     }
@@ -167,9 +172,22 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
     });
   }
 
+  // One camera input for both views, so a tap can open it before the campaign view has rendered.
+  const fileInput = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept="image/*"
+      capture="environment"
+      className="hidden"
+      onChange={(e) => onFile(e.target.files?.[0])}
+    />
+  );
+
   if (!campaign) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
+        {fileInput}
         <div>
           <h1 className="text-2xl font-semibold">Igazolókép</h1>
           <p className="text-muted-foreground">Kampányonként és helyszínenként egy kép kell, a kampány indulásakor.</p>
@@ -200,7 +218,16 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {cs.map((c) => (
-                      <Button key={c.id} variant="outline" size="sm" onClick={() => pickCampaign(c.id, s.locationId)}>
+                      <Button
+                        key={c.id}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          // Straight on to the camera for this campaign at this site.
+                          pickCampaign(c.id, s.locationId);
+                          openCamera();
+                        }}
+                      >
                         <Camera className="size-4" /> {c.title}
                       </Button>
                     ))}
@@ -245,6 +272,7 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
+      {fileInput}
       <Button variant="ghost" className="-ml-2" onClick={() => pickCampaign(null)}>
         <ArrowLeft className="size-4" /> Kampányok
       </Button>
@@ -255,7 +283,30 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
 
       <GeoLine state={geoState} position={position} onRetry={locate} />
 
-      <div className="space-y-2">
+      {/* The photo step sits right under the position line, so after picking a site nothing needs scrolling. */}
+      {site && (
+        <div className="space-y-3">
+          {photo ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview */}
+              <img src={photo.url} alt="Az elkészült fotó" className="max-h-[42vh] w-full rounded-lg border object-contain" />
+              <Button size="lg" className="h-14 w-full text-lg" onClick={upload} disabled={pending}>
+                {pending ? "Feltöltés…" : `Feltöltés: ${site.address}`}
+              </Button>
+              <Button size="lg" variant="outline" className="h-12 w-full" onClick={openCamera} disabled={pending}>
+                Új fotó
+              </Button>
+            </>
+          ) : (
+            <Button size="lg" className="h-16 w-full text-lg" onClick={openCamera}>
+              <Camera className="size-6" />
+              {site.photo ? "Új fotó (lecseréli a mostanit)" : "Fotó készítése"}
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-2 pb-6">
         <p className="font-medium">Helyszín</p>
         {sites.map((s, i) => (
           <SiteRow
@@ -267,40 +318,12 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
             onSelect={() => {
               setLocationId(s.locationId);
               clearPhoto();
+              // Picking a site goes straight on to the camera.
+              openCamera();
             }}
           />
         ))}
       </div>
-
-      {site && (
-        <div className="space-y-3 pb-6">
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => onFile(e.target.files?.[0])}
-          />
-          {photo ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview */}
-              <img src={photo.url} alt="Az elkészült fotó" className="w-full rounded-lg border" />
-              <Button size="lg" className="h-14 w-full text-lg" onClick={upload} disabled={pending}>
-                {pending ? "Feltöltés…" : `Feltöltés: ${site.address}`}
-              </Button>
-              <Button size="lg" variant="outline" className="h-12 w-full" onClick={() => inputRef.current?.click()} disabled={pending}>
-                Új fotó
-              </Button>
-            </>
-          ) : (
-            <Button size="lg" className="h-16 w-full text-lg" onClick={() => inputRef.current?.click()}>
-              <Camera className="size-6" />
-              {site.photo ? "Új fotó (lecseréli a mostanit)" : "Fotó készítése"}
-            </Button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

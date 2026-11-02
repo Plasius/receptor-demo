@@ -113,6 +113,24 @@ export async function uploadProofPhotoAction(formData: FormData): Promise<ProofA
   return { ok: true };
 }
 
+/** „Nem kell igazolókép”: the campaign leaves the phone page (photos already taken are kept). */
+export async function setProofPhotosNotNeededAction(campaignId: string, notNeeded: boolean): Promise<ProofActionResult> {
+  const actor = await requirePermission("manageCampaigns");
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, partnerId: null } });
+  if (!campaign) return { ok: false, error: "Nincs ilyen kampány." };
+  await prisma.campaign.update({ where: { id: campaignId }, data: { proofPhotosNotNeeded: notNeeded } });
+  await writeAuditLog({
+    userId: actor.id,
+    action: "update",
+    entityType: "Campaign",
+    entityId: campaignId,
+    changes: { proofPhotosNotNeeded: { old: campaign.proofPhotosNotNeeded, new: notNeeded } },
+  });
+  revalidatePath("/igazolokep");
+  revalidatePath("/kampanyok");
+  return { ok: true };
+}
+
 /** Removes a photo taken for the wrong site or campaign. */
 export async function deleteProofPhotoAction(photoId: string): Promise<ProofActionResult> {
   const actor = await requirePermission("manageProofPhotos");

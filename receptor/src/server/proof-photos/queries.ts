@@ -66,13 +66,15 @@ function toCampaign(c: Row): ProofCampaign {
 
 /**
  * Campaigns to photograph from the phone: our own (not partner) campaigns that
- * are on air today or start tomorrow, newest start first. Cancelled ones are left out.
+ * are on air today or start tomorrow, newest start first. Cancelled ones and
+ * those ticked „Nem kell igazolókép” on Kampányok are left out.
  */
 export async function listProofCampaigns(now = new Date()): Promise<ProofCampaign[]> {
   const today = budapestDay(now);
   const rows = await loadRows({
     partnerId: null,
     status: { not: "cancelled" },
+    proofPhotosNotNeeded: false,
     startDate: { lte: addDays(today, 1) },
     endDate: { gt: today },
   });

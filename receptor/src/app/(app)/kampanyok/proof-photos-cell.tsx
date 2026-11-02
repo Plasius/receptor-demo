@@ -7,7 +7,7 @@ import { Camera, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/dates";
-import { deleteProofPhotoAction } from "@/server/proof-photos/actions";
+import { deleteProofPhotoAction, setProofPhotosNotNeededAction } from "@/server/proof-photos/actions";
 
 type ProofSite = { locationId: string; address: string; photo: { id: string; takenAt: string } | null };
 
@@ -20,12 +20,18 @@ export function ProofPhotosCell({
   campaignId,
   title,
   sites,
+  notNeeded,
   canPhotograph,
+  canEdit,
 }: {
   campaignId: string;
   title: string;
   sites: ProofSite[];
+  /** Ticked „Nem kell igazolókép”: not on the phone page, nothing counts as missing. */
+  notNeeded: boolean;
   canPhotograph: boolean;
+  /** May tick „Nem kell igazolókép” (manageCampaigns). */
+  canEdit: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const done = sites.filter((s) => s.photo).length;
@@ -41,6 +47,31 @@ export function ProofPhotosCell({
     });
   }
 
+  function toggleNotNeeded(value: boolean) {
+    startTransition(async () => {
+      const result = await setProofPhotosNotNeededAction(campaignId, value);
+      if (!result.ok) toast.error(result.error);
+    });
+  }
+
+  const notNeededBox = canEdit ? (
+    <label className="flex items-center gap-1.5 text-muted-foreground">
+      <input
+        type="checkbox"
+        className="size-3.5"
+        checked={notNeeded}
+        disabled={pending}
+        onChange={(e) => toggleNotNeeded(e.target.checked)}
+      />
+      Nem kell igazolókép
+    </label>
+  ) : notNeeded ? (
+    <span className="text-muted-foreground">Nem kell igazolókép</span>
+  ) : null;
+
+  // Not needed and nothing taken: only the tick, no counter.
+  if (notNeeded && done === 0) return <div className="flex flex-col items-start gap-1 text-xs">{notNeededBox}</div>;
+
   return (
     <div className="flex flex-col items-start gap-1 text-xs">
       <Dialog>
@@ -48,7 +79,7 @@ export function ProofPhotosCell({
           render={
             <Button readOnlySafe size="sm" variant="ghost" className="h-6 px-1 text-xs">
               <Camera className="size-3.5" />
-              {done}/{sites.length} kép{missing.length > 0 ? ` · ${missing.length} hiányzik` : ""}
+              {done}/{sites.length} kép{missing.length > 0 && !notNeeded ? ` · ${missing.length} hiányzik` : ""}
             </Button>
           }
         />
@@ -65,13 +96,13 @@ export function ProofPhotosCell({
                 <Download className="size-4" /> Letöltés mappaként (ZIP)
               </a>
             )}
-            {canPhotograph && missing.length > 0 && (
+            {canPhotograph && missing.length > 0 && !notNeeded && (
               <Link href="/igazolokep" className="inline-flex items-center gap-1 font-medium underline">
                 <Camera className="size-4" /> Fotózás telefonon
               </Link>
             )}
           </div>
-          {missing.length > 0 && (
+          {missing.length > 0 && !notNeeded && (
             <div className="text-sm">
               <p className="font-medium">Még nincs kép ({missing.length}):</p>
               <ul className="list-disc pl-5 text-muted-foreground">
@@ -114,6 +145,7 @@ export function ProofPhotosCell({
           </div>
         </DialogContent>
       </Dialog>
+      {notNeededBox}
     </div>
   );
 }

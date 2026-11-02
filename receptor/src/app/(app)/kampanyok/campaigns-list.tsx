@@ -68,6 +68,7 @@ type CampaignRow = {
   proofSentAt: string | null;
   hasProofImage: boolean;
   proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
+  proofPhotosNotNeeded: boolean;
   delivery: {
     deliveredPlays: number;
     expectedPlays: number;
@@ -354,7 +355,14 @@ export function CampaignsList({
                     </div>
                     <div>
                       <div className="text-xs font-medium text-muted-foreground">Igazolókép</div>
-                      <ProofPhotosCell campaignId={c.id} title={c.title} sites={c.proofSites} canPhotograph={canPhotograph} />
+                      <ProofPhotosCell
+                        campaignId={c.id}
+                        title={c.title}
+                        sites={c.proofSites}
+                        notNeeded={c.proofPhotosNotNeeded}
+                        canPhotograph={canPhotograph}
+                        canEdit={canEdit}
+                      />
                     </div>
                     <div>
                       <div className="text-xs font-medium text-muted-foreground">Megrendelő</div>

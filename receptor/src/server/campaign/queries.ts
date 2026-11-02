@@ -50,6 +50,7 @@ export type CampaignListRow = {
   proofSentAt: Date | null;
   hasProofImage: boolean;
   /** Igazolókép per screen (site), by address: the photo, or null while it is still to take. */
+  proofPhotosNotNeeded: boolean;
   proofSites: { locationId: string; address: string; photo: { id: string; takenAt: string } | null }[];
   /** Everything the edit form needs (campaign = booking). */
   clientId: string;
@@ -97,6 +98,7 @@ export async function listCampaigns(): Promise<CampaignListRow[]> {
       clientIsAgency: c.client.isAgency,
       proofSentAt: c.proofSentAt,
       hasProofImage: c.proofImagePath !== null,
+      proofPhotosNotNeeded: c.proofPhotosNotNeeded,
       proofSites: c.screens
         .map((s) => {
           const p = c.proofPhotos.find((ph) => ph.locationId === s.locationId);
