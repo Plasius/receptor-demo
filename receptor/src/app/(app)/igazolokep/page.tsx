@@ -3,7 +3,6 @@ import { requireUser } from "@/server/auth/guard";
 import { can } from "@/lib/roles";
 import { ReadOnlyProvider } from "@/components/read-only";
 import { listProofCampaigns } from "@/server/proof-photos/queries";
-import { budapestDay } from "@/lib/budapest-time";
 import { ProofCapture } from "./proof-capture";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +19,7 @@ export default async function IgazolokepPage() {
   // The field staff's CMS is read-only; this page is the one place they act.
   return (
     <ReadOnlyProvider readOnly={false}>
-      <ProofCapture campaigns={campaigns} today={budapestDay(new Date()).toISOString().slice(0, 10)} />
+      <ProofCapture campaigns={campaigns} />
     </ReadOnlyProvider>
   );
 }
