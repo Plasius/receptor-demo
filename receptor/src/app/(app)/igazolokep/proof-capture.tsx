@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, Check, ImageUp, LocateFixed, MapPin } from "lucide-react";
+import { ArrowLeft, Camera, Check, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { distanceMetres } from "@/lib/proof-photos";
+import { distanceMetres, exifDateTaken, isFreshPhoto } from "@/lib/proof-photos";
 import { uploadProofPhotoAction } from "@/server/proof-photos/actions";
 import type { ProofCampaign, ProofSite } from "@/server/proof-photos/queries";
 
@@ -35,6 +35,15 @@ async function toJpeg(file: File): Promise<Blob> {
   );
 }
 
+/**
+ * Taken just now (camera) or an older picture from the library? Decided from
+ * the picture's own date; only a fresh photo keeps the phone's position.
+ */
+async function photoSource(file: File): Promise<"camera" | "upload"> {
+  const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
+  return isFreshPhoto(exifDateTaken(head), file.lastModified, Date.now()) ? "camera" : "upload";
+}
+
 function startLabel(c: ProofCampaign, today: string): string | null {
   if (c.startDate === today) return "Ma indul";
   if (c.startDate > today) return "Holnap indul";
@@ -49,9 +58,8 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
   const [locationId, setLocationId] = useState<string | null>(null);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string; source: "camera" | "upload" } | null>(null);
   const [pending, startTransition] = useTransition();
+  // No capture attribute: the phone offers its own menu — take a photo, photo library or file.
   const inputRef = useRef<HTMLInputElement>(null);
-  // An existing picture from the phone (no capture attribute: the photo library is offered).
-  const pickRef = useRef<HTMLInputElement>(null);
 
   function requestPosition() {
     if (!("geolocation" in navigator)) {
@@ -100,6 +108,22 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
     clearPhoto();
   }
 
+  /**
+   * A campaign tapped in the list: with a known position its nearest site is
+   * picked and the photo menu opens at once (the preview names the site before
+   * upload); without one, the campaign's sites are shown to choose from.
+   */
+  function openCampaign(c: ProofCampaign) {
+    const nearest = position
+      ? c.sites
+          .filter((s) => s.lat !== null && s.lng !== null)
+          .map((s) => ({ id: s.locationId, d: distanceMetres(position, { lat: s.lat!, lng: s.lng! }) }))
+          .sort((a, b) => a.d - b.d)[0]
+      : undefined;
+    pickCampaign(c.id, nearest?.id ?? null);
+    if (nearest) openPicker();
+  }
+
   // What is still to photograph, by site: one photo per campaign per site, so
   // every site lists the campaigns that still have none there. Nearest first.
   const missingBySite = useMemo(() => {
@@ -127,12 +151,8 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
   }, [campaigns, position]);
   const missingCount = missingBySite.reduce((n, e) => n + e.campaigns.length, 0);
 
-  function openCamera() {
+  function openPicker() {
     inputRef.current?.click();
-  }
-
-  function openLibrary() {
-    pickRef.current?.click();
   }
 
   function clearPhoto() {
@@ -141,18 +161,18 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
       return null;
     });
     if (inputRef.current) inputRef.current.value = "";
-    if (pickRef.current) pickRef.current.value = "";
   }
 
-  async function onFile(file: File | undefined, source: "camera" | "upload") {
+  async function onFile(file: File | undefined) {
     if (!file) return;
     try {
+      const source = await photoSource(file);
       const blob = await toJpeg(file);
       clearPhoto();
       setPhoto({ blob, url: URL.createObjectURL(blob), source });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      toast.error("A képet nem sikerült megnyitni. Próbáld újra a kamerával.");
+      toast.error("A képet nem sikerült megnyitni. Próbáld újra, vagy válassz másik képet.");
     }
   }
 
@@ -182,23 +202,13 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
 
   // One camera input for both views, so a tap can open it before the campaign view has rendered.
   const fileInput = (
-    <>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0], "camera")}
-      />
-      <input
-        ref={pickRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0], "upload")}
-      />
-    </>
+    <input
+      ref={inputRef}
+      type="file"
+      accept="image/*"
+      className="hidden"
+      onChange={(e) => onFile(e.target.files?.[0])}
+    />
   );
 
   if (!campaign) {
@@ -242,7 +252,7 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
                         onClick={() => {
                           // Straight on to the camera for this campaign at this site.
                           pickCampaign(c.id, s.locationId);
-                          openCamera();
+                          openPicker();
                         }}
                       >
                         <Camera className="size-4" /> {c.title}
@@ -259,7 +269,7 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
           const done = c.sites.filter((s) => s.photo).length;
           const label = startLabel(c, today);
           return (
-            <button key={c.id} type="button" onClick={() => pickCampaign(c.id)} className="block w-full text-left">
+            <button key={c.id} type="button" onClick={() => openCampaign(c)} className="block w-full text-left">
               <Card className="transition-colors hover:bg-muted/50">
                 <CardContent className="flex items-center justify-between gap-3 py-4">
                   <div className="min-w-0">
@@ -310,26 +320,14 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
               <Button size="lg" className="h-14 w-full text-lg" onClick={upload} disabled={pending}>
                 {pending ? "Feltöltés…" : `Feltöltés: ${site.address}`}
               </Button>
-              <div className="grid grid-cols-2 gap-2">
-                <Button size="lg" variant="outline" className="h-12" onClick={openCamera} disabled={pending}>
-                  <Camera className="size-4" /> Új fotó
-                </Button>
-                <Button size="lg" variant="outline" className="h-12" onClick={openLibrary} disabled={pending}>
-                  <ImageUp className="size-4" /> Másik kép
-                </Button>
-              </div>
+              <Button size="lg" variant="outline" className="h-12 w-full" onClick={openPicker} disabled={pending}>
+                <Camera className="size-4" /> Másik kép
+              </Button>
             </>
           ) : (
-            <>
-              <Button size="lg" className="h-16 w-full text-lg" onClick={openCamera}>
-                <Camera className="size-6" />
-                {site.photo ? "Új fotó (lecseréli a mostanit)" : "Fotó készítése"}
-              </Button>
-              <Button size="lg" variant="outline" className="h-12 w-full" onClick={openLibrary}>
-                <ImageUp className="size-4" />
-                Meglévő kép feltöltése
-              </Button>
-            </>
+            <p className="rounded-lg border border-dashed px-3 py-3 text-center text-sm text-muted-foreground">
+              Koppints a helyszínre: fotó készítése vagy kép választása.
+            </p>
           )}
         </div>
       )}
@@ -346,8 +344,8 @@ export function ProofCapture({ campaigns, today }: { campaigns: ProofCampaign[];
             onSelect={() => {
               setLocationId(s.locationId);
               clearPhoto();
-              // Picking a site goes straight on to the camera.
-              openCamera();
+              // Picking a site goes straight on to the phone's photo menu.
+              openPicker();
             }}
           />
         ))}
