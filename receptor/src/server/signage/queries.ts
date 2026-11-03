@@ -599,6 +599,7 @@ export function playbackSource(m: MediaWithRenditions): PlaylistMediaSource | nu
 /** Rows of the players' Excel export: id, address (the site's name when it has none), type. */
 export async function playerExportRows(): Promise<string[][]> {
   const devices = await prisma.device.findMany({
+    where: { theftReportedAt: null },
     orderBy: { assetId: "asc" },
     include: { deviceType: true, location: true },
   });
@@ -794,7 +795,11 @@ const CLOCK_DRIFT_WARNING_SEC = 60;
  * target individual screens, so two devices can differ even on one network.
  */
 export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> {
+  // A screen marked stolen leaves the fleet (Lejátszók, phone, dashboard
+  // counts, Excel); it stays on Lopásvédelem, and its key keeps working so a
+  // reconnect is still recorded.
   const devices = await prisma.device.findMany({
+    where: { theftReportedAt: null },
     orderBy: { assetId: "asc" },
     include: { location: { include: { network: true } } },
   });

@@ -3,6 +3,7 @@ import { prisma } from "@/server/db/client";
 import {
   computeOverlapHours,
   listPlayers,
+  playerExportRows,
   listMediaAssets,
   getCampaignDeliveryForMonth,
   computeCampaignNetworkAggregates,
@@ -80,6 +81,22 @@ describe("recordDeviceBandwidth / getDeviceBandwidthUsage", () => {
 });
 
 describe("listPlayers", () => {
+  it("leaves a screen marked stolen out of the fleet and the Excel export", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    const deviceType = await createTestDeviceType();
+    const kept = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+    const stolen = await createTestDevice({ locationId: location.id, deviceTypeId: deviceType.id });
+    await prisma.device.update({ where: { id: stolen.id }, data: { theftReportedAt: new Date() } });
+
+    const ids = (await listPlayers()).map((p) => p.id);
+    expect(ids).toContain(kept.id);
+    expect(ids).not.toContain(stolen.id);
+    const exported = (await playerExportRows()).map((r) => r[0]);
+    expect(exported).toContain(kept.assetId);
+    expect(exported).not.toContain(stolen.assetId);
+  });
+
   it("derives status and flags a device running a stale playlist", async () => {
     const network = await createTestNetwork();
     const location = await createTestLocation(network.id, "active");

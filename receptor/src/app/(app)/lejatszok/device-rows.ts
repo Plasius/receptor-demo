@@ -12,7 +12,9 @@ export async function loadDeviceRows() {
   const [players, bandwidthUsage, devicesRaw] = await Promise.all([
     listPlayers(),
     getDeviceBandwidthUsage(),
+    // Same set as listPlayers: a stolen screen is shown only on Lopásvédelem.
     prisma.device.findMany({
+      where: { theftReportedAt: null },
       include: { location: { include: { network: true } }, deviceType: true },
       orderBy: { assetId: "asc" },
     }),
