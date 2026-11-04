@@ -26,7 +26,7 @@ const CARD = "F3F3F7";
 /** The four brand accents, cycled for bars, dots and number badges. */
 const ACCENTS = ["7B3FE4", "E23C8C", "F39A2B", "1FB5A5"];
 const MONTHS = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"];
-const FOOTER_CONTACT = "Minta Média Kft. · Digitális kültéri reklám · dani@example.com";
+const FOOTER_CONTACT = "Minta Média Kft. · Digitális kültéri reklám · sales@example.com";
 
 /** "2026. november 1. – november 14." (the year again only when it changes). */
 export function proofPeriod(start: Date, lastDay: Date): string {
