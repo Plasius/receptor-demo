@@ -97,7 +97,9 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
   pptx.defineLayout({ name: "A4L", width: 11.69, height: 8.27 });
   pptx.layout = "A4L";
   pptx.author = "Minta Média Kft.";
-  pptx.title = `Kampányigazolás – ${c.client.name}`;
+  // Titled by the campaign, not the client: an agency campaign's client is the agency (user, 2026-11-04).
+  const title = c.title;
+  pptx.title = `Kampányigazolás – ${title}`;
 
   const gradientBar = (slide: PptxGenJS.Slide, x: number, y: number, w: number, h: number) => {
     ACCENTS.forEach((color, i) => slide.addShape("rect", { x: x + (i * w) / 4, y, w: w / 4, h, fill: { color }, line: { color, width: 0 } }));
@@ -109,7 +111,7 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
   cover.addImage({ data: logoDark, x: 0.5, y: 0.45, w: 2.15, h: 2.15 * LOGO_RATIO });
   gradientBar(cover, 0.5, 2.75, 1.67, 0.045);
   cover.addText("KAMPÁNYIGAZOLÓ RIPORT  ·  PROOF OF POSTING", { x: 0.45, y: 2.92, w: 5.8, h: 0.3, fontFace: FONT, fontSize: 11.5, color: "B9BBD6", charSpacing: 0.5 });
-  cover.addText(c.client.name, { x: 0.45, y: 3.25, w: 5.9, h: 0.85, fontFace: FONT, fontSize: 40, bold: true, color: "FFFFFF", fit: "shrink" });
+  cover.addText(title, { x: 0.45, y: 3.25, w: 5.9, h: 0.85, fontFace: FONT, fontSize: 40, bold: true, color: "FFFFFF", fit: "shrink" });
   cover.addText(
     [
       { text: `Kampányidőszak: ${period}`, options: { breakLine: true } },
@@ -153,7 +155,7 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
     const slide = pptx.addSlide();
     slide.background = { color: "FFFFFF" };
     slide.addImage({ data: logoLight, x: 0.5, y: 0.36, w: 1.05, h: 1.05 * LOGO_RATIO });
-    slide.addText(`Kampányigazolás – ${c.client.name}`, { x: 4.5, y: 0.38, w: 6.69, h: 0.32, fontFace: FONT, fontSize: 14, bold: true, color: INK, align: "right" });
+    slide.addText(`Kampányigazolás – ${title}`, { x: 4.5, y: 0.38, w: 6.69, h: 0.32, fontFace: FONT, fontSize: 14, bold: true, color: INK, align: "right" });
     slide.addText(`Kampányidőszak: ${period}  ·  ${c.network.name} DOOH hálózat`, { x: 4.5, y: 0.66, w: 6.69, h: 0.26, fontFace: FONT, fontSize: 10, color: GREY, align: "right" });
     gradientBar(slide, 0.5, 1.2, 10.69, 0.03);
 
@@ -190,5 +192,5 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
 
   const buffer = (await pptx.write({ outputType: "nodebuffer" })) as Buffer;
   const month = MONTHS[c.startDate.getUTCMonth()];
-  return { buffer, filename: `Igazolo_${fileNamePart(c.client.name)}_${c.startDate.getUTCFullYear()}_${month}.pptx` };
+  return { buffer, filename: `Igazolo_${fileNamePart(title)}_${c.startDate.getUTCFullYear()}_${month}.pptx` };
 }
