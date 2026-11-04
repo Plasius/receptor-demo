@@ -61,3 +61,6 @@ prisma/dev.db*
 
 # The company website (example.com) is its own repo (the company website repository), kept in this folder; published by deploy/website.sh.
 /company_website/
+
+# One-off client decks made in chat (e.g. the Helyszínlista), not part of the app.
+/*.pptx
