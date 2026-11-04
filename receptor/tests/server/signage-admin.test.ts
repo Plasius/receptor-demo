@@ -4,6 +4,7 @@ import {
   computeOverlapHours,
   listPlayers,
   playerExportRows,
+  rollingDeliveryEnd,
   listMediaAssets,
   getCampaignDeliveryForMonth,
   computeCampaignNetworkAggregates,
@@ -351,5 +352,18 @@ describe("getCampaignDeliveryForMonth (FM-03: 97% guarantee)", () => {
 
     const row = (await getCampaignDeliveryForMonth(september.start, september.end)).get(campaign.id)!;
     expect(row.deliveredPlays).toBe(0);
+  });
+});
+
+describe("rolling dashboard plays", () => {
+  const nov = monthRange(2026, 10);
+  it("counts up to the start of the previous hour", () => {
+    expect(rollingDeliveryEnd(new Date("2026-11-04T13:42:00Z"), nov.start, nov.end).toISOString()).toBe(
+      "2026-11-04T12:00:00.000Z",
+    );
+  });
+  it("never starts before the month or runs past it", () => {
+    expect(rollingDeliveryEnd(new Date("2026-11-01T00:20:00Z"), nov.start, nov.end)).toEqual(nov.start);
+    expect(rollingDeliveryEnd(new Date("2026-12-05T10:00:00Z"), nov.start, nov.end)).toEqual(nov.end);
   });
 });

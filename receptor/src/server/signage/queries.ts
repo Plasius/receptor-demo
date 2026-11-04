@@ -1144,10 +1144,12 @@ export type SignageKpis = {
   offlinePlayerCount: number;
   /** Registered screens whose running loop differs from what is booked (FM-59). */
   stalePlaylistCount: number;
+  /** Delivered and expected plays from the 1st of the month up to `playsUpTo` (rolling, not the whole month). */
   playsThisMonth: number;
   expectedPlaysThisMonth: number;
   deliveryRatioThisMonth: number;
-  /** Campaigns projected or measured below the contractual guarantee. */
+  playsUpTo: Date;
+  /** Campaigns measured below the contractual guarantee over the same elapsed part of the month. */
   campaignsBelowGuarantee: number;
   activeCampaignCount: number;
   mediaAssetCount: number;
@@ -1155,19 +1157,33 @@ export type SignageKpis = {
 };
 
 /**
+ * Where the dashboard's rolling month stops: the start of the previous hour,
+ * so the last hour counted is complete and its play logs have had an hour to
+ * arrive (players upload hourly). Never before the month's first instant.
+ */
+export function rollingDeliveryEnd(now: Date, monthStart: Date, monthEnd: Date): Date {
+  const hourStart = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+  const end = new Date(Math.min(monthEnd.getTime(), Math.max(monthStart.getTime(), hourStart - 3_600_000)));
+  return end;
+}
+
+/**
  * Headline signage figures for the dashboard.
  *
- * Deliberately reuses listPlayers and getCampaignDelivery rather than issuing
- * its own counts, so the overview cannot drift from what /lejatszok and
- * /kampanyok show — a dashboard that disagrees with the page it links to is
- * worse than no dashboard.
+ * Reuses listPlayers and the same delivery computation as /kampanyok, so the
+ * figures cannot drift from those pages. Plays are rolling (user, 2026-11-04):
+ * expected and delivered from the 1st up to the last complete hour, so the
+ * percentage means something mid-month instead of climbing to 100 % by its end.
  */
 export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpis> {
   const { start: monthStart, end: monthEnd } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
+  const playsUpTo = rollingDeliveryEnd(now, monthStart, monthEnd);
 
   const [players, delivery, media, activeCampaignCount] = await Promise.all([
     listPlayers(now),
-    getCampaignDelivery(monthStart, monthEnd, now),
+    playsUpTo > monthStart
+      ? getCampaignDeliveryForMonth(monthStart, playsUpTo)
+      : Promise.resolve(new Map<string, CampaignDeliveryRow>()),
     prisma.mediaAsset.aggregate({ _count: { _all: true }, _sum: { sizeBytes: true } }),
     prisma.campaign.count({
       where: { status: { not: "cancelled" }, startDate: { lt: monthEnd }, endDate: { gt: monthStart } },
@@ -1188,6 +1204,7 @@ export async function getSignageKpis(now: Date = new Date()): Promise<SignageKpi
     playsThisMonth,
     expectedPlaysThisMonth,
     deliveryRatioThisMonth: computeDeliveryRatio(playsThisMonth, expectedPlaysThisMonth),
+    playsUpTo,
     campaignsBelowGuarantee: rows.filter((r) => r.belowGuarantee).length,
     activeCampaignCount,
     mediaAssetCount: media._count._all,

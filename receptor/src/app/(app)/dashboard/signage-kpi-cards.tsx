@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatPercent } from "@/lib/money";
 import { DELIVERY_GUARANTEE_RATIO, type SignageKpis } from "@/server/signage/queries";
 import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/dates";
 
 function formatCount(n: number): string {
   return n.toLocaleString("hu-HU");
@@ -66,8 +67,9 @@ export function SignageKpiCards({ kpis, monthLabel }: { kpis: SignageKpis; month
           <CardContent className="space-y-1">
             <p className="text-3xl font-semibold">{formatCount(kpis.playsThisMonth)}</p>
             <p className="text-xs text-muted-foreground">
-              elvárt: {formatCount(kpis.expectedPlaysThisMonth)}
+              elvárt eddig: {formatCount(kpis.expectedPlaysThisMonth)}
             </p>
+            <p className="text-xs text-muted-foreground">1-jétől {formatDateTime(kpis.playsUpTo)}-ig</p>
           </CardContent>
         </Card>
 
@@ -82,8 +84,7 @@ export function SignageKpiCards({ kpis, monthLabel }: { kpis: SignageKpis; month
               {formatPercent(kpis.deliveryRatioThisMonth)}
             </p>
             <p className="text-xs text-muted-foreground">
-              {/* A month in progress is naturally below target until it ends;
-                  the count of campaigns at risk is the actionable number. */}
+              {/* Rolling: measured over the elapsed part of the month, like the plays card. */}
               {formatCount(kpis.campaignsBelowGuarantee)} / {formatCount(kpis.activeCampaignCount)} kampány a(z){" "}
               {formatPercent(DELIVERY_GUARANTEE_RATIO)} garancia alatt
             </p>
