@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
   // failed with ENOENT — breaking both the media upload and the creative check,
   // while a plain `node -e` resolved the same path correctly. Keeping the
   // package external makes Next require() it at runtime, so __dirname is real.
-  serverExternalPackages: ["ffprobe-static"],
+  serverExternalPackages: ["ffprobe-static", "pptxgenjs"],
   experimental: {
     serverActions: {
       // Next buffers a Server Action body before any auth check runs, so this

@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Camera, Download } from "lucide-react";
+import { Camera, Download, Presentation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/dates";
@@ -101,6 +101,9 @@ export function ProofPhotosCell({
                 <Download className="size-4" /> Letöltés mappaként (ZIP)
               </a>
             )}
+            <a href={`/api/campaigns/${campaignId}/proof-photos/pptx`} className="inline-flex items-center gap-1 font-medium underline">
+              <Presentation className="size-4" /> Igazoló PPT
+            </a>
             {canPhotograph && missing.length > 0 && !notNeeded && (
               <Link href="/igazolokep" className="inline-flex items-center gap-1 font-medium underline">
                 <Camera className="size-4" /> Fotózás telefonon

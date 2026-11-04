@@ -133,3 +133,31 @@ describe("igazolókép on Google Drive", () => {
     delete process.env.RCLONE_PATH;
   });
 });
+
+describe("igazoló deck", () => {
+  it("names the period like the sample", async () => {
+    const { proofPeriod } = await import("@/server/proof-photos/pptx");
+    expect(proofPeriod(new Date("2026-11-01"), new Date("2026-11-14"))).toBe("2026. november 1. – november 14.");
+    expect(proofPeriod(new Date("2026-12-20"), new Date("2027-01-05"))).toBe("2026. december 20. – 2027. január 5.");
+  });
+
+  it("is a PowerPoint with a cover and one page per two sites", async () => {
+    const { unzipSync, strFromU8 } = await import("fflate");
+    const { buildProofDeck } = await import("@/server/proof-photos/pptx");
+    const { campaign, location } = await setup();
+    const second = await createTestLocation(campaign.networkId, "active");
+    const third = await createTestLocation(campaign.networkId, "active");
+    for (const l of [second, third]) await prisma.campaignScreen.create({ data: { campaignId: campaign.id, locationId: l.id, slotIndex: 0 } });
+    await uploadProofPhotoAction(form(campaign.id, location.id, jpeg("deck")));
+
+    const deck = await buildProofDeck(campaign.id);
+    expect(deck?.filename).toMatch(/^Igazolo_.+_2026_november\.pptx$/);
+    const files = unzipSync(new Uint8Array(deck!.buffer));
+    const slides = Object.keys(files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+    expect(slides).toHaveLength(3); // cover + ceil(3 / 2)
+    const cover = strFromU8(files["ppt/slides/slide1.xml"]);
+    expect(cover).toContain("KAMPÁNYIGAZOLÓ RIPORT");
+    expect(cover).toContain("1078 Budapest, Pipacs utca 25");
+    expect(strFromU8(files["ppt/slides/slide3.xml"])).toContain("Még nincs igazolókép");
+  });
+});

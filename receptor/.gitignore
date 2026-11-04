@@ -58,3 +58,6 @@ prisma/dev.db*
 /deploy/restore-test.log
 
 .staging-demo-logins.txt
+
+# The company website (example.com) is its own repo (the company website repository), kept in this folder; published by deploy/website.sh.
+/company_website/
