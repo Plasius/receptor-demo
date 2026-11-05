@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/dates";
-import { isNightlyRestartEvent } from "@/lib/nightly-restart";
+import { buildDeviceStories } from "@/lib/device-stories";
 import {
   acceptNetworkAction,
   clearStolenAction,
@@ -297,13 +297,16 @@ function IpTable({ sessions }: { sessions: AntiTheftDevice["ipSessions"] }) {
   );
 }
 
+const TONE_DOT = { bad: "bg-red-600", warn: "bg-amber-500", info: "bg-slate-400" } as const;
+const clock = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit" });
+
+/** The tamper log as stories: a stop and the boot after it are one row, with how long it lasted and what it means. */
 function EventLog({ events, devices }: { events: AntiTheftEvent[]; devices: AntiTheftDevice[] }) {
   const [filter, setFilter] = useState("");
   const [showNightly, setShowNightly] = useState(false);
-  const nightly = events.filter((e) => isNightlyRestartEvent(e.type, e.at)).length;
-  const shown = events.filter(
-    (e) => (!filter || e.assetId === filter) && (showNightly || !isNightlyRestartEvent(e.type, e.at)),
-  );
+  const stories = buildDeviceStories(events);
+  const nightly = stories.filter((s) => s.nightly).length;
+  const shown = stories.filter((s) => (!filter || s.assetId === filter) && (showNightly || !s.nightly));
   return (
     <Card>
       <CardHeader>
@@ -319,8 +322,8 @@ function EventLog({ events, devices }: { events: AntiTheftEvent[]; devices: Anti
           </select>
         </div>
         <p className="text-xs text-muted-foreground">
-          Áramszünet vagy szabályos leállítás, bekapcsolás, USB eszköz, karbantartó PIN — csak napló, riasztás nem megy belőle. 90 napig
-          marad meg. A lejátszóalkalmazás következő frissítésétől.
+          Mi történt a képernyőkkel: áramszünet, újraindítás, internetkimaradás, USB eszköz, karbantartó PIN. Csak napló, riasztás nem megy
+          belőle; 90 napig marad meg. Budapesti idő.
         </p>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" className="size-3.5" checked={showNightly} onChange={(e) => setShowNightly(e.target.checked)} />
@@ -331,15 +334,22 @@ function EventLog({ events, devices }: { events: AntiTheftEvent[]; devices: Anti
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Még nincs esemény.</p>
         ) : (
-          <table className="w-full text-xs">
+          <table className="w-full text-sm">
             <tbody>
-              {shown.map((e) => (
-                <tr key={e.id} className="border-t">
-                  <td className="w-40 py-1 pr-3">{formatDateTime(e.at)}</td>
-                  <td className="w-32 py-1 pr-3 font-mono font-medium">{e.assetId}</td>
-                  <td className="py-1 pr-3">
-                    {e.label}
-                    {e.detail && <span className="text-muted-foreground"> · {e.detail}</span>}
+              {shown.map((s) => (
+                <tr key={s.id} className="border-t align-top" title={s.raw}>
+                  <td className="w-44 py-2 pr-3 whitespace-nowrap tabular-nums">
+                    {formatDateTime(s.from)}
+                    {s.to && <span className="text-muted-foreground"> – {clock.format(new Date(s.to))}</span>}
+                  </td>
+                  <td className="w-28 py-2 pr-3 font-mono font-medium whitespace-nowrap">{s.assetId}</td>
+                  <td className="py-2 pr-3">
+                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                      <span className={`inline-block size-2 rounded-full ${TONE_DOT[s.tone]}`} />
+                      {s.title}
+                      {s.minutes !== null && <Badge variant="outline">kb. {s.minutes} perc</Badge>}
+                    </div>
+                    {s.text && <p className="mt-0.5 text-xs text-muted-foreground">{s.text}</p>}
                   </td>
                 </tr>
               ))}
