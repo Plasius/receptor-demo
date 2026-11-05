@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import { pinState } from "./pin-state";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Download, List, Map as MapIcon } from "lucide-react";
+import { Download, Ellipsis, List, Map as MapIcon } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
 import {
   createDeviceAction,
   updateDeviceAction,
@@ -831,14 +832,9 @@ export function DevicesSection({
                             Token megjelenítése
                           </Button>
                         )}
-                        {canEdit && (
+                        {canEdit && d.status === "unregistered" && (
                           <Button variant="outline" size="sm" disabled={pending} onClick={() => handleIssue(d)}>
-                            {d.status === "unregistered" ? "Token generálása" : "Újraregisztrálás"}
-                          </Button>
-                        )}
-                        {canEdit && d.status !== "unregistered" && (
-                          <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleRevoke(d)}>
-                            Visszavonás
+                            Token generálása
                           </Button>
                         )}
                         {canSimulate && canEdit && (
@@ -862,9 +858,15 @@ export function DevicesSection({
                         <Button variant="outline" size="sm" onClick={() => setEditTarget(d)}>
                           {hu.common.edit}
                         </Button>
-                        <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleDelete(d.id)}>
-                          {hu.common.delete}
-                        </Button>
+                        {canEdit && (
+                          <DangerMenu
+                            device={d}
+                            disabled={pending}
+                            onReissue={() => handleIssue(d)}
+                            onRevoke={() => handleRevoke(d)}
+                            onDelete={() => handleDelete(d.id)}
+                          />
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -944,5 +946,65 @@ function ResolutionFields({ width, height }: { width?: number; height?: number }
         A panel fizikai felbontása, csak nyilvántartás. A képernyők mindig legfeljebb Full HD anyagot játszanak.
       </p>
     </div>
+  );
+}
+
+/**
+ * The actions that can cost a site visit — a new registration code, revoking the player's key,
+ * deleting the screen — live behind a "⋯" menu, each with its own confirmation (user, 2026-11-05).
+ */
+function DangerMenu({ device, disabled, onReissue, onRevoke, onDelete }: {
+  device: Device;
+  disabled: boolean;
+  onReissue: () => void;
+  onRevoke: () => void;
+  onDelete: () => void;
+}) {
+  const registered = device.status !== "unregistered";
+  const item = "flex cursor-default items-center rounded-md px-2.5 py-1.5 text-sm outline-none select-none data-highlighted:bg-muted";
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        disabled={disabled}
+        render={<Button variant="ghost" size="sm" title="További műveletek" aria-label="További műveletek" />}
+      >
+        <Ellipsis className="size-4" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="isolate z-50">
+          <Menu.Popup className="min-w-52 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+            {registered && (
+              <Menu.Item
+                className={item}
+                onClick={() => {
+                  if (window.confirm(`Új regisztrációs kód a(z) ${device.assetId} képernyőhöz? A futó lejátszó tovább megy, amíg vissza nem vonod.`)) onReissue();
+                }}
+              >
+                Újraregisztrálás
+              </Menu.Item>
+            )}
+            {registered && (
+              <Menu.Item
+                className={item + " text-destructive"}
+                onClick={() => {
+                  if (window.confirm(`Visszavonod a(z) ${device.assetId} hozzáférését? A képernyő azonnal nem tud többé jelentkezni, és csak helyszíni újraregisztrálással hozható vissza.`)) onRevoke();
+                }}
+              >
+                Visszavonás
+              </Menu.Item>
+            )}
+            {registered && <div className="my-1 h-px bg-border" />}
+            <Menu.Item
+              className={item + " text-destructive"}
+              onClick={() => {
+                if (window.confirm(`Törlöd a(z) ${device.assetId} eszközt? Csak akkor sikerül, ha nincs lejátszási adata.`)) onDelete();
+              }}
+            >
+              {hu.common.delete}
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
