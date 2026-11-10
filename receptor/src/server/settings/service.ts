@@ -17,6 +17,8 @@ export const SETTING_KEYS = [
   "alerts.quietFrom",
   "alerts.quietTo",
   "alerts.recipients",
+  // Offer requests from the example.com blog form (comma-separated; default sales@)
+  "offerRequest.recipients",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
