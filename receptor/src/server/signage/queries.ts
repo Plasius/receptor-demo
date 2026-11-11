@@ -597,6 +597,9 @@ export function playbackSource(m: MediaWithRenditions): PlaylistMediaSource | nu
 }
 
 /** Rows of the players' Excel export: id, address (the site's name when it has none), type. */
+/** Metres with a Hungarian decimal comma; empty when not recorded. */
+const metres = (m: number | null) => (m === null ? "" : String(Number(m.toFixed(3))).replace(".", ","));
+
 export async function playerExportRows(): Promise<string[][]> {
   const devices = await prisma.device.findMany({
     where: { theftReportedAt: null },
@@ -604,8 +607,18 @@ export async function playerExportRows(): Promise<string[][]> {
     include: { deviceType: true, location: true },
   });
   return [
-    ["Azonosító", "Cím", "Típus"],
-    ...devices.map((d) => [d.assetId, d.location.address || d.location.name, d.deviceType.name]),
+    ["Azonosító", "Cím", "Típus", "Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"],
+    ...devices.map((d) => {
+      const { latitude: lat, longitude: lng } = d.location;
+      return [
+        d.assetId,
+        d.location.address || d.location.name,
+        d.deviceType.name,
+        lat !== null && lng !== null ? `${lat}, ${lng}` : "",
+        metres(d.deviceType.widthM),
+        metres(d.deviceType.heightM),
+      ];
+    }),
   ];
 }
 

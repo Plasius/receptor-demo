@@ -32,6 +32,8 @@ type DeviceType = {
   description: string | null;
   allowedFormats: string;
   maxDurationSec: number | null;
+  widthM: number | null;
+  heightM: number | null;
 };
 
 function DeviceTypeForm({
@@ -67,6 +69,17 @@ function DeviceTypeForm({
           defaultValue={deviceType?.maxDurationSec ?? undefined}
         />
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="widthMRaw">Kijelzőfelület szélessége (m)</Label>
+          <Input id="widthMRaw" name="widthMRaw" inputMode="decimal" defaultValue={deviceType?.widthM != null ? String(deviceType.widthM).replace(".", ",") : ""} placeholder="pl. 0,705" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="heightMRaw">Kijelzőfelület magassága (m)</Label>
+          <Input id="heightMRaw" name="heightMRaw" inputMode="decimal" defaultValue={deviceType?.heightM != null ? String(deviceType.heightM).replace(".", ",") : ""} placeholder="pl. 1,235" />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">A kijelzőfelület valós mérete méterben (a Lejátszók Excel-exportjába kerül), nem a felbontás.</p>
       <DialogFooter>
         <Button type="submit" disabled={pending}>
           {deviceType ? hu.common.save : hu.common.create}
@@ -127,6 +140,7 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
               <TableHead>{hu.common.description}</TableHead>
               <TableHead>Formátumok</TableHead>
               <TableHead>Max. hossz</TableHead>
+              <TableHead>Méret (sz × m)</TableHead>
               <TableHead className="text-right">{hu.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
@@ -137,6 +151,7 @@ export function DeviceTypesSection({ deviceTypes }: { deviceTypes: DeviceType[] 
                 <TableCell>{dt.description ?? "—"}</TableCell>
                 <TableCell className="font-mono text-xs">{dt.allowedFormats}</TableCell>
                 <TableCell>{dt.maxDurationSec ? `${dt.maxDurationSec} mp` : "—"}</TableCell>
+                <TableCell>{dt.widthM && dt.heightM ? `${String(dt.widthM).replace(".", ",")} × ${String(dt.heightM).replace(".", ",")} m` : "—"}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1.5">
                     <Button variant="outline" size="sm" onClick={() => setEditTarget(dt)}>

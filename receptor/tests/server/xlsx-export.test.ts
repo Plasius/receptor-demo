@@ -22,9 +22,25 @@ describe("playerExportRows", () => {
     const b = await createTestDevice({ locationId: noAddress.id, deviceTypeId: type.id });
 
     const rows = await playerExportRows();
-    expect(rows[0]).toEqual(["Azonosító", "Cím", "Típus"]);
-    expect(rows.find((r) => r[0] === a.assetId)).toEqual([a.assetId, "1011 Budapest, Alma utca 1.", type.name]);
-    expect(rows.find((r) => r[0] === b.assetId)).toEqual([b.assetId, noAddress.name, type.name]);
+    expect(rows[0].slice(0, 3)).toEqual(["Azonosító", "Cím", "Típus"]);
+    expect(rows.find((r) => r[0] === a.assetId)!.slice(0, 3)).toEqual([a.assetId, "1011 Budapest, Alma utca 1.", type.name]);
+    expect(rows.find((r) => r[0] === b.assetId)!.slice(0, 3)).toEqual([b.assetId, noAddress.name, type.name]);
+  });
+});
+
+describe("playerExportRows coordinates and size", () => {
+  it("gives the site's coordinates and the device type's display surface in metres", async () => {
+    const network = await createTestNetwork();
+    const location = await createTestLocation(network.id, "active");
+    await prisma.location.update({ where: { id: location.id }, data: { latitude: 47.4807557, longitude: 19.0607484 } });
+    const type = await createTestDeviceType();
+    await prisma.deviceType.update({ where: { id: type.id }, data: { widthM: 0.705, heightM: 1.235 } });
+    const d = await createTestDevice({ locationId: location.id, deviceTypeId: type.id });
+    const bare = await createTestDevice({ locationId: location.id, deviceTypeId: (await createTestDeviceType()).id });
+    const rows = await playerExportRows();
+    expect(rows[0].slice(3)).toEqual(["Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"]);
+    expect(rows.find((r) => r[0] === d.assetId)!.slice(3)).toEqual(["47.4807557, 19.0607484", "0,705", "1,235"]);
+    expect(rows.find((r) => r[0] === bare.assetId)!.slice(4)).toEqual(["", ""]);
   });
 });
 

@@ -36,7 +36,15 @@ export const deviceTypeSchema = z.object({
   description: z.string().optional().default(""),
   allowedFormats: z.string().min(1, "Adjon meg legalább egy formátumot (pl. mp4)."),
   maxDurationSecRaw: z.string().optional().default(""),
+  widthMRaw: z.string().optional().default("").refine((v) => v.trim() === "" || (Number(v.replace(",", ".")) > 0 && Number(v.replace(",", ".")) < 10), "A szélesség méterben, pl. 0,705."),
+  heightMRaw: z.string().optional().default("").refine((v) => v.trim() === "" || (Number(v.replace(",", ".")) > 0 && Number(v.replace(",", ".")) < 10), "A magasság méterben, pl. 1,235."),
 });
+
+/** "0,705" / "0.705" / "" → 0.705 / null */
+export function metresOrNull(raw: string): number | null {
+  const t = raw.trim().replace(",", ".");
+  return t === "" ? null : Number(t);
+}
 
 export const deviceSchema = z
   .object({

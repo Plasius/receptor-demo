@@ -9,6 +9,7 @@ import {
   networkSchema,
   locationSchema,
   deviceTypeSchema,
+  metresOrNull,
   deviceSchema,
   clientSchema,
 } from "@/server/masterdata/schemas";
@@ -207,9 +208,9 @@ export async function createDeviceTypeAction(formData: FormData): Promise<Action
   const existing = await prisma.deviceType.findUnique({ where: { name: parsed.data.name } });
   if (existing) return { ok: false, error: "Már létezik ilyen nevű eszköztípus." };
 
-  const { maxDurationSecRaw, ...rest } = parsed.data;
+  const { maxDurationSecRaw, widthMRaw, heightMRaw, ...rest } = parsed.data;
   const deviceType = await prisma.deviceType.create({
-    data: { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null },
+    data: { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null, widthM: metresOrNull(widthMRaw), heightM: metresOrNull(heightMRaw) },
   });
   await writeAuditLog({ userId: actor.id, action: "create", entityType: "DeviceType", entityId: deviceType.id });
   revalidateMasterData();
@@ -228,8 +229,13 @@ export async function updateDeviceTypeAction(id: string, formData: FormData): Pr
   const duplicate = await prisma.deviceType.findUnique({ where: { name: parsed.data.name } });
   if (duplicate && duplicate.id !== id) return { ok: false, error: "Már létezik ilyen nevű eszköztípus." };
 
-  const { maxDurationSecRaw, ...rest } = parsed.data;
-  const data = { ...rest, maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null };
+  const { maxDurationSecRaw, widthMRaw, heightMRaw, ...rest } = parsed.data;
+  const data = {
+    ...rest,
+    maxDurationSec: maxDurationSecRaw ? Number(maxDurationSecRaw) : null,
+    widthM: metresOrNull(widthMRaw),
+    heightM: metresOrNull(heightMRaw),
+  };
   await prisma.deviceType.update({ where: { id }, data });
   await writeAuditLog({
     userId: actor.id,

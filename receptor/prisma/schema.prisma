@@ -484,6 +484,10 @@ model DeviceType {
   description    String?
   allowedFormats String   @default("mp4")
   maxDurationSec Int?
+  /// Physical size of the display surface in metres (entered on Eszköztípusok), for the
+  /// Lejátszók Excel export. Not the resolution: that only gives the picture's aspect.
+  widthM         Float?
+  heightM        Float?
   createdAt      DateTime @default(now())
 
   devices Device[]
