@@ -22,9 +22,13 @@ describe("playerExportRows", () => {
     const b = await createTestDevice({ locationId: noAddress.id, deviceTypeId: type.id });
 
     const rows = await playerExportRows();
-    expect(rows[0].slice(0, 3)).toEqual(["Azonosító", "Cím", "Típus"]);
-    expect(rows.find((r) => r[0] === a.assetId)!.slice(0, 3)).toEqual([a.assetId, "1011 Budapest, Alma utca 1.", type.name]);
-    expect(rows.find((r) => r[0] === b.assetId)!.slice(0, 3)).toEqual([b.assetId, noAddress.name, type.name]);
+    expect(rows[0].slice(0, 5)).toEqual(["Sorszám", "Azonosító", "Cím", "Típus", "Formátum"]);
+    await prisma.device.update({ where: { id: a.id }, data: { listNumber: 12 } });
+    const again = await playerExportRows();
+    expect(again.find((r) => r[1] === a.assetId)![0]).toBe("12");
+    expect(again.find((r) => r[1] === b.assetId)![0]).toBe("");
+    expect(rows.find((r) => r[1] === a.assetId)!.slice(1, 4)).toEqual([a.assetId, "1011 Budapest, Alma utca 1.", type.name]);
+    expect(rows.find((r) => r[1] === b.assetId)!.slice(1, 4)).toEqual([b.assetId, noAddress.name, type.name]);
   });
 });
 
@@ -36,11 +40,12 @@ describe("playerExportRows coordinates and size", () => {
     const type = await createTestDeviceType();
     await prisma.deviceType.update({ where: { id: type.id }, data: { widthM: 0.705, heightM: 1.235 } });
     const d = await createTestDevice({ locationId: location.id, deviceTypeId: type.id });
+    await prisma.device.update({ where: { id: d.id }, data: { resolutionWidth: 2160, resolutionHeight: 3840 } });
     const bare = await createTestDevice({ locationId: location.id, deviceTypeId: (await createTestDeviceType()).id });
     const rows = await playerExportRows();
-    expect(rows[0].slice(3)).toEqual(["Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"]);
-    expect(rows.find((r) => r[0] === d.assetId)!.slice(3)).toEqual(["47.4807557, 19.0607484", "0,705", "1,235"]);
-    expect(rows.find((r) => r[0] === bare.assetId)!.slice(4)).toEqual(["", ""]);
+    expect(rows[0].slice(5)).toEqual(["Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"]);
+    expect(rows.find((r) => r[1] === d.assetId)!.slice(4)).toEqual(["álló", "47.4808, 19.0375", "0,705", "1,235"]);
+    expect(rows.find((r) => r[1] === bare.assetId)!.slice(6)).toEqual(["", ""]);
   });
 });
 

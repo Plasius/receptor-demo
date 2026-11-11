@@ -53,6 +53,7 @@ export const deviceSchema = z
     deviceTypeId: z.string().min(1, "Válasszon eszköztípust."),
     resolutionWidth: z.coerce.number().int().min(1, "Kötelező mező."),
     resolutionHeight: z.coerce.number().int().min(1, "Kötelező mező."),
+    listNumberRaw: z.string().optional().default("").refine((v) => v.trim() === "" || /^\d{1,5}$/.test(v.trim()), "A sorszám pozitív egész szám."),
     active: z.boolean(),
     // Opcionális törzsadat (a képernyőt az azonosítója és a regisztrációs kód azonosítja).
     warrantyUntilRaw: z.string().optional().default(""),
@@ -66,6 +67,7 @@ export const deviceSchema = z
     deviceTypeId: v.deviceTypeId,
     resolutionWidth: v.resolutionWidth,
     resolutionHeight: v.resolutionHeight,
+    listNumber: v.listNumberRaw.trim() ? Number(v.listNumberRaw.trim()) : null,
     active: v.active,
     warrantyUntil: v.warrantyUntilRaw ? toDateOnly(v.warrantyUntilRaw) : null,
     playerIdentifier: v.playerIdentifier || null,

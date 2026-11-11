@@ -607,14 +607,18 @@ export async function playerExportRows(): Promise<string[][]> {
     include: { deviceType: true, location: true },
   });
   return [
-    ["Azonosító", "Cím", "Típus", "Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"],
+    ["Sorszám", "Azonosító", "Cím", "Típus", "Formátum", "Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"],
     ...devices.map((d) => {
       const { latitude: lat, longitude: lng } = d.location;
       return [
+        d.listNumber === null ? "" : String(d.listNumber),
         d.assetId,
         d.location.address || d.location.name,
         d.deviceType.name,
-        lat !== null && lng !== null ? `${lat}, ${lng}` : "",
+        // Portrait or landscape from the panel's pixel shape (all Demo Box screens are portrait).
+        d.resolutionHeight > d.resolutionWidth ? "álló" : "fekvő",
+        // 4 decimals, as in the sales address list (the source of truth for coordinates since 2026-11-11).
+        lat !== null && lng !== null ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : "",
         metres(d.deviceType.widthM),
         metres(d.deviceType.heightM),
       ];

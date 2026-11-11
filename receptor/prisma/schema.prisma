@@ -517,6 +517,9 @@ model Device {
   deviceType       DeviceType @relation(fields: [deviceTypeId], references: [id], onDelete: Restrict)
   resolutionWidth  Int
   resolutionHeight Int
+  /// The screen's fixed number in the sales address list („Sorszám”, e.g. DEMO 06 1 = 1); editable on
+  /// Lejátszók, shown first in the Excel export. Not a running count.
+  listNumber       Int?
   active           Boolean    @default(true)
 
   warrantyUntil    DateTime?

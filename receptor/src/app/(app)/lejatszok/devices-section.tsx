@@ -69,6 +69,7 @@ export type Device = {
   deviceTypeName: string;
   resolutionWidth: number;
   resolutionHeight: number;
+  listNumber: number | null;
   active: boolean;
   warrantyUntil: string | null;
   playerIdentifier: string | null;
@@ -162,6 +163,10 @@ function DeviceForm({
       <div className="space-y-2">
         <Label htmlFor="assetId">Azonosító</Label>
         <Input id="assetId" name="assetId" defaultValue={device?.assetId} placeholder="pl. VBX-NYUG-01" required />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="listNumberRaw">Sorszám (értékesítési címlista)</Label>
+        <Input id="listNumberRaw" name="listNumberRaw" inputMode="numeric" defaultValue={device?.listNumber ?? ""} placeholder="pl. 12" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="locationId">{hu.location.singular}</Label>

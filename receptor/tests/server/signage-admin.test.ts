@@ -93,7 +93,7 @@ describe("listPlayers", () => {
     const ids = (await listPlayers()).map((p) => p.id);
     expect(ids).toContain(kept.id);
     expect(ids).not.toContain(stolen.id);
-    const exported = (await playerExportRows()).map((r) => r[0]);
+    const exported = (await playerExportRows()).map((r) => r[1]);
     expect(exported).toContain(kept.assetId);
     expect(exported).not.toContain(stolen.assetId);
   });

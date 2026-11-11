@@ -34,6 +34,7 @@ export async function loadDeviceRows() {
       deviceTypeId: d.deviceTypeId,
       deviceTypeName: d.deviceType.name,
       resolutionWidth: d.resolutionWidth,
+      listNumber: d.listNumber,
       resolutionHeight: d.resolutionHeight,
       active: d.active,
       warrantyUntil: d.warrantyUntil ? d.warrantyUntil.toISOString().slice(0, 10) : null,
