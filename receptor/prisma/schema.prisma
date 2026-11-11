@@ -604,6 +604,7 @@ model Device {
   updatedAt DateTime @updatedAt
 
   screenshot    DeviceScreenshot?
+  playbackChecks DevicePlaybackCheck[]
   capex         DeviceCapex[]
   playLogs      PlayLog[]
   bandwidthLogs DeviceBandwidthLog[]
@@ -1382,4 +1383,35 @@ model ExtractionRun {
   completedAt  DateTime?
 
   @@index([documentId])
+}
+
+/// Playback check after a screen comes back from a power loss / freeze or an
+/// internet outage (user decision 2026-11-11): at most two filmstrip screenshots;
+/// if neither moves (or both are black) and they match, one automatic reboot plus
+/// mail and push. See src/server/signage/playback-check.ts.
+model DevicePlaybackCheck {
+  id          String    @id @default(cuid())
+  deviceId    String
+  device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  /// power_loss | outage | back_online
+  reason      String
+  createdAt   DateTime  @default(now())
+  shot1RequestId String?
+  shot1RequestedAt DateTime?
+  shot1At     DateTime?
+  /// moving | still | black
+  shot1Verdict String?
+  shot1Bytes  Bytes?
+  shot2RequestId String?
+  shot2RequestedAt DateTime?
+  shot2At     DateTime?
+  shot2Verdict String?
+  /// playing | rebooted | inconclusive | no_screenshot | skipped
+  result      String?
+  detail      String?
+  rebootAt    DateTime?
+  finishedAt  DateTime?
+
+  @@index([deviceId, createdAt])
+  @@index([finishedAt])
 }

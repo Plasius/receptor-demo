@@ -9,6 +9,7 @@ import { purgeUptimeHistory } from "@/server/signage/uptime";
 import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/anti-theft";
 import { refreshAsnDatabase } from "@/server/signage/asn";
 import { checkPlaybackErrors } from "@/server/signage/playback-alerts";
+import { purgePlaybackChecks, runPlaybackChecks } from "@/server/signage/playback-check";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
 import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
 import { syncProofPhotosToDrive } from "@/server/proof-photos/drive";
@@ -147,6 +148,14 @@ export function startScheduler(): void {
   });
   cron.schedule("2-59/5 * * * *", () => {
     checkPlaybackErrors().catch((e) => logger.error({ err: e }, "hibás lejátszás ellenőrzési hiba"));
+  });
+  // After a power loss / freeze / internet outage: up to two screenshots, and a
+  // reboot + mail + push if the picture does not move (user, 2026-11-11).
+  cron.schedule("30 * * * * *", () => {
+    runPlaybackChecks().catch((e) => logger.error({ err: e }, "lejátszás-ellenőrzés hiba"));
+  });
+  cron.schedule("29 3 * * *", () => {
+    purgePlaybackChecks().catch((e) => logger.error({ err: e }, "lejátszás-ellenőrzés takarítási hiba"));
   });
   cron.schedule("23 * * * *", () => {
     purgeAntiTheftHistory().catch((e) => logger.error({ err: e }, "lopásvédelem: takarítási hiba"));
