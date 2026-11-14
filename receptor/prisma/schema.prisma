@@ -558,6 +558,9 @@ model Device {
   lastScreenOn         Boolean?
   lastNetworkType      String?
   lastPlaybackError    String?
+  /// Since when the player has kept reporting a playback error without a clean stretch (the
+  /// player clears it after a clean hour). Only an error older than 2 h counts as a problem.
+  playbackErrorSince   DateTime?
 
   // ── Signage player: on-demand screenshot ──────────────────────────────
   /// Pending capture command. Set by an operator, handed to the device in the

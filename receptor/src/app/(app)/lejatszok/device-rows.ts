@@ -56,6 +56,7 @@ export async function loadDeviceRows() {
       uptimeSec: runtime.uptimeSec,
       networkType: runtime.networkType,
       lastPlaybackError: runtime.lastPlaybackError,
+      playbackErrorPersistent: runtime.playbackErrorPersistent,
       hasPendingRegistrationToken: runtime.hasPendingRegistrationToken,
       registrationTokenExpiresAt: runtime.registrationTokenExpiresAt
         ? runtime.registrationTokenExpiresAt.toISOString()

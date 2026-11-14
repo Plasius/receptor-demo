@@ -6,6 +6,7 @@ import { sendMail } from "@/server/mail/send";
 import { sendPush } from "@/server/push/send";
 import { getAlertSettings, inQuietHours } from "@/server/signage/anti-theft";
 import { LOG_REQUEST_TTL_MS } from "@/server/signage/player-log";
+import { PERSISTENT_PLAYBACK_ERROR_MS } from "@/lib/playback-error";
 
 /**
  * Failing-screen alert (user decision 2026-10-31): an hour with at least 5 % of
@@ -144,6 +145,7 @@ export async function checkPlaybackErrors(now = new Date()): Promise<void> {
   }
 
   await autoRecover(now, settings.recipients);
+  await checkPersistentPlaybackErrors(now, settings.recipients);
 
   if (inQuietHours(now, settings.quietFrom, settings.quietTo)) return;
   const pending = await prisma.deviceAlert.findMany({
@@ -161,5 +163,56 @@ export async function checkPlaybackErrors(now = new Date()): Promise<void> {
     );
     const pushed = await sendPush({ title: `Hibás lejátszás: ${label}`, body: text, url: "/telefon", tag: `playback-${a.deviceId}` });
     if (sent || pushed > 0) await prisma.deviceAlert.update({ where: { id: a.id }, data: { mailedAt: now } });
+  }
+}
+
+/**
+ * A screen that keeps reporting a playback error for 2 hours while online (user, 2026-11-14):
+ * one mail + push, and a „Rendben” one when the player clears it. A single short stall never
+ * gets here, because the player clears its error after a clean hour.
+ */
+export async function checkPersistentPlaybackErrors(now: Date, recipients: string[]): Promise<void> {
+  const since = new Date(now.getTime() - PERSISTENT_PLAYBACK_ERROR_MS);
+  const failing = await prisma.device.findMany({
+    where: {
+      active: true,
+      theftReportedAt: null,
+      lastPlaybackError: { not: null },
+      playbackErrorSince: { lte: since },
+      lastSeenAt: { gte: new Date(now.getTime() - ONLINE_WITHIN_MS) },
+    },
+    include: { location: true },
+  });
+  const open = await prisma.deviceAlert.findMany({
+    where: { kind: "playback_error_persistent", closedAt: null },
+    include: { device: { include: { location: true } } },
+  });
+  const openIds = new Set(open.map((a) => a.deviceId));
+
+  for (const d of failing) {
+    if (openIds.has(d.id)) continue;
+    const a = await prisma.deviceAlert.create({
+      data: { deviceId: d.id, kind: "playback_error_persistent", openedAt: now, silentSince: d.playbackErrorSince },
+    });
+    const label = `${d.assetId} · ${d.location.name}`;
+    const text = `2 órája folyamatosan lejátszási hibát jelez (${d.playbackErrorSince ? timeFmt.format(d.playbackErrorSince) : "?"} óta): ${d.lastPlaybackError}`;
+    const sent = await sendMail(
+      { to: recipients, subject: `Tartós lejátszási hiba: ${label}`, text: `${label}: ${text}\nNézz rá képernyőképpel. Ha rendbe jön, külön e-mailt kapsz.\n${url()}` },
+      { type: "DeviceAlert", id: a.id },
+    );
+    const pushed = await sendPush({ title: `Tartós lejátszási hiba: ${label}`, body: text, url: "/telefon", tag: `persistent-${d.id}` });
+    if (sent || pushed > 0) await prisma.deviceAlert.update({ where: { id: a.id }, data: { mailedAt: now } });
+  }
+
+  const stillFailing = new Set(failing.map((d) => d.id));
+  for (const a of open) {
+    if (stillFailing.has(a.deviceId) || a.device.lastPlaybackError) continue;
+    await prisma.deviceAlert.update({ where: { id: a.id }, data: { closedAt: now, resolution: "recovered" } });
+    if (a.mailedAt) {
+      const label = `${a.device.assetId} · ${a.device.location.name}`;
+      const text = "A képernyő már nem jelez lejátszási hibát.";
+      await sendMail({ to: recipients, subject: `Rendben: ${label}`, text: `${label}: ${text}\n${url()}` }, { type: "DeviceAlert", id: a.id });
+      await sendPush({ title: `Rendben: ${label}`, body: text, url: "/telefon", tag: `persistent-${a.deviceId}` });
+    }
   }
 }

@@ -89,6 +89,8 @@ export type Device = {
   uptimeSec: number | null;
   networkType: string | null;
   lastPlaybackError: string | null;
+  /** Reported without a break for ≥ 2 h: only then is it a problem (banner, red, sort order). */
+  playbackErrorPersistent: boolean;
   hasPendingRegistrationToken: boolean;
   registrationTokenExpiresAt: string | null;
   bandwidthLast7DaysBytes: number;
@@ -514,7 +516,7 @@ export function ScreenshotDialog({ device, canEdit }: { device: Device; canEdit:
 /** Sort order of the list: 0 = worst. Equal ranks keep their order (by asset id). */
 function problemRank(d: Device): number {
   if (d.status === "offline") return 0;
-  if (d.lastPlaybackError) return 1;
+  if (d.playbackErrorPersistent) return 1;
   if (d.playlistUpToDate === false) return 2;
   if (d.clockDriftWarning || d.rebootExpiredAt) return 3;
   if (d.status === "unregistered") return 4;
@@ -616,7 +618,7 @@ export function DevicesSection({
     });
   }
 
-  const withErrors = devices.filter((d) => d.lastPlaybackError);
+  const withErrors = devices.filter((d) => d.playbackErrorPersistent);
   // Anything red comes first, so nobody has to scroll to find it.
   const problemsFirst = [...devices].sort((a, b) => problemRank(a) - problemRank(b));
 
@@ -632,7 +634,7 @@ export function DevicesSection({
             )}
             {withErrors.length > 0 && (
               <p className="font-medium text-destructive">
-                {withErrors.length} képernyőn lejátszási hiba: {withErrors.map((d) => d.assetId).join(", ")}
+                {withErrors.length} képernyőn 2 órája tartó lejátszási hiba: {withErrors.map((d) => d.assetId).join(", ")}
               </p>
             )}
             {stale.length > 0 && (
@@ -824,7 +826,12 @@ export function DevicesSection({
                         )}
                       </p>
                       {d.networkType && <p>{d.networkType}</p>}
-                      {d.lastPlaybackError && <p className="text-destructive">{d.lastPlaybackError}</p>}
+                      {d.lastPlaybackError &&
+                        (d.playbackErrorPersistent ? (
+                          <p className="text-destructive">{d.lastPlaybackError}</p>
+                        ) : (
+                          <p className="text-muted-foreground">Rövid lejátszási hiba (nem tartós): {d.lastPlaybackError}</p>
+                        ))}
                     </TableCell>
                     <TableCell className="text-xs">
                       <p>7 nap: {bandwidth(d.bandwidthLast7DaysBytes)}</p>

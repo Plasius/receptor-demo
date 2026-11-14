@@ -208,6 +208,18 @@ describe("GET /api/player/playlist", () => {
 });
 
 describe("POST /api/player/heartbeat", () => {
+  it("remembers since when a playback error has been reported, and forgets it once cleared", async () => {
+    const { secret, device } = await registeredDevice();
+    const since = async () => (await prisma.device.findUniqueOrThrow({ where: { id: device.id } })).playbackErrorSince;
+    await heartbeat(post(`${BASE}/heartbeat`, { lastPlaybackError: "NOTHING_RENDERED: slot 0" }, secret));
+    const first = await since();
+    expect(first).not.toBeNull();
+    await heartbeat(post(`${BASE}/heartbeat`, { lastPlaybackError: "NOTHING_RENDERED: slot 1" }, secret));
+    expect((await since())?.getTime()).toBe(first!.getTime());
+    await heartbeat(post(`${BASE}/heartbeat`, { lastPlaybackError: null }, secret));
+    expect(await since()).toBeNull();
+  });
+
   it("records the uptime block for the history (and nothing about credentials)", async () => {
     const { secret, device } = await registeredDevice();
     const before = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });

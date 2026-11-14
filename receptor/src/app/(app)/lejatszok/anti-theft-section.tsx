@@ -59,7 +59,7 @@ export type AntiTheftView = {
 };
 
 const KIND_LABEL: Record<string, string> = {
-  playback_errors: "Hibás lejátszás", offline: "Nem jelentkezik", foreign_network: "Idegen hálózat" };
+  playback_errors: "Hibás lejátszás", playback_error_persistent: "Tartós lejátszási hiba", offline: "Nem jelentkezik", foreign_network: "Idegen hálózat" };
 const RESOLUTION_LABEL: Record<string, string> = {
   recovered: "rendbe jött", back_online: "Újra él", accepted: "Elfogadva", theft: "Lopásként jelölve" };
 
@@ -112,7 +112,7 @@ export function AntiTheftSection({ view, canEdit, canSettings }: { view: AntiThe
                         Elfogad
                       </Button>
                     )}
-                    {a.kind !== "playback_errors" && (
+                    {a.kind !== "playback_errors" && a.kind !== "playback_error_persistent" && (
                       <Button size="sm" variant="destructive" disabled={pending} onClick={() => markStolen(a)}>
                         Lopás
                       </Button>

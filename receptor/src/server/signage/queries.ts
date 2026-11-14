@@ -1,4 +1,5 @@
 import "server-only";
+import { isPersistentPlaybackError } from "@/lib/playback-error";
 import { createHash } from "node:crypto";
 import { prisma } from "@/server/db/client";
 import { monthRange } from "@/lib/dates";
@@ -783,6 +784,8 @@ export type PlayerRow = {
   screenOn: boolean | null;
   networkType: string | null;
   lastPlaybackError: string | null;
+  /** The error has been reported without a break for ≥ 2 h (src/lib/playback-error.ts). */
+  playbackErrorPersistent: boolean;
   hasPendingRegistrationToken: boolean;
   registrationTokenExpiresAt: Date | null;
   /** Volume the player last reported (0–100), null until a v67+ player reports it. */
@@ -859,6 +862,7 @@ export async function listPlayers(now: Date = new Date()): Promise<PlayerRow[]> 
       screenOn: d.lastScreenOn,
       networkType: d.lastNetworkType,
       lastPlaybackError: d.lastPlaybackError,
+      playbackErrorPersistent: !!d.lastPlaybackError && isPersistentPlaybackError(d.playbackErrorSince, now),
       hasPendingRegistrationToken: Boolean(d.registrationToken && !d.registrationTokenUsedAt),
       registrationTokenExpiresAt: d.registrationTokenExpiresAt,
       audioPercent: d.audioPercent,

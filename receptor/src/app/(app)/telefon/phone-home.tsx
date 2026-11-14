@@ -91,14 +91,14 @@ export function PhoneHome({
         .sort(
           (a, b) =>
             ORDER[a.state] - ORDER[b.state] ||
-            Number(Boolean(b.d.lastPlaybackError)) - Number(Boolean(a.d.lastPlaybackError)) ||
+            Number(b.d.playbackErrorPersistent) - Number(a.d.playbackErrorPersistent) ||
             a.d.assetId.localeCompare(b.d.assetId),
         ),
     [registered],
   );
   // A playback error counts as a problem even when the screen is online and up to date
   // (DEMO-07-1, 2026-10-30: online, "naprakész", but black on every video slot).
-  const problems = rows.filter((r) => r.state !== "ok" || r.d.lastPlaybackError);
+  const problems = rows.filter((r) => r.state !== "ok" || r.d.playbackErrorPersistent);
   const shown = onlyProblems ? problems : rows;
 
   return (
@@ -123,7 +123,7 @@ export function PhoneHome({
               <Card className={cn("border-l-4", a.kind === "foreign_network" ? "border-l-red-600" : "border-l-amber-500")}>
                 <CardContent className="py-3 text-sm">
                   <p className="font-semibold">
-                    {a.kind === "foreign_network" ? "Lopásgyanú" : a.kind === "playback_errors" ? "Hibás lejátszás" : "Nem jelentkezik"}: {a.assetId}
+                    {a.kind === "foreign_network" ? "Lopásgyanú" : a.kind === "playback_errors" ? "Hibás lejátszás" : a.kind === "playback_error_persistent" ? "Tartós lejátszási hiba" : "Nem jelentkezik"}: {a.assetId}
                   </p>
                   <p className="text-muted-foreground">
                     {a.locationName} · {formatDateTime(a.since)} óta
@@ -164,9 +164,9 @@ export function PhoneHome({
                   <p>{ago(d.lastSeenAt, now)}</p>
                 </div>
               </div>
-              {d.lastPlaybackError && (
+              {d.playbackErrorPersistent && (
                 <p className="text-xs font-medium break-all text-destructive">
-                  Lejátszási hiba: {d.lastPlaybackError} — nézz rá képernyőképpel
+                  Lejátszási hiba (2 órája tart): {d.lastPlaybackError} — nézz rá képernyőképpel
                 </p>
               )}
               <p className="text-xs text-muted-foreground">

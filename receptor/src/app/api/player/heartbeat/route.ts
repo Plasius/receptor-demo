@@ -68,11 +68,17 @@ export async function POST(req: Request) {
       lastScreenOn: h.screenOn ?? undefined,
       lastNetworkType: h.networkType ?? undefined,
       lastPlaybackError: h.lastPlaybackError ?? null,
+      // A cleared error ends the stretch; a new one starts it (set below, only when not running yet).
+      ...(h.lastPlaybackError ? {} : { playbackErrorSince: null }),
       audioPercent: h.audioPercent ?? undefined,
       brightnessPercent: h.brightnessPercent ?? undefined,
       lastConnectivityRebootAt: h.connectivityRebootAt ? new Date(h.connectivityRebootAt) : undefined,
     },
   });
+
+  if (h.lastPlaybackError) {
+    await prisma.device.updateMany({ where: { id: device.id, playbackErrorSince: null }, data: { playbackErrorSince: now } });
+  }
 
   // Uptime history (Lejátszók): this 5-minute block had a heartbeat.
   await recordHeartbeat(device.id, now);
