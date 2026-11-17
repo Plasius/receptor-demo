@@ -64,3 +64,4 @@ prisma/dev.db*
 
 # One-off client decks made in chat (e.g. the Helyszínlista), not part of the app.
 /*.pptx
+/*.pdf
