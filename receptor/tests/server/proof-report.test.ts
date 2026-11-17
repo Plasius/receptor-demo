@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { prisma } from "@/server/db/client";
 import { campaignProofData, splitAddress } from "@/server/signage/proof-report-data";
 import { buildProofDocx } from "@/server/signage/proof-report-docx";
+import { buildProofPdf } from "@/server/signage/proof-report-pdf";
 import { createTestBooking, createTestClient, createTestDevice, createTestDeviceType, createTestLocation, createTestNetwork } from "./fixtures";
 
 const H = 3_600_000;
@@ -49,5 +50,9 @@ describe("client proof of play", () => {
     expect(xml).toContain("Alma utca 1. (1011)");
     expect(xml).toContain("2 880");
     expect(Object.keys(files).some((f) => f.startsWith("word/media/"))).toBe(true);
+
+    const pdf = await buildProofPdf(d);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.length).toBeGreaterThan(10_000); // logo + fonts embedded
   });
 });

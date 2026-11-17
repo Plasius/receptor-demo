@@ -81,11 +81,9 @@ type CampaignRow = {
 function DeliveryCell({
   delivery,
   campaignId,
-  period,
 }: {
   delivery: CampaignRow["delivery"];
   campaignId: string;
-  period: string;
 }) {
   if (!delivery || delivery.expectedPlays === 0) {
     return <span className="text-xs text-muted-foreground">—</span>;
@@ -98,16 +96,15 @@ function DeliveryCell({
         {delivery.deliveredPlays.toLocaleString("hu-HU")} / {delivery.expectedPlays.toLocaleString("hu-HU")}
       </p>
       {delivery.belowGuarantee && <Badge variant="destructive">{hu.signage.belowGuarantee}</Badge>}
-      {/* The report reads persisted aggregates, so it only exists once the
-          daily aggregation job has run for the period. */}
+      {/* Client proof of play for the whole campaign, by site: PDF and an editable Word copy. */}
       <a
         className="inline-flex items-center gap-1 underline"
-        href={`/api/proof-of-play/${campaignId}/${period}/pdf`}
+        href={`/api/campaigns/${campaignId}/proof-of-play?format=pdf`}
         target="_blank"
         rel="noreferrer"
       >
         <Download className="size-3" />
-        {hu.signage.downloadReport}
+        Lejátszási igazolás (PDF)
       </a>
       <a className="inline-flex items-center gap-1 underline" href={`/api/campaigns/${campaignId}/proof-of-play`}>
         <Download className="size-3" />
@@ -270,7 +267,6 @@ export function CampaignsList({
   bookingCtx,
   canEdit,
   canPhotograph,
-  period,
 }: {
   campaigns: CampaignRow[];
   /** Null when the viewer can't edit bookings. */
@@ -278,7 +274,6 @@ export function CampaignsList({
   canEdit: boolean;
   /** May take or delete igazolóképek (admin, operator, field staff). */
   canPhotograph: boolean;
-  period: string;
 }) {
   // Lemondva / Archivált campaigns are kept (evidence, billing history) but
   // hidden by default — they no longer play or bill.
@@ -354,7 +349,7 @@ export function CampaignsList({
                   <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
                 </TableCell>
                 <TableCell>
-                  <DeliveryCell delivery={c.delivery} campaignId={c.id} period={period} />
+                  <DeliveryCell delivery={c.delivery} campaignId={c.id} />
                 </TableCell>
                 <TableCell>
                   <div className="space-y-2">

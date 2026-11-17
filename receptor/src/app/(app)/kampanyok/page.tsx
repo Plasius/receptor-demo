@@ -137,7 +137,6 @@ export default async function KampanyokPage({
             bookingCtx={canBook ? bookingCtx : null}
             canEdit={canEdit}
             canPhotograph={can(user.role, "manageProofPhotos")}
-            period={`${monthStart.getUTCFullYear()}-${String(monthStart.getUTCMonth() + 1).padStart(2, "0")}`}
           />
         </TabsContent>
 
