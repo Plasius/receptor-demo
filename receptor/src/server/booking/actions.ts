@@ -32,9 +32,8 @@ function extractMediaSequence(formData: FormData): string[] {
   // is very likely a UI double-click, not intent, and the DB has a unique
   // constraint on (bookingId, mediaAssetId) that would otherwise reject it.
   const sequence = [...new Set(raw)];
-  // The form disables submit at zero, but this is the real gate — a slot
-  // with nothing to play is not a valid booking, it's an empty reservation.
-  if (sequence.length === 0) throw new Error("Adjon meg legalább egy kreatívot.");
+  // Empty is allowed (user, 2026-11-17): an order is booked first so the network can't be
+  // overbooked, and the creative is added later. Until then the playlist leaves the slot out.
   return sequence;
 }
 

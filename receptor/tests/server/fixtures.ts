@@ -119,7 +119,10 @@ export async function createTestBooking(params: {
   status?: string;
   mediaName?: string;
   priceMinor?: number;
+  /** Booked before the creative arrives: nothing to play, so the playlist leaves it out. */
+  withoutMedia?: boolean;
 }) {
+  const mediaAssetId = params.withoutMedia ? null : (await createTestMediaAsset()).id;
   const locationIds =
     params.locationIds ??
     (await prisma.location.findMany({ where: { networkId: params.networkId }, select: { id: true } })).map((l) => l.id);
@@ -130,6 +133,7 @@ export async function createTestBooking(params: {
     endDate: params.endDate,
     status: params.status ?? "ordered",
     priceMinor: params.priceMinor ?? 100000,
+    mediaAssetId,
     screens: { create: locationIds.map((locationId) => ({ locationId, slotIndex: params.slotIndex })) },
   };
   if (params.campaignId) {

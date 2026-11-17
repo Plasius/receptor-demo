@@ -868,6 +868,8 @@ model Campaign {
   /// Igazolókép is not needed for this campaign (ticked on Kampányok): it is
   /// left off the phone page and counts as nothing missing.
   proofPhotosNotNeeded Boolean @default(false)
+  /// When the „no creative yet, starts within 3 days” reminder went out (once per campaign).
+  noCreativeRemindedAt DateTime?
 
   /// Set on a partner's own spot (filled from the partner portal): never
   /// invoiced, not listed under Kampányok, uses only the network's partner slots.

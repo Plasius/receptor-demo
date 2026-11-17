@@ -9,6 +9,13 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-11-17 (not breaking — no direct slot without a creative):**
+
+- A campaign can now be booked before its creative arrives. Such a campaign holds its slot for
+  booking, but the playlist **leaves it out** like an unbooked slot (the loop gets shorter) instead
+  of sending a `direct` slot with `"media": null`. So a player no longer receives that case and its
+  `SOLD_SLOT_WITHOUT_CREATIVE` anomaly should not fire from Receptor's side. No player change needed.
+
 **2026-10-31 (not breaking — remote log upload):**
 
 - New heartbeat command `uploadLog { requestId }`, answered by `POST /api/player/log`. See "Commands" in §4.
@@ -306,7 +313,7 @@ programmatic slot is the one exception — it is kept even when unsold (section 
       "campaignId": null,
       "media": null
     }
-    // No "empty" slots: unbooked slots are left out of the list.
+    // No "empty" slots: unbooked slots, and campaigns booked without a creative yet, are left out.
   ]
 }
 ```

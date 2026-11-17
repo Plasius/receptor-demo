@@ -112,11 +112,24 @@ describe("buildPlaylistSlots", () => {
 
   it("keeps the reserved programmatic slot even when unsold", () => {
     const withSsp: NetworkLoop = { ...loop, programmaticSlotIndex: 5 };
-    const slots = buildPlaylistSlots(withSsp, [booking({ id: "bk1", slotIndex: 1, campaignId: null, mediaAsset: null })], NOW);
+    const slots = buildPlaylistSlots(withSsp, [booking({ id: "bk1", slotIndex: 1, campaignId: null, mediaAsset: media("m1", "h1") })], NOW);
     expect(slots.map((s) => [s.slotIndex, s.kind])).toEqual([
       [1, "direct"],
       [5, "programmatic"],
     ]);
+  });
+
+  it("leaves out a campaign booked without a creative yet, so nothing blank plays", () => {
+    const slots = buildPlaylistSlots(
+      loop,
+      [
+        booking({ id: "with", slotIndex: 0, campaignId: "c1", mediaAsset: media("m1", "h1") }),
+        booking({ id: "without", slotIndex: 3, campaignId: "c2", mediaAsset: null }),
+      ],
+      NOW,
+    );
+    expect(slots.map((s) => s.slotIndex)).toEqual([0]);
+    expect(loopDurationOf(slots)).toBe(10);
   });
 
   it("marks booked slots direct and attaches the bound media with a player URL", () => {
@@ -138,13 +151,6 @@ describe("buildPlaylistSlots", () => {
     const slot = at(buildPlaylistSlots(withSsp, bookings, NOW), 5)!;
     expect(slot.kind).toBe("direct");
     expect(slot.campaignId).toBe("bk5");
-  });
-
-  it("keeps a booking without media as a direct slot with null media, so the player can fall back", () => {
-    const bookings: PlaylistBooking[] = [booking({ id: "bk2", slotIndex: 2, campaignId: null, mediaAsset: null })];
-    const slot = at(buildPlaylistSlots(loop, bookings, NOW), 2)!;
-    expect(slot.kind).toBe("direct");
-    expect(slot.media).toBeNull();
   });
 
   it("ignores bookings pointing outside the configured slot range", () => {

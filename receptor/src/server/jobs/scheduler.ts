@@ -10,6 +10,7 @@ import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/ant
 import { refreshAsnDatabase } from "@/server/signage/asn";
 import { checkPlaybackErrors } from "@/server/signage/playback-alerts";
 import { purgePlaybackChecks, runPlaybackChecks } from "@/server/signage/playback-check";
+import { remindMissingCreatives } from "@/server/campaigns/creative-reminder";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
 import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
 import { syncProofPhotosToDrive } from "@/server/proof-photos/drive";
@@ -153,6 +154,10 @@ export function startScheduler(): void {
   // reboot + mail + push if the picture does not move (user, 2026-11-11).
   cron.schedule("30 * * * * *", () => {
     runPlaybackChecks().catch((e) => logger.error({ err: e }, "lejátszás-ellenőrzés hiba"));
+  });
+  // Campaigns booked without a creative: one reminder 3 days before the start (user, 2026-11-17).
+  cron.schedule("0 7 * * *", () => {
+    remindMissingCreatives().catch((e) => logger.error({ err: e }, "hiányzó kreatív emlékeztető hiba"));
   });
   cron.schedule("29 3 * * *", () => {
     purgePlaybackChecks().catch((e) => logger.error({ err: e }, "lejátszás-ellenőrzés takarítási hiba"));

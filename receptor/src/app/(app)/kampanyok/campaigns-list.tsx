@@ -325,6 +325,11 @@ export function CampaignsList({
                 {/* Name, client and reach in one cell, so the table fits a laptop window. */}
                 <TableCell className="min-w-[7.5rem]">
                   <div className="font-medium [overflow-wrap:anywhere]">{c.title}</div>
+                  {(c.edit.mediaSequence?.length ?? 0) === 0 && !c.edit.mediaAssetId && c.status !== "cancelled" && (
+                    <Badge variant="outline" className="mt-0.5 border-amber-500 text-amber-700 dark:text-amber-400">
+                      Nincs kreatív
+                    </Badge>
+                  )}
                   <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{c.clientName}</div>
                   <div className="text-xs text-muted-foreground">
                     {c.screenCount} képernyő · {c.networkNames.join(", ")}

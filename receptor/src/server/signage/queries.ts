@@ -225,7 +225,11 @@ function toPlaylistMedia(source: PlaylistMediaSource): PlaylistMedia {
  * mediaSequence — a required parameter, not read from the clock internally,
  * so this stays a pure function and the rotation is testable with fixed dates.
  */
-export function buildPlaylistSlots(loop: NetworkLoop, bookings: PlaylistBooking[], now: Date): PlaylistSlot[] {
+export function buildPlaylistSlots(loop: NetworkLoop, allBookings: PlaylistBooking[], now: Date): PlaylistSlot[] {
+  // A campaign booked before its creative arrived (user, 2026-11-17) holds its slot for
+  // booking purposes but has nothing to play: leave it out like an unbooked slot, so the
+  // screen never shows 10 s of nothing.
+  const bookings = allBookings.filter((b) => b.mediaSequence.length > 0 || b.mediaAsset);
   const bySlot = new Map<number, PlaylistBooking>();
   const displaced: PlaylistBooking[] = [];
   for (const b of bookings) {

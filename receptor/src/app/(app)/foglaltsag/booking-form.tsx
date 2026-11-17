@@ -85,7 +85,11 @@ function MediaSequenceEditor({
   return (
     <div className="space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        {sequence.length === 0 && <span className="text-xs text-destructive">Adjon hozzá legalább egy kreatívot.</span>}
+        {sequence.length === 0 && (
+          <span className="text-xs text-amber-700 dark:text-amber-400">
+            Még nincs kreatív: a foglalás menthető, a slot addig kimarad a lejátszásból.
+          </span>
+        )}
         {sequence.map((id, i) => (
           <Badge key={id} variant="secondary" className="gap-1">
             {i + 1}. {byId.get(id) ?? id}
@@ -183,7 +187,6 @@ export function BookingForm({
     !pending &&
     !loadingAvailability &&
     availability !== null &&
-    sequence.length > 0 &&
     screens.length > 0 &&
     !blocked &&
     !!clientId;
