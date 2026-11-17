@@ -43,7 +43,7 @@ describe("client proof of play", () => {
     expect(d.sites[0]).toMatchObject({ address: "Alma utca 1.", district: "1011", expected: 2880, delivered: 118, failed: 2 });
     expect(d.running).toBe(false);
 
-    const files = unzipSync(new Uint8Array(await buildProofDocx(d, new Date("2030-01-10T12:00:00Z"))));
+    const files = unzipSync(new Uint8Array(await buildProofDocx(d)));
     const xml = strFromU8(files["word/document.xml"]);
     expect(xml).toContain("Helyszínenkénti lejátszások");
     expect(xml).toContain("Alma utca 1. (1011)");

@@ -5,7 +5,6 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
-  Footer,
   ImageRun,
   Packer,
   Paragraph,
@@ -24,7 +23,7 @@ import type { ProofReportData } from "@/server/signage/proof-report-data";
  * The client proof-of-play document as Word (user, 2026-11-17: „downloadable for every
  * campaign, but as docx” — editable before it goes out). Same look as the „Igazoló PPT”
  * and the first Novastream PDF: navy header with the official logo, the four brand
- * accents, KPI cards, then one row per site.
+ * accents, KPI cards, then one row per site. No notes and no footer (user, 2026-11-17).
  */
 
 const NAVY = "1B1C3A";
@@ -56,9 +55,6 @@ export function periodText(first: Date, last: Date): string {
   return `${a} – ${b}`;
 }
 
-const budapestDate = (d: Date) =>
-  new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric" }).format(d);
-
 function run(text: string, o: { size?: number; bold?: boolean; color?: string; allCaps?: boolean } = {}) {
   return new TextRun({ text, font: FONT, size: (o.size ?? 9) * 2, bold: o.bold, color: o.color ?? INK, allCaps: o.allCaps });
 }
@@ -88,7 +84,7 @@ function cell(children: Paragraph[], o: { width: number; fill?: string; left?: s
   });
 }
 
-export async function buildProofDocx(d: ProofReportData, now: Date = new Date()): Promise<Buffer> {
+export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
   const logo = await readFile(path.join(process.cwd(), "public", "brand", "logo-on-dark.png"));
   const period = periodText(d.firstDay, d.lastDay);
   const ratio = d.expected > 0 ? d.delivered / d.expected : 0;
@@ -222,16 +218,6 @@ export async function buildProofDocx(d: ProofReportData, now: Date = new Date())
     rows: [headRow, ...siteRows, totalRow],
   });
 
-  // ── Notes ───────────────────────────────────────────────────────────────
-  const notes = [
-    `Vállalt minimum: napi ${thousands(d.minPerDay)} lejátszás képernyőnként (${spot}), a kampány ${d.days} napjára ${thousands(d.sites[0]?.expected ?? 0)} helyszínenként. Ha a loopban kevesebb hirdetés fut, a loop rövidebb, és a spot ennél gyakrabban jelenik meg — ezért lehet a teljesítés 100% felett.`,
-    "Lejátszva: a képernyők által óránként jelentett, sikeres lejátszások száma; a hibásan lejátszottak nincsenek benne. A kijelzők a nap 24 órájában működnek, budapesti idő szerint.",
-    ...d.sites
-      .filter((s) => s.startedLate)
-      .map((s) => `A ${s.address} helyszín ${budapestDate(s.startedLate!)} kezdte meg a működést, ezért ott kevesebb idő jutott a kampányra.`),
-    ...(d.running ? [`A kampány még tart: a számok ${budapestDate(d.windowEnd)} állapotot mutatják.`] : []),
-  ];
-
   const doc = new Document({
     creator: "Minta Média Kft.",
     title: `Lejátszási igazolás — ${d.title}`,
@@ -239,17 +225,7 @@ export async function buildProofDocx(d: ProofReportData, now: Date = new Date())
     sections: [
       {
         properties: {
-          page: { size: { width: PAGE_W, height: 16838 }, margin: { top: 700, bottom: 700, left: MARGIN, right: MARGIN, footer: 350 } },
-        },
-        footers: {
-          default: new Footer({
-            children: [
-              para([
-                run("Minta Média Kft. · Digitális kültéri reklám · sales@example.com", { size: 7.5, color: FAINT }),
-                run(`      Készült: ${budapestDate(now)}`, { size: 7.5, color: FAINT }),
-              ]),
-            ],
-          }),
+          page: { size: { width: PAGE_W, height: 16838 }, margin: { top: 700, bottom: 700, left: MARGIN, right: MARGIN } },
         },
         children: [
           header,
@@ -258,7 +234,6 @@ export async function buildProofDocx(d: ProofReportData, now: Date = new Date())
           kpiTable,
           para(run("Helyszínenkénti lejátszások", { size: 11, bold: true }), { before: 280, after: 120 }),
           siteTable,
-          ...notes.map((n) => para(run(n, { size: 7.5, color: GREY }), { before: 80 })),
         ],
       },
     ],
