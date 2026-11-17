@@ -13,8 +13,10 @@ import { computePlaysPerHourPerSlot, deliveredFromSums, PLAY_LOG_RETENTION_DAYS 
  * - Committed minimum per screen = the full-loop rate (e.g. 6 × 10 s → 60 / hour = 1 440 / day)
  *   × the hours in the window. A shorter loop (fewer slots booked) plays more often, so a
  *   site can be above 100 %.
- * - A screen marked stolen is left out completely — neither its plays nor its minimum count
- *   (user: the Pipacs utca screen in Novastream november).
+ * - A screen marked stolen gets no minimum and no number; its good plays from before the theft
+ *   are listed in a row of their own at the end and count in the total, but it is not a site
+ *   in the „Helyszín” count (user, 2026-11-17: the Pipacs utca screen in Novastream
+ *   november). A stolen screen with no plays in the window is left out.
  * - A screen registered after the window started gets a note; its minimum still covers the
  *   whole window, so the shortfall is visible.
  */
@@ -32,6 +34,8 @@ export type ProofSiteRow = {
   delivered: number;
   failed: number;
   startedLate: Date | null;
+  /** Marked stolen: plays only, no minimum, no row number. */
+  stolen: boolean;
 };
 
 export type ProofReportData = {
@@ -96,8 +100,7 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
 
   const devices = await prisma.device.findMany({
     where: {
-      theftReportedAt: null,
-      OR: [{ locationId: { in: [...locationIds] }, active: true }, { id: { in: [...byDevice.keys()] } }],
+      OR: [{ locationId: { in: [...locationIds] }, active: true, theftReportedAt: null }, { id: { in: [...byDevice.keys()] } }],
     },
     include: { location: true },
   });
@@ -107,7 +110,9 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
   const expected = Math.round(perHour * hours);
 
   const sites: ProofSiteRow[] = devices
+    .filter((d) => !d.theftReportedAt || byDevice.has(d.id))
     .map((d) => {
+      const stolen = d.theftReportedAt !== null;
       const sum = byDevice.get(d.id) ?? { playCount: 0, errorCount: 0 };
       const { street, district } = splitAddress(d.location.address || d.location.name);
       return {
@@ -115,13 +120,14 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
         assetId: d.assetId,
         address: street,
         district,
-        expected,
+        expected: stolen ? 0 : expected,
         delivered: deliveredFromSums(sum).plays,
         failed: sum.errorCount ?? 0,
         startedLate: d.registeredAt && d.registeredAt > windowStart ? d.registeredAt : null,
+        stolen,
       };
     })
-    .sort((a, b) => (a.listNumber ?? 9999) - (b.listNumber ?? 9999) || a.assetId.localeCompare(b.assetId));
+    .sort((a, b) => Number(a.stolen) - Number(b.stolen) || (a.listNumber ?? 9999) - (b.listNumber ?? 9999) || a.assetId.localeCompare(b.assetId));
 
   const firstDay = new Date(Date.UTC(c.startDate.getUTCFullYear(), c.startDate.getUTCMonth(), c.startDate.getUTCDate()));
   const lastDay = new Date(c.endDate.getTime() - 24 * HOUR);

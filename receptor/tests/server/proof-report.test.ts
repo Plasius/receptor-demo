@@ -18,7 +18,7 @@ describe("client proof of play", () => {
     expect(splitAddress("1027 Budapest, Dió utca 64.").street).toBe("Dió utca 64.");
   });
 
-  it("covers the campaign's Budapest days, counts only good plays and leaves stolen screens out", async () => {
+  it("covers the campaign's Budapest days, counts only good plays and lists stolen screens apart", async () => {
     const network = await createTestNetwork(); // 6 × 10 s → 60 plays / hour / slot
     const type = await createTestDeviceType();
     const a = await createTestLocation(network.id, "active");
@@ -42,7 +42,11 @@ describe("client proof of play", () => {
     });
 
     const d = await campaignProofData(c.id, new Date("2030-01-10T12:00:00Z"));
-    expect(d.sites.map((s) => s.assetId)).toEqual([da.assetId]);
+    // the stolen screen comes last: its plays, no minimum
+    expect(d.sites.map((s) => s.assetId)).toEqual([da.assetId, db.assetId]);
+    expect(d.sites[1]).toMatchObject({ stolen: true, expected: 0, delivered: 60 });
+    expect(d.expected).toBe(2880);
+    expect(d.delivered).toBe(178);
     expect(d.days).toBe(2);
     expect(d.minPerDay).toBe(1440);
     expect(d.sites[0]).toMatchObject({ address: "Alma utca 1.", district: "1011", expected: 2880, delivered: 118, failed: 2 });
@@ -54,7 +58,12 @@ describe("client proof of play", () => {
     expect(xml).toContain("Alma utca 1.");
     expect(xml).not.toContain("(1011)");
     expect(xml).toContain("2 880");
+    expect(xml).toContain("–");
     expect(Object.keys(files).some((f) => f.startsWith("word/media/"))).toBe(true);
+
+    // a stolen screen with no plays in the window is left out
+    await prisma.playLog.deleteMany({ where: { deviceId: db.id } });
+    expect((await campaignProofData(c.id, new Date("2030-01-10T12:00:00Z"))).sites.map((s) => s.assetId)).toEqual([da.assetId]);
 
     const pdf = await buildProofPdf(d);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");

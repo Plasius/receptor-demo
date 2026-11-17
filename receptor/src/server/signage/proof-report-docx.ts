@@ -136,7 +136,7 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
 
   // ── KPI cards ───────────────────────────────────────────────────────────
   const kpis: [string, string][] = [
-    ["Helyszín", String(d.sites.length)],
+    ["Helyszín", String(d.sites.filter((s) => !s.stolen).length)],
     ["Vállalt minimum", thousands(d.expected)],
     ["Lejátszva", thousands(d.delivered)],
     ["Teljesítés", percent(ratio)],
@@ -174,12 +174,12 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
   const siteRows = d.sites.map((s, idx) => {
     const r = s.expected > 0 ? s.delivered / s.expected : 0;
     const values = [
-      String(idx + 1).padStart(2, "0"),
+      s.stolen ? "" : String(idx + 1).padStart(2, "0"),
       s.address,
       s.assetId,
-      thousands(s.expected),
+      s.stolen ? "–" : thousands(s.expected),
       thousands(s.delivered),
-      percent(r),
+      s.stolen ? "–" : percent(r),
     ];
     return new TableRow({
       cantSplit: true,
@@ -190,7 +190,7 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
               run(v, {
                 size: 8.5,
                 bold: i >= 4,
-                color: i === 5 ? (r >= 0.97 ? GREEN : AMBER) : i === 0 ? FAINT : INK,
+                color: i === 5 ? (s.stolen ? INK : r >= 0.97 ? GREEN : AMBER) : i === 0 ? FAINT : INK,
               }),
               { align: right(i) },
             ),

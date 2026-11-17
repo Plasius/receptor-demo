@@ -51,7 +51,7 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
 
   // ── KPI cards ───────────────────────────────────────────────────────────
   const kpis: [string, string][] = [
-    ["Helyszín", String(d.sites.length)],
+    ["Helyszín", String(d.sites.filter((s) => !s.stolen).length)],
     ["Vállalt minimum", thousands(d.expected)],
     ["Lejátszva", thousands(d.delivered)],
     ["Teljesítés", percent(ratio)],
@@ -92,16 +92,16 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
     if (i % 2 === 0) doc.rect(M, y - 3, W - 2 * M, ROW_H).fill(CARD);
     const r = s.expected > 0 ? s.delivered / s.expected : 0;
     const cells = [
-      String(i + 1).padStart(2, "0"),
+      s.stolen ? "" : String(i + 1).padStart(2, "0"),
       s.address,
       s.assetId,
-      thousands(s.expected),
+      s.stolen ? "–" : thousands(s.expected),
       thousands(s.delivered),
-      percent(r),
+      s.stolen ? "–" : percent(r),
     ];
     cells.forEach((v, j) => {
       const c = cols[j];
-      doc.fillColor(j === 5 ? (r >= 0.97 ? GREEN : AMBER) : j === 0 ? FAINT : INK)
+      doc.fillColor(j === 5 ? (s.stolen ? INK : r >= 0.97 ? GREEN : AMBER) : j === 0 ? FAINT : INK)
         .font(j >= 4 ? "b" : "r").fontSize(8.3)
         .text(v, c.x + 4, y + 1.5, { width: c.w - 4, align: c.a, lineBreak: false, ellipsis: true });
     });
