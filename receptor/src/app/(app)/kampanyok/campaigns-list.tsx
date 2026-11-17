@@ -109,6 +109,10 @@ function DeliveryCell({
         <Download className="size-3" />
         {hu.signage.downloadReport}
       </a>
+      <a className="inline-flex items-center gap-1 underline" href={`/api/campaigns/${campaignId}/proof-of-play`}>
+        <Download className="size-3" />
+        Lejátszási igazolás (Word)
+      </a>
     </div>
   );
 }

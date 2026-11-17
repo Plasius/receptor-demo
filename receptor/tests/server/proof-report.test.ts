@@ -1,0 +1,53 @@
+import { strFromU8, unzipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import { prisma } from "@/server/db/client";
+import { campaignProofData, splitAddress } from "@/server/signage/proof-report-data";
+import { buildProofDocx } from "@/server/signage/proof-report-docx";
+import { createTestBooking, createTestClient, createTestDevice, createTestDeviceType, createTestLocation, createTestNetwork } from "./fixtures";
+
+const H = 3_600_000;
+
+describe("client proof of play", () => {
+  it("splits a Budapest address into street and district", () => {
+    expect(splitAddress("1011 Budapest, Alma utca 1.")).toEqual({ street: "Alma utca 1.", district: "1011" });
+    expect(splitAddress("Dió tér")).toEqual({ street: "Dió tér", district: null });
+  });
+
+  it("covers the campaign's Budapest days, counts only good plays and leaves stolen screens out", async () => {
+    const network = await createTestNetwork(); // 6 × 10 s → 60 plays / hour / slot
+    const type = await createTestDeviceType();
+    const a = await createTestLocation(network.id, "active");
+    const b = await createTestLocation(network.id, "active");
+    await prisma.location.update({ where: { id: a.id }, data: { address: "1011 Budapest, Alma utca 1." } });
+    const da = await createTestDevice({ locationId: a.id, deviceTypeId: type.id });
+    const db = await createTestDevice({ locationId: b.id, deviceTypeId: type.id });
+    await prisma.device.update({ where: { id: db.id }, data: { theftReportedAt: new Date() } });
+    const client = await createTestClient();
+    // Two Budapest days: 1–2 Jan 2030 (winter, UTC+1).
+    const c = await createTestBooking({ networkId: network.id, clientId: client.id, slotIndex: 0, startDate: new Date("2030-01-01"), endDate: new Date("2030-01-03") });
+    const first = new Date("2029-12-31T23:00:00Z");
+    await prisma.playLog.createMany({
+      data: [
+        { deviceId: da.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: first, playCount: 60, errorCount: 2, playedMs: 600000 },
+        { deviceId: da.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: new Date(first.getTime() + 47 * H), playCount: 60, errorCount: 0, playedMs: 600000 },
+        // outside the window (after the last Budapest day)
+        { deviceId: da.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: new Date(first.getTime() + 48 * H), playCount: 60, errorCount: 0, playedMs: 600000 },
+        { deviceId: db.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: first, playCount: 60, errorCount: 0, playedMs: 600000 },
+      ],
+    });
+
+    const d = await campaignProofData(c.id, new Date("2030-01-10T12:00:00Z"));
+    expect(d.sites.map((s) => s.assetId)).toEqual([da.assetId]);
+    expect(d.days).toBe(2);
+    expect(d.minPerDay).toBe(1440);
+    expect(d.sites[0]).toMatchObject({ address: "Alma utca 1.", district: "1011", expected: 2880, delivered: 118, failed: 2 });
+    expect(d.running).toBe(false);
+
+    const files = unzipSync(new Uint8Array(await buildProofDocx(d, new Date("2030-01-10T12:00:00Z"))));
+    const xml = strFromU8(files["word/document.xml"]);
+    expect(xml).toContain("Helyszínenkénti lejátszások");
+    expect(xml).toContain("Alma utca 1. (1011)");
+    expect(xml).toContain("2 880");
+    expect(Object.keys(files).some((f) => f.startsWith("word/media/"))).toBe(true);
+  });
+});

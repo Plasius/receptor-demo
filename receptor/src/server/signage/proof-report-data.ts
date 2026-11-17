@@ -1,0 +1,142 @@
+import "server-only";
+import { prisma } from "@/server/db/client";
+import { budapestDayStart } from "@/lib/budapest-time";
+import { computePlaysPerHourPerSlot, deliveredFromSums, PLAY_LOG_RETENTION_DAYS } from "@/server/signage/queries";
+
+/**
+ * Figures for the client proof-of-play document (Kampányok → „Lejátszási igazolás (Word)”,
+ * user 2026-11-17): the whole campaign, broken down by site.
+ *
+ * - Window: the campaign's Budapest days, from 00:00 of the first day to 24:00 of the last,
+ *   or up to the start of the current hour while it is still running.
+ * - Delivered = successful plays only (playCount − errorCount), from the hourly play logs.
+ * - Committed minimum per screen = the full-loop rate (e.g. 6 × 10 s → 60 / hour = 1 440 / day)
+ *   × the hours in the window. A shorter loop (fewer slots booked) plays more often, so a
+ *   site can be above 100 %.
+ * - A screen marked stolen is left out completely — neither its plays nor its minimum count
+ *   (user: the Pipacs utca screen in Novastream november).
+ * - A screen registered after the window started gets a note; its minimum still covers the
+ *   whole window, so the shortfall is visible.
+ */
+
+const HOUR = 3_600_000;
+
+export class ProofReportUnavailableError extends Error {}
+
+export type ProofSiteRow = {
+  listNumber: number | null;
+  assetId: string;
+  address: string;
+  district: string | null;
+  expected: number;
+  delivered: number;
+  failed: number;
+  startedLate: Date | null;
+};
+
+export type ProofReportData = {
+  campaignId: string;
+  title: string;
+  clientName: string;
+  clientIsAgency: boolean;
+  networkName: string;
+  slotCount: number;
+  slotDurationSec: number;
+  firstDay: Date;
+  lastDay: Date;
+  windowStart: Date;
+  windowEnd: Date;
+  running: boolean;
+  days: number;
+  minPerDay: number;
+  sites: ProofSiteRow[];
+  expected: number;
+  delivered: number;
+  failed: number;
+  notes: string | null;
+};
+
+/** "1011 Budapest, Alma utca 1." → { street: "Alma utca 1.", district: "1011" } */
+export function splitAddress(address: string): { street: string; district: string | null } {
+  const m = /^(\d{4})\s+Budapest,\s*(.+)$/.exec(address.trim());
+  return m ? { street: m[2], district: m[1] } : { street: address.trim(), district: null };
+}
+
+export async function campaignProofData(campaignId: string, now: Date = new Date()): Promise<ProofReportData> {
+  const c = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    include: { client: true, network: true, screens: { select: { locationId: true } } },
+  });
+  if (!c) throw new ProofReportUnavailableError("Nincs ilyen kampány.");
+
+  const windowStart = budapestDayStart(c.startDate);
+  const campaignEnd = budapestDayStart(c.endDate);
+  const thisHour = new Date(Math.floor(now.getTime() / HOUR) * HOUR);
+  const windowEnd = campaignEnd < thisHour ? campaignEnd : thisHour;
+  if (windowEnd <= windowStart) throw new ProofReportUnavailableError("A kampány még nem kezdődött el.");
+  const retentionStart = new Date(now.getTime() - PLAY_LOG_RETENTION_DAYS * 24 * HOUR);
+  if (windowStart < retentionStart) {
+    throw new ProofReportUnavailableError("A kampány nyers lejátszási naplói már törlődtek (60 nap), helyszínenkénti bontás nem készíthető.");
+  }
+
+  const logs = await prisma.playLog.groupBy({
+    by: ["deviceId"],
+    where: { campaignId, hourStart: { gte: windowStart, lt: windowEnd } },
+    _sum: { playCount: true, errorCount: true },
+  });
+  const byDevice = new Map(logs.map((l) => [l.deviceId, l._sum]));
+  const locationIds = new Set(c.screens.map((s) => s.locationId));
+
+  const devices = await prisma.device.findMany({
+    where: {
+      theftReportedAt: null,
+      OR: [{ locationId: { in: [...locationIds] }, active: true }, { id: { in: [...byDevice.keys()] } }],
+    },
+    include: { location: true },
+  });
+
+  const hours = (windowEnd.getTime() - windowStart.getTime()) / HOUR;
+  const perHour = computePlaysPerHourPerSlot(c.network.slotCount, c.network.slotDurationSec);
+  const expected = Math.round(perHour * hours);
+
+  const sites: ProofSiteRow[] = devices
+    .map((d) => {
+      const sum = byDevice.get(d.id) ?? { playCount: 0, errorCount: 0 };
+      const { street, district } = splitAddress(d.location.address || d.location.name);
+      return {
+        listNumber: d.listNumber,
+        assetId: d.assetId,
+        address: street,
+        district,
+        expected,
+        delivered: deliveredFromSums(sum).plays,
+        failed: sum.errorCount ?? 0,
+        startedLate: d.registeredAt && d.registeredAt > windowStart ? d.registeredAt : null,
+      };
+    })
+    .sort((a, b) => (a.listNumber ?? 9999) - (b.listNumber ?? 9999) || a.assetId.localeCompare(b.assetId));
+
+  const firstDay = new Date(Date.UTC(c.startDate.getUTCFullYear(), c.startDate.getUTCMonth(), c.startDate.getUTCDate()));
+  const lastDay = new Date(c.endDate.getTime() - 24 * HOUR);
+  return {
+    campaignId: c.id,
+    title: c.title,
+    clientName: c.client.name,
+    clientIsAgency: c.client.isAgency,
+    networkName: c.network.name,
+    slotCount: c.network.slotCount,
+    slotDurationSec: c.network.slotDurationSec,
+    firstDay,
+    lastDay,
+    windowStart,
+    windowEnd,
+    running: windowEnd < campaignEnd,
+    days: Math.round(hours / 24),
+    minPerDay: Math.round(perHour * 24),
+    sites,
+    expected: sites.reduce((s, r) => s + r.expected, 0),
+    delivered: sites.reduce((s, r) => s + r.delivered, 0),
+    failed: sites.reduce((s, r) => s + r.failed, 0),
+    notes: c.notes,
+  };
+}
