@@ -12,6 +12,10 @@ describe("client proof of play", () => {
   it("splits a Budapest address into street and district", () => {
     expect(splitAddress("1011 Budapest, Alma utca 1.")).toEqual({ street: "Alma utca 1.", district: "1011" });
     expect(splitAddress("Dió tér")).toEqual({ street: "Dió tér", district: null });
+    expect(splitAddress("1076 Budapest, Rozmaring utca 1 (Szegfű út 38)").street).toBe("Rozmaring utca 1.");
+    expect(splitAddress("1122 Budapest, Zsálya tere 4b").street).toBe("Zsálya tere 4b.");
+    expect(splitAddress("1114 Budapest, Uborka Körtér (aluljáró)").street).toBe("Uborka Körtér (aluljáró)");
+    expect(splitAddress("1027 Budapest, Dió utca 64.").street).toBe("Dió utca 64.");
   });
 
   it("covers the campaign's Budapest days, counts only good plays and leaves stolen screens out", async () => {
@@ -47,7 +51,8 @@ describe("client proof of play", () => {
     const files = unzipSync(new Uint8Array(await buildProofDocx(d)));
     const xml = strFromU8(files["word/document.xml"]);
     expect(xml).toContain("Helyszínenkénti lejátszások");
-    expect(xml).toContain("Alma utca 1. (1011)");
+    expect(xml).toContain("Alma utca 1.");
+    expect(xml).not.toContain("(1011)");
     expect(xml).toContain("2 880");
     expect(Object.keys(files).some((f) => f.startsWith("word/media/"))).toBe(true);
 

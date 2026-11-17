@@ -56,10 +56,17 @@ export type ProofReportData = {
   notes: string | null;
 };
 
-/** "1011 Budapest, Alma utca 1." → { street: "Alma utca 1.", district: "1011" } */
+/**
+ * "1011 Budapest, Alma utca 1." → { street: "Alma utca 1.", district: "1011" }. The street is
+ * written the way the client report shows it (user, 2026-11-17): a second address in brackets
+ * („Rozmaring utca 1 (Szegfű út 38)”) is dropped, a house number gets its closing dot
+ * („Orgona u. 100” → „Orgona u. 100.”); other brackets („(aluljáró)”) stay.
+ */
 export function splitAddress(address: string): { street: string; district: string | null } {
   const m = /^(\d{4})\s+Budapest,\s*(.+)$/.exec(address.trim());
-  return m ? { street: m[2], district: m[1] } : { street: address.trim(), district: null };
+  const raw = m ? m[2] : address.trim();
+  const street = raw.replace(/\s*\([^)]*\d[^)]*\)\s*$/, "").trim().replace(/(\d[a-zA-Z]?)$/, "$1.");
+  return { street, district: m ? m[1] : null };
 }
 
 export async function campaignProofData(campaignId: string, now: Date = new Date()): Promise<ProofReportData> {

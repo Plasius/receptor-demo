@@ -93,7 +93,7 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
     const r = s.expected > 0 ? s.delivered / s.expected : 0;
     const cells = [
       String(i + 1).padStart(2, "0"),
-      s.district ? `${s.address} (${s.district})` : s.address,
+      s.address,
       s.assetId,
       thousands(s.expected),
       thousands(s.delivered),
