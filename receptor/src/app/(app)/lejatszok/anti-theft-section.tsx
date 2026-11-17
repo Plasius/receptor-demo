@@ -154,7 +154,16 @@ export function AntiTheftSection({ view, canEdit, canSettings }: { view: AntiThe
                       IP-előzmény (CSV)
                     </a>
                     {canEdit && (
-                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => clearStolenAction(d.id), "Jelölés törölve.")}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => {
+                          // One stray click on 2026-11-16 cleared DEMO-07-5's theft mark; ask first.
+                          if (!window.confirm(`Biztosan visszakerült a(z) ${d.assetId}? Az ellopott jelölés törlődik, a képernyő visszakerül a Lejátszók listájára, és az IP-előzménye ezután 90 nap után törlődik.`)) return;
+                          run(() => clearStolenAction(d.id), "Jelölés törölve.");
+                        }}
+                      >
                         Visszakerült
                       </Button>
                     )}
