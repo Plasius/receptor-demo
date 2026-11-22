@@ -1003,7 +1003,7 @@ registers as a launcher, so hiding launchers by a fixed exception would have rem
 operator's way back in. Whatever answers the Settings intent is now spared.
 
 **The supplier's apps live in `/data`.** A factory reset would delete Huidu's player and tools,
-so this panel is never reset; its APKs and a snapshot of its state are kept in `backups/`
+so this panel is never reset; its APKs and a snapshot of its state were kept in `backups/` (removed 2026-11-22, after the panel went back)
 (git-ignored — they are the supplier's property). The kiosk does not need to hide them: lock
 task already blocks their remote hotkey and boot start from reaching the screen.
 

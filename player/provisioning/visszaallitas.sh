@@ -16,7 +16,7 @@
 #   5. összevetés a pillanatképpel — csak a valódi eltérések kerülnek kiírásra
 #
 # Használat:
-#   ./visszaallitas.sh --alapallapot backups/demo-panel-<…> [--serial <ip:5555>]
+#   ./visszaallitas.sh --alapallapot backups/<kijelző mappája> [--serial <ip:5555>]
 #                      [--wifi-torles "<hálózat>"]… [--probafutas]
 #
 #   --wifi-torles : egy hálózat, amelyet akkor is törölni kell, ha a pillanatképben szerepel
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$ALAP" && -d "$ALAP" ]] || { echo "HIBA: --alapallapot <pillanatkép mappa> kötelező (pl. backups/demo-panel-…)" >&2; exit 1; }
+[[ -n "$ALAP" && -d "$ALAP" ]] || { echo "HIBA: --alapallapot <pillanatkép mappa> kötelező (pl. backups/DEMO-…)" >&2; exit 1; }
 for f in packages-thirdparty.txt settings-global.txt settings-system.txt settings-secure.txt wifi-networks.txt; do
   [[ -f "$ALAP/$f" ]] || { echo "HIBA: hiányzik a pillanatképből: $f" >&2; exit 1; }
 done
