@@ -65,3 +65,6 @@ prisma/dev.db*
 # One-off client decks made in chat (e.g. the Helyszínlista), not part of the app.
 /*.pptx
 /*.pdf
+
+# server SSH key copy for the Drive backup (operator, 2026-11-22)
+/secrets/
