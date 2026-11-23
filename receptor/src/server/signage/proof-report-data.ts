@@ -53,6 +53,12 @@ export type ProofReportData = {
   running: boolean;
   days: number;
   minPerDay: number;
+  /** Whole campaign, also while it runs (user, 2026-11-23: show the full commitment and the pace). */
+  campaignDays: number;
+  /** Share of the campaign's hours already in the window (1 once it is over). */
+  elapsedShare: number;
+  /** Committed minimum for the whole campaign on the listed (not stolen) screens. */
+  totalExpected: number;
   sites: ProofSiteRow[];
   expected: number;
   delivered: number;
@@ -108,6 +114,7 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
   const hours = (windowEnd.getTime() - windowStart.getTime()) / HOUR;
   const perHour = computePlaysPerHourPerSlot(c.network.slotCount, c.network.slotDurationSec);
   const expected = Math.round(perHour * hours);
+  const campaignHours = (campaignEnd.getTime() - windowStart.getTime()) / HOUR;
 
   const sites: ProofSiteRow[] = devices
     .filter((d) => !d.theftReportedAt || byDevice.has(d.id))
@@ -146,6 +153,9 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
     running: windowEnd < campaignEnd,
     days: Math.round(hours / 24),
     minPerDay: Math.round(perHour * 24),
+    campaignDays: Math.round(campaignHours / 24),
+    elapsedShare: campaignHours > 0 ? hours / campaignHours : 1,
+    totalExpected: sites.filter((s) => !s.stolen).length * Math.round(perHour * campaignHours),
     sites,
     expected: sites.reduce((s, r) => s + r.expected, 0),
     delivered: sites.reduce((s, r) => s + r.delivered, 0),

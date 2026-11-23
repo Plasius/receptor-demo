@@ -61,6 +61,18 @@ describe("client proof of play", () => {
     expect(xml).toContain("–");
     expect(Object.keys(files).some((f) => f.startsWith("word/media/"))).toBe(true);
 
+    // while it runs: whole commitment, to-date figures and the pace
+    const mid = await campaignProofData(c.id, new Date("2030-01-01T23:30:00Z"));
+    expect(mid).toMatchObject({ running: true, campaignDays: 2, expected: 1440, totalExpected: 2880, delivered: 118 });
+    expect(mid.elapsedShare).toBe(0.5);
+    const midXml = strFromU8(unzipSync(new Uint8Array(await buildProofDocx(mid)))["word/document.xml"]);
+    expect(midXml).toContain("Teljes vállalt minimum");
+    expect(midXml).toContain("Eddig vállalt");
+    expect(midXml).toContain("Eltelt idő: 1 / 2 nap (50,0%)");
+    expect(midXml).toContain("Elmaradás");
+    expect((await buildProofPdf(mid)).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(xml).not.toContain("A kampány állása");
+
     // a stolen screen with no plays in the window is left out
     await prisma.playLog.deleteMany({ where: { deviceId: db.id } });
     expect((await campaignProofData(c.id, new Date("2030-01-10T12:00:00Z"))).sites.map((s) => s.assetId)).toEqual([da.assetId]);

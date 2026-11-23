@@ -2,7 +2,7 @@ import "server-only";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { ProofReportData } from "@/server/signage/proof-report-data";
-import { percent, periodText, thousands } from "@/server/signage/proof-report-docx";
+import { kpiCards, percent, periodText, progressFacts, thousands } from "@/server/signage/proof-report-docx";
 
 /**
  * The client proof of play as PDF — the same report as the Word download (user, 2026-11-17:
@@ -50,12 +50,7 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
     .text(`Megjelenés: ${spot}`, M, 190, { width: W - 2 * M, lineBreak: false });
 
   // ── KPI cards ───────────────────────────────────────────────────────────
-  const kpis: [string, string][] = [
-    ["Helyszín", String(d.sites.filter((s) => !s.stolen).length)],
-    ["Vállalt minimum", thousands(d.expected)],
-    ["Lejátszva", thousands(d.delivered)],
-    ["Teljesítés", percent(ratio)],
-  ];
+  const kpis = kpiCards(d);
   const cardW = (W - 2 * M - 30) / 4;
   kpis.forEach(([label, value], i) => {
     const x = M + i * (cardW + 10);
@@ -68,9 +63,9 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
   // ── Per-site table ──────────────────────────────────────────────────────
   const cols = [
     { k: "#", x: M, w: 22, a: "left" as const },
-    { k: "Helyszín", x: M + 24, w: 222, a: "left" as const },
-    { k: "Képernyő", x: M + 248, w: 70, a: "left" as const },
-    { k: "Vállalt", x: M + 318, w: 60, a: "right" as const },
+    { k: "Helyszín", x: M + 24, w: 204, a: "left" as const },
+    { k: "Képernyő", x: M + 230, w: 70, a: "left" as const },
+    { k: d.running ? "Eddig vállalt" : "Vállalt", x: M + 300, w: 78, a: "right" as const },
     { k: "Lejátszva", x: M + 380, w: 66, a: "right" as const },
     { k: "Teljesítés", x: M + 448, w: 66, a: "right" as const },
   ];
@@ -82,6 +77,25 @@ export async function buildProofPdf(d: ProofReportData): Promise<Buffer> {
   };
 
   let y = 302;
+
+  // ── Progress while running ──────────────────────────────────────────────
+  const progress = progressFacts(d);
+  if (progress) {
+    const barW = W - 2 * M;
+    const bar = (top: number, share: number, color: string) => {
+      doc.roundedRect(M, top, barW, 7, 3.5).fill(CARD);
+      if (share > 0) doc.roundedRect(M, top, Math.max(7, barW * share), 7, 3.5).fill(color);
+    };
+    doc.fillColor(INK).font("b").fontSize(11).text("A kampány állása", M, y);
+    doc.fillColor(GREY).font("r").fontSize(8.5).text(progress.asOf, M + 130, y + 2.5, { width: barW - 130, align: "right" });
+    doc.fillColor(INK).font("r").fontSize(8.6).text(progress.elapsedText, M, y + 20);
+    bar(y + 32, progress.elapsedShare, FAINT);
+    doc.fillColor(INK).font("r").fontSize(8.6).text(progress.deliveredText, M, y + 46);
+    bar(y + 58, progress.deliveredShare, ACCENTS[3]);
+    doc.fillColor(progress.verdictOk ? GREEN : AMBER).font("b").fontSize(9).text(progress.verdict, M, y + 74, { width: barW });
+    doc.fillColor(INK).font("r").fontSize(8.6).text(progress.projection, M, y + 88, { width: barW });
+    y += 114;
+  }
   doc.fillColor(INK).font("b").fontSize(11).text("Helyszínenkénti lejátszások", M, y);
   y = tableHead(y + 20);
   d.sites.forEach((s, i) => {

@@ -55,6 +55,57 @@ export function periodText(first: Date, last: Date): string {
   return `${a} – ${b}`;
 }
 
+const decimal1 = (n: number) => n.toFixed(1).replace(".", ",").replace(/,0$/, "");
+
+/**
+ * While a campaign runs (user, 2026-11-23): the whole commitment next to what was due so far,
+ * the time gone against the share of the whole commitment already played, and whether the pace
+ * holds. Null once the campaign is over.
+ */
+export function progressFacts(d: ProofReportData) {
+  if (!d.running) return null;
+  const ratio = d.expected > 0 ? d.delivered / d.expected : 0;
+  const elapsedDays = d.elapsedShare * d.campaignDays;
+  const deliveredShare = d.totalExpected > 0 ? d.delivered / d.totalExpected : 0;
+  const projected = d.elapsedShare > 0 ? Math.round(d.delivered / d.elapsedShare) : 0;
+  const asOf = new Intl.DateTimeFormat("hu-HU", {
+    timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit",
+  }).format(d.windowEnd);
+  const verdictOk = ratio >= 1;
+  const verdict = verdictOk
+    ? `Ütemben: az eddigi lejátszások az időarányos vállalás ${percent(ratio)}-át teljesítik.`
+    : `Elmaradás: az eddigi lejátszások az időarányos vállalás ${percent(ratio)}-át teljesítik.`;
+  return {
+    asOf: `Állapot: ${asOf}`,
+    elapsedShare: Math.min(1, d.elapsedShare),
+    elapsedText: `Eltelt idő: ${decimal1(elapsedDays)} / ${d.campaignDays} nap (${percent(d.elapsedShare)})`,
+    deliveredShare: Math.min(1, deliveredShare),
+    deliveredText: `Teljes vállalásból lejátszva: ${thousands(d.delivered)} / ${thousands(d.totalExpected)} (${percent(deliveredShare)})`,
+    verdict,
+    verdictOk,
+    projection: `Ezzel az ütemmel a kampány végére várhatóan ${thousands(projected)} lejátszás (a teljes vállalás ${percent(d.totalExpected > 0 ? projected / d.totalExpected : 0)}-a).`,
+  };
+}
+
+/** KPI cards: a finished campaign shows sites and totals; a running one the whole and the to-date figures. */
+export function kpiCards(d: ProofReportData): [string, string][] {
+  const ratio = d.expected > 0 ? d.delivered / d.expected : 0;
+  if (d.running) {
+    return [
+      ["Teljes vállalt minimum", thousands(d.totalExpected)],
+      ["Eddig vállalt (időarányos)", thousands(d.expected)],
+      ["Eddig lejátszva", thousands(d.delivered)],
+      ["Időarányos teljesítés", percent(ratio)],
+    ];
+  }
+  return [
+    ["Helyszín", String(d.sites.filter((s) => !s.stolen).length)],
+    ["Vállalt minimum", thousands(d.expected)],
+    ["Lejátszva", thousands(d.delivered)],
+    ["Teljesítés", percent(ratio)],
+  ];
+}
+
 function run(text: string, o: { size?: number; bold?: boolean; color?: string; allCaps?: boolean } = {}) {
   return new TextRun({ text, font: FONT, size: (o.size ?? 9) * 2, bold: o.bold, color: o.color ?? INK, allCaps: o.allCaps });
 }
@@ -135,12 +186,7 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
   });
 
   // ── KPI cards ───────────────────────────────────────────────────────────
-  const kpis: [string, string][] = [
-    ["Helyszín", String(d.sites.filter((s) => !s.stolen).length)],
-    ["Vállalt minimum", thousands(d.expected)],
-    ["Lejátszva", thousands(d.delivered)],
-    ["Teljesítés", percent(ratio)],
-  ];
+  const kpis = kpiCards(d);
   const gap = 160;
   const kpiW = (CONTENT_W - 3 * gap) / 4;
   const kpiCells: TableCell[] = [];
@@ -163,7 +209,7 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
 
   // ── Per-site table ──────────────────────────────────────────────────────
   const colW = [520, 4126, 1500, 1200, 1300, 1560];
-  const heads = ["#", "Helyszín", "Képernyő", "Vállalt", "Lejátszva", "Teljesítés"];
+  const heads = ["#", "Helyszín", "Képernyő", d.running ? "Eddig vállalt" : "Vállalt", "Lejátszva", "Teljesítés"];
   const right = (i: number) => (i >= 3 ? AlignmentType.RIGHT : AlignmentType.LEFT);
   const headRow = new TableRow({
     tableHeader: true,
@@ -218,6 +264,40 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
     rows: [headRow, ...siteRows, totalRow],
   });
 
+  // ── Progress while running ──────────────────────────────────────────────
+  const progress = progressFacts(d);
+  const bar = (share: number, color: string) => {
+    const filled = Math.max(1, Math.round(CONTENT_W * share));
+    const rest = CONTENT_W - filled;
+    return new Table({
+      width: { size: CONTENT_W, type: WidthType.DXA },
+      columnWidths: rest > 0 ? [filled, rest] : [CONTENT_W],
+      layout: TableLayoutType.FIXED,
+      borders: NO_BORDERS,
+      rows: [
+        new TableRow({
+          height: { value: 160, rule: "exact" },
+          children: [
+            cell([para(run("", { size: 1 }))], { width: filled, fill: color, margins: 0 }),
+            ...(rest > 0 ? [cell([para(run("", { size: 1 }))], { width: rest, fill: CARD, margins: 0 })] : []),
+          ],
+        }),
+      ],
+    });
+  };
+  const progressBlock = progress
+    ? [
+        para(run("A kampány állása", { size: 11, bold: true }), { before: 280, after: 40 }),
+        para(run(progress.asOf, { size: 8.5, color: GREY }), { after: 120 }),
+        para(run(progress.elapsedText, { size: 9 }), { after: 40 }),
+        bar(progress.elapsedShare, FAINT),
+        para(run(progress.deliveredText, { size: 9 }), { before: 120, after: 40 }),
+        bar(progress.deliveredShare, ACCENTS[3]),
+        para(run(progress.verdict, { size: 9.5, bold: true, color: progress.verdictOk ? GREEN : AMBER }), { before: 160, after: 20 }),
+        para(run(progress.projection, { size: 9 })),
+      ]
+    : [];
+
   const doc = new Document({
     creator: "Minta Média Kft.",
     title: `Lejátszási igazolás — ${d.title}`,
@@ -232,6 +312,7 @@ export async function buildProofDocx(d: ProofReportData): Promise<Buffer> {
           accentBar,
           para(run(""), { after: 200 }),
           kpiTable,
+          ...progressBlock,
           para(run("Helyszínenkénti lejátszások", { size: 11, bold: true }), { before: 280, after: 120 }),
           siteTable,
         ],
