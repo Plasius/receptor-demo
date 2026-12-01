@@ -745,6 +745,7 @@ model DeviceEvent {
   at         DateTime
   detail     String?
   receivedAt DateTime @default(now())
+  review     OutageReview?
 
   @@unique([deviceId, eventId])
   @@index([deviceId, at])
@@ -1426,4 +1427,17 @@ model DevicePlaybackCheck {
 
   @@index([deviceId, createdAt])
   @@index([finishedAt])
+}
+
+/// Operator's verdict on a power loss or internet outage (Bérbeadói kifizetések → Kimaradások):
+/// cause "site" = the site's power/internet, "ours" = not the site (screen unplugged or switched off — works, by accident).
+/// Shown in the landlord payout Excel. Goes with the event (90 days).
+model OutageReview {
+  id            String      @id @default(cuid())
+  deviceEventId String      @unique
+  deviceEvent   DeviceEvent @relation(fields: [deviceEventId], references: [id], onDelete: Cascade)
+  cause         String
+  note          String?
+  reviewedById  String?
+  reviewedAt    DateTime    @default(now())
 }
