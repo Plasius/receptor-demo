@@ -7,6 +7,8 @@ import { logger } from "@/server/logger";
 import { enqueueRenditionJob } from "@/server/signage/renditions";
 import { purgeUptimeHistory } from "@/server/signage/uptime";
 import { checkOfflineDevices, purgeAntiTheftHistory } from "@/server/signage/anti-theft";
+import { purgeDeviceBoots } from "@/server/signage/boot-contact";
+import { purgePlayerLogArchive } from "@/server/signage/player-log";
 import { refreshAsnDatabase } from "@/server/signage/asn";
 import { checkPlaybackErrors } from "@/server/signage/playback-alerts";
 import { purgePlaybackChecks, runPlaybackChecks } from "@/server/signage/playback-check";
@@ -164,6 +166,8 @@ export function startScheduler(): void {
   });
   cron.schedule("23 * * * *", () => {
     purgeAntiTheftHistory().catch((e) => logger.error({ err: e }, "lopásvédelem: takarítási hiba"));
+    purgeDeviceBoots().catch((e) => logger.error({ err: e }, "boot-contact: takarítási hiba"));
+    purgePlayerLogArchive().catch((e) => logger.error({ err: e }, "naplóarchívum: takarítási hiba"));
   });
   cron.schedule("40 4 * * *", () => {
     refreshAsnDatabase().catch((e) => logger.error({ err: e }, "ASN adatbázis frissítési hiba"));

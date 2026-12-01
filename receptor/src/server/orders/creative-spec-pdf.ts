@@ -95,16 +95,15 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
   };
 
   section("1. A felület");
-  row("Képernyő:", "55″-os álló (portrait) kijelző totemben és falon, 9:16, natív UHD, beltéri, 500 nit.");
+  row("Képernyő:", "55″-os álló (portrait) kijelző totemben és falon, 9:16, beltéri, 500 nit.");
   row("Lejátszás:", `0–24 órában, ${net.slotCount} × ${slotSec} mp-es hurokban (${loopSec} mp).`);
   row("Megjelenés:", `Spotonként kb. ${playsPerDay.toLocaleString("hu-HU")} megjelenés / képernyő / nap.`);
   row("Hang:", "Nincs — az üzenetnek hang nélkül is érthetőnek kell lennie.");
 
   section("2. Videó");
-  row("Formátum:", "MP4 — H.264 vagy H.265, Main profil, normál (nem HDR) videó.");
+  row("Formátum:", "MP4 — H.264 vagy H.265, normál (nem HDR) videó.");
   row("Felbontás:", `Kötelező: Full HD ${FHD.w} × ${FHD.h} (álló).\nOpcionális: UHD ${UHD.w} × ${UHD.h} (álló, a kijelzők natív felbontása).`);
   row("Képkocka:", "25 vagy 30 fps, állandó (CFR), progresszív.");
-  row("Bitráta:", "Full HD: 8–12 Mbit/s · UHD: 25–35 Mbit/s.");
   row("Hossz:", `Pontosan ${slotSec},0 mp (egy slot). Eltérő hosszúságú anyagot nem tudunk lejátszani.`);
   row("Hangsáv:", "Hangsáv nélkül.");
   row("Fájlméret:", `Legfeljebb ${MAX_VIDEO_MB} MB.`);
@@ -137,7 +136,7 @@ export async function generateCreativeSpecPdf(): Promise<{ buffer: Buffer; filen
   section("5. Leadás");
   row("Határidő:", `${CREATIVE_DEADLINE_WORKDAYS} munkanappal a kampánykezdés előtt.`, width);
   row("Hová:", `${company.email} — 25 MB felett letöltési linkkel (pl. WeTransfer).`, width);
-  row("Fájlnév:", "Ugyfel_Kampany_FHD_v1.mp4 (UHD változat: …_UHD_v1.mp4).", width);
+  row("Fájlnév:", "Ugyfel_Kampany_FHD_v1.mp4.", width);
   row("Ellenőrzés:", "1 munkanapon belül visszaigazoljuk az anyagot, vagy jelezzük, ha javítani kell.", width);
 
   drawFooters(doc, left, width, (page, pages) => `${company.shortName} · anyagleadási specifikáció · ${page}/${pages}`);

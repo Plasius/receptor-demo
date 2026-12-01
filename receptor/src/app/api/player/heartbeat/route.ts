@@ -15,6 +15,7 @@ import { recordHeartbeat } from "@/server/signage/uptime";
 import { recordDeviceEvents, recordHardware, trackNetwork } from "@/server/signage/anti-theft";
 import { pendingLogRequestId } from "@/server/signage/player-log";
 import { updateManifestVersion } from "@/server/signage/update-manifest";
+import { recordBootContact, requestLogAfterPowerLoss } from "@/server/signage/boot-contact";
 
 const NEXT_HEARTBEAT_SECONDS = 60;
 /** Beyond this the device clock can no longer be trusted to stamp play logs (FM-30). */
@@ -86,6 +87,9 @@ export async function POST(req: Request) {
   await trackNetwork(device.id, ip, h.networkType ?? null, now);
   if (h.hardware) await recordHardware(device.id, h.hardware, now);
   const acceptedEventIds = h.events ? await recordDeviceEvents(device.id, h.events) : undefined;
+  // Outage verdicts: how soon after boot it reached us; after a long power loss, keep its log.
+  await recordBootContact(device.id, h.uptimeSec ?? undefined, now);
+  await requestLogAfterPowerLoss(updated, h.events, now);
 
   // The player confirms a volume command by echoing its requestId; only the
   // currently pending one is cleared, so a stale echo never cancels a newer command.

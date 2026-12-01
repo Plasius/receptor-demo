@@ -626,6 +626,7 @@ model Device {
   networksSeen               DeviceNetworkSeen[]
   ipSessions                 DeviceIpSession[]
   events                     DeviceEvent[]
+  boots                      DeviceBoot[]
 }
 
 /// Napi lebontású, eszközönkénti kiszolgált bájtszám a lejátszó média-
@@ -1440,4 +1441,19 @@ model OutageReview {
   note          String?
   reviewedById  String?
   reviewedAt    DateTime    @default(now())
+}
+
+/// One row per boot, made by the first heartbeat after it (uptime < 10 min): how many seconds after
+/// boot the screen first reached us. Fast = the site's router was already up (only the screen lost
+/// power: unplugged/switched off); slow = the router was booting too (the site's power).
+/// `landlord-payments/outages.ts` uses it for automatic verdicts. Kept 90 days, like DeviceEvent.
+model DeviceBoot {
+  id              String   @id @default(cuid())
+  deviceId        String
+  device          Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  bootAt          DateTime
+  firstContactSec Int
+  createdAt       DateTime @default(now())
+
+  @@index([deviceId, bootAt])
 }
