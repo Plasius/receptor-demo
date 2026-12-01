@@ -181,8 +181,8 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
       slide.addShape("roundRect", { x: cx + 0.17, y: 7.0, w: 0.36, h: 0.27, rectRadius: 0.05, fill: { color }, line: { color, width: 0 } });
       slide.addText(String(i + 1).padStart(2, "0"), { x: cx + 0.17, y: 7.0, w: 0.36, h: 0.27, fontFace: FONT, fontSize: 9, bold: true, color: "FFFFFF", align: "center", valign: "middle" });
       slide.addText(address(s.location), { x: cx + 0.62, y: 6.9, w: cw - 0.75, h: 0.28, fontFace: FONT, fontSize: 11, bold: true, color: INK, fit: "shrink" });
-      const taken = s.photo ? budapestDay(s.photo.takenAt).toISOString().slice(0, 10).replaceAll("-", ".") + "." : "—";
-      slide.addText(`Fotó: ${taken}  ·  ${spot}  ·  ${c.network.name} 0–24, 55″ DOOH kijelző`, { x: cx + 0.62, y: 7.15, w: cw - 0.75, h: 0.24, fontFace: FONT, fontSize: 8, color: GREY });
+      // No photo date (user, 2026-12-01): it would be the upload time, which can fall after the campaign.
+      slide.addText(`${spot}  ·  ${c.network.name} 0–24, 55″ DOOH kijelző`, { x: cx + 0.62, y: 7.15, w: cw - 0.75, h: 0.24, fontFace: FONT, fontSize: 8, color: GREY });
     }
 
     slide.addShape("line", { x: 0.5, y: 7.65, w: 10.69, h: 0, line: { color: "E3E4EC", width: 0.75 } });
