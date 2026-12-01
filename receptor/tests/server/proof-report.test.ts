@@ -45,6 +45,7 @@ describe("client proof of play", () => {
     // the stolen screen comes last: its plays, no minimum
     expect(d.sites.map((s) => s.assetId)).toEqual([da.assetId, db.assetId]);
     expect(d.sites[1]).toMatchObject({ stolen: true, expected: 0, delivered: 60 });
+    expect(d.sites[0]).toMatchObject({ offCampaign: false, noMinimum: false });
     expect(d.expected).toBe(2880);
     expect(d.delivered).toBe(178);
     expect(d.days).toBe(2);
@@ -80,5 +81,30 @@ describe("client proof of play", () => {
     const pdf = await buildProofPdf(d);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(10_000); // logo + fonts embedded
+  });
+
+  it("shows a screen that played the campaign but is no longer on it without a minimum", async () => {
+    const network = await createTestNetwork();
+    const type = await createTestDeviceType();
+    const on = await createTestLocation(network.id, "active");
+    const off = await createTestLocation(network.id, "active");
+    const dOn = await createTestDevice({ locationId: on.id, deviceTypeId: type.id });
+    const dOff = await createTestDevice({ locationId: off.id, deviceTypeId: type.id });
+    const client = await createTestClient();
+    const c = await createTestBooking({ networkId: network.id, clientId: client.id, slotIndex: 0, startDate: new Date("2030-02-01"), endDate: new Date("2030-02-02") });
+    await prisma.campaignScreen.deleteMany({ where: { campaignId: c.id } });
+    await prisma.campaignScreen.create({ data: { campaignId: c.id, locationId: on.id, slotIndex: 0 } });
+    const first = new Date("2030-01-31T23:00:00Z");
+    await prisma.playLog.createMany({
+      data: [
+        { deviceId: dOn.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: first, playCount: 60, errorCount: 0, playedMs: 600000 },
+        { deviceId: dOff.id, campaignId: c.id, networkId: network.id, slotIndex: 0, hourStart: first, playCount: 41, errorCount: 0, playedMs: 410000 },
+      ],
+    });
+    const d = await campaignProofData(c.id, new Date("2030-02-10T12:00:00Z"));
+    expect(d.sites.map((s) => s.assetId)).toEqual([dOn.assetId, dOff.assetId]);
+    expect(d.sites[1]).toMatchObject({ offCampaign: true, noMinimum: true, expected: 0, delivered: 41 });
+    expect(d.expected).toBe(1440);
+    expect(d.delivered).toBe(101);
   });
 });

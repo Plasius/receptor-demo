@@ -36,6 +36,13 @@ export type ProofSiteRow = {
   startedLate: Date | null;
   /** Marked stolen: plays only, no minimum, no row number. */
   stolen: boolean;
+  /**
+   * Played the campaign but is no longer on it (on it briefly, e.g. NORDMARKT on Kankalin for ~40 min
+   * on 25 Nov): its plays are shown, with no minimum and no number, like a stolen screen.
+   */
+  offCampaign: boolean;
+  /** stolen || offCampaign: no minimum, no row number, not counted as a site. */
+  noMinimum: boolean;
 };
 
 export type ProofReportData = {
@@ -120,6 +127,8 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
     .filter((d) => !d.theftReportedAt || byDevice.has(d.id))
     .map((d) => {
       const stolen = d.theftReportedAt !== null;
+      const offCampaign = !stolen && !locationIds.has(d.locationId);
+      const noMinimum = stolen || offCampaign;
       const sum = byDevice.get(d.id) ?? { playCount: 0, errorCount: 0 };
       const { street, district } = splitAddress(d.location.address || d.location.name);
       return {
@@ -127,14 +136,16 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
         assetId: d.assetId,
         address: street,
         district,
-        expected: stolen ? 0 : expected,
+        expected: noMinimum ? 0 : expected,
         delivered: deliveredFromSums(sum).plays,
         failed: sum.errorCount ?? 0,
         startedLate: d.registeredAt && d.registeredAt > windowStart ? d.registeredAt : null,
         stolen,
+        offCampaign,
+        noMinimum,
       };
     })
-    .sort((a, b) => Number(a.stolen) - Number(b.stolen) || (a.listNumber ?? 9999) - (b.listNumber ?? 9999) || a.assetId.localeCompare(b.assetId));
+    .sort((a, b) => Number(a.noMinimum) - Number(b.noMinimum) || (a.listNumber ?? 9999) - (b.listNumber ?? 9999) || a.assetId.localeCompare(b.assetId));
 
   const firstDay = new Date(Date.UTC(c.startDate.getUTCFullYear(), c.startDate.getUTCMonth(), c.startDate.getUTCDate()));
   const lastDay = new Date(c.endDate.getTime() - 24 * HOUR);
@@ -155,7 +166,7 @@ export async function campaignProofData(campaignId: string, now: Date = new Date
     minPerDay: Math.round(perHour * 24),
     campaignDays: Math.round(campaignHours / 24),
     elapsedShare: campaignHours > 0 ? hours / campaignHours : 1,
-    totalExpected: sites.filter((s) => !s.stolen).length * Math.round(perHour * campaignHours),
+    totalExpected: sites.filter((s) => !s.noMinimum).length * Math.round(perHour * campaignHours),
     sites,
     expected: sites.reduce((s, r) => s + r.expected, 0),
     delivered: sites.reduce((s, r) => s + r.delivered, 0),

@@ -77,25 +77,38 @@ type CampaignRow = {
   } | null;
 };
 
-/** Machine-measured delivery for the current month, alongside the client sign-off columns. */
+/**
+ * Machine-measured delivery for the current month, alongside the client sign-off columns, and the
+ * proof-of-play downloads for the whole campaign — those stay once the campaign has ended (its
+ * month's figures are gone from this column then; NORDMARKT, 2026-12-01).
+ */
 function DeliveryCell({
   delivery,
   campaignId,
+  started,
 }: {
   delivery: CampaignRow["delivery"];
   campaignId: string;
+  started: boolean;
 }) {
-  if (!delivery || delivery.expectedPlays === 0) {
+  const hasMonth = !!delivery && delivery.expectedPlays > 0;
+  if (!hasMonth && !started) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
-  const pct = (delivery.deliveryRatio * 100).toFixed(1);
+  const pct = hasMonth ? (delivery.deliveryRatio * 100).toFixed(1) : "";
   return (
     <div className="text-xs">
-      <p className={delivery.belowGuarantee ? "font-medium text-destructive" : "font-medium"}>{pct}%</p>
-      <p className="text-muted-foreground">
-        {delivery.deliveredPlays.toLocaleString("hu-HU")} / {delivery.expectedPlays.toLocaleString("hu-HU")}
-      </p>
-      {delivery.belowGuarantee && <Badge variant="destructive">{hu.signage.belowGuarantee}</Badge>}
+      {hasMonth ? (
+        <>
+          <p className={delivery.belowGuarantee ? "font-medium text-destructive" : "font-medium"}>{pct}%</p>
+          <p className="text-muted-foreground">
+            {delivery.deliveredPlays.toLocaleString("hu-HU")} / {delivery.expectedPlays.toLocaleString("hu-HU")}
+          </p>
+          {delivery.belowGuarantee && <Badge variant="destructive">{hu.signage.belowGuarantee}</Badge>}
+        </>
+      ) : (
+        <p className="text-muted-foreground">e hónapban nem futott</p>
+      )}
       {/* Client proof of play for the whole campaign, by site: PDF and an editable Word copy. */}
       <a
         className="inline-flex items-center gap-1 underline"
@@ -280,6 +293,8 @@ export function CampaignsList({
   const [showFinished, setShowFinished] = useState(false);
   const finished = campaigns.filter((c) => isFinishedPhase(c.phase)).length;
   const visible = showFinished ? campaigns : campaigns.filter((c) => !isFinishedPhase(c.phase));
+  // Day-level only, so server and browser agree; a started campaign keeps its proof-of-play links.
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
     <Card>
@@ -349,7 +364,7 @@ export function CampaignsList({
                   <StatusCell campaignId={c.id} status={c.status} phase={c.phase} canEdit={canEdit} />
                 </TableCell>
                 <TableCell>
-                  <DeliveryCell delivery={c.delivery} campaignId={c.id} />
+                  <DeliveryCell delivery={c.delivery} campaignId={c.id} started={c.status !== "cancelled" && c.startDate <= todayIso} />
                 </TableCell>
                 <TableCell>
                   <div className="space-y-2">
