@@ -241,4 +241,20 @@ describe("asset register and tamper log", () => {
     await recordDeviceEvents(d.id, [{ id: "u4", type: "usb_attached", at: "2026-12-05T01:53:00Z", detail: "Unisoc Unisoc Phone" }]);
     expect(mails).toHaveLength(2);
   });
+
+  it("alerts on a debug connection and recognises a phone by its serial", async () => {
+    const a = await device();
+    const b = await device();
+    await recordDeviceEvents(a.id, [{ id: "s1", type: "usb_attached", at: "2026-12-08T01:00:00Z", detail: "Unisoc Phone; id=1782:4001; serial=ABC123" }]);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain("most látjuk először");
+    await recordDeviceEvents(b.id, [{ id: "s2", type: "usb_attached", at: "2026-12-09T01:00:00Z", detail: "Unisoc Phone; id=1782:4001; serial=ABC123" }]);
+    expect(mails).toHaveLength(2);
+    expect(mails[1].text).toContain("már járt itt");
+    await recordDeviceEvents(b.id, [{ id: "a1", type: "adb_connected", at: "2026-12-09T01:02:00Z", detail: "usb; key=SHA256:xyz" }]);
+    expect(mails).toHaveLength(3);
+    expect(mails[2].subject).toContain("ADB");
+    await recordDeviceEvents(b.id, [{ id: "a2", type: "adb_disconnected", at: "2026-12-09T01:10:00Z" }]);
+    expect(mails).toHaveLength(3);
+  });
 });

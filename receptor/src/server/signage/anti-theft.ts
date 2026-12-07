@@ -47,6 +47,10 @@ export const EVENT_LABELS: Record<string, string> = {
   shutdown_clean: "Szabályos leállítás",
   power_loss: "Áramszünet (váratlan leállás)",
   usb_attached: "USB eszköz csatlakoztatva",
+  adb_connected: "Hibakereső (adb) kapcsolat",
+  adb_disconnected: "Hibakereső (adb) kapcsolat vége",
+  adb_enabled: "USB-hibakeresés bekapcsolva",
+  adb_disabled: "USB-hibakeresés kikapcsolva",
   pin_ok: "Karbantartó PIN — helyes",
   pin_failed: "Karbantartó PIN — hibás",
 };
@@ -334,8 +338,10 @@ export async function recordDeviceEvents(deviceId: string, events: DeviceEventRe
       await prisma.deviceEvent.createMany({
         data: fresh.map((e) => ({ deviceId, eventId: e.id, type: e.type, at: new Date(e.at), detail: e.detail ?? null })),
       });
-      const usb = fresh.filter((e) => e.type === "usb_attached");
-      if (usb.length > 0) await notifyUsbAttached(deviceId, usb);
+      for (const type of ALERTING_EVENTS) {
+        const batch = fresh.filter((e) => e.type === type);
+        if (batch.length > 0) await notifyTamper(deviceId, type, batch);
+      }
     }
     return events.map((e) => e.id);
   } catch (e) {
@@ -344,56 +350,98 @@ export async function recordDeviceEvents(deviceId: string, events: DeviceEventRe
   }
 }
 
-/** A plug-in within this long after the previous one is the same visit: no new notification. */
-const USB_BURST_MS = 30 * MINUTE_MS;
+/** A plug-in within this long after the previous one of the same kind is the same visit: no new notification. */
+const TAMPER_BURST_MS = 30 * MINUTE_MS;
+
+/** Events that mail and push (user, 2026-12-07); every other event is only logged. */
+const ALERTING_EVENTS = ["usb_attached", "adb_connected"] as const;
+const TAMPER_TITLE: Record<(typeof ALERTING_EVENTS)[number], string> = {
+  usb_attached: "USB csatlakoztatás",
+  adb_connected: "HIBAKERESŐ (ADB) KAPCSOLAT",
+};
+
+/** `serial=<value>` in an event's detail (player-api.md, 2026-12-07); null if the player could not read it. */
+export function usbSerialOf(detail: string | null | undefined): string | null {
+  const m = detail?.match(/(?:^|;\s*)serial=([^;]+)/);
+  const v = m?.[1].trim();
+  return v ? v : null;
+}
 
 /**
- * Something was plugged into a screen's USB port (user, 2026-12-07): one mail + push per
- * burst — a phone being charged reconnects dozens of times (DEMO-05-2, 3 Dec), so a plug-in
- * within 30 minutes of the screen's previous one adds nothing. Never throws.
+ * Something was plugged into a screen's USB port, or a debug (adb) connection opened
+ * (user, 2026-12-07): one mail + push per burst — a phone being charged reconnects dozens of
+ * times (DEMO-05-2, 3 Dec), so one within 30 minutes of the screen's previous one of the same
+ * kind adds nothing. When the player sends the phone's serial, the mail says where and when the
+ * same phone was seen before. Never throws.
  */
-export async function notifyUsbAttached(deviceId: string, usb: DeviceEventReport[]): Promise<void> {
+export async function notifyTamper(
+  deviceId: string,
+  type: (typeof ALERTING_EVENTS)[number],
+  batch: DeviceEventReport[],
+): Promise<void> {
   try {
-    const sorted = [...usb].sort((a, b) => a.at.localeCompare(b.at));
+    const sorted = [...batch].sort((a, b) => a.at.localeCompare(b.at));
     const first = new Date(sorted[0].at);
+    const ids = batch.map((e) => e.id);
     const earlier = await prisma.deviceEvent.findFirst({
-      where: {
-        deviceId,
-        type: "usb_attached",
-        eventId: { notIn: usb.map((e) => e.id) },
-        at: { gte: new Date(first.getTime() - USB_BURST_MS), lte: first },
-      },
+      where: { deviceId, type, eventId: { notIn: ids }, at: { gte: new Date(first.getTime() - TAMPER_BURST_MS), lte: first } },
     });
     if (earlier) return;
+
     const device = await deviceLabel(deviceId);
-    const names = [...new Set(sorted.map((e) => e.detail).filter(Boolean))].join(", ") || "ismeretlen eszköz";
+    const names = [...new Set(sorted.map((e) => e.detail).filter(Boolean))].join(" | ") || "nincs részlet";
     const when = timeFmt.format(first);
     const count = sorted.length > 1 ? ` (${sorted.length}× ebben a jelentésben)` : "";
+
+    // The same phone seen before (any screen), by its USB serial.
+    const seenLines: string[] = [];
+    for (const serial of new Set(sorted.map((e) => usbSerialOf(e.detail)).filter((x): x is string => !!x))) {
+      const before = await prisma.deviceEvent.findMany({
+        where: { detail: { contains: `serial=${serial}` }, NOT: { deviceId, eventId: { in: ids } } },
+        orderBy: { at: "asc" },
+        include: { device: { select: { assetId: true } } },
+      });
+      if (before.length === 0) {
+        seenLines.push(`Telefon ${serial}: most látjuk először.`);
+      } else {
+        const where = [...new Set(before.map((b) => b.device.assetId))].join(", ");
+        seenLines.push(
+          `Telefon ${serial}: már járt itt — ${before.length} korábbi esemény (${where}), először ${timeFmt.format(before[0].at)}, utoljára ${timeFmt.format(before[before.length - 1].at)}.`,
+        );
+      }
+    }
+
+    const title = TAMPER_TITLE[type];
+    const lead =
+      type === "adb_connected"
+        ? `Hibakereső (adb) kapcsolat nyílt ${device} lejátszóra. Ezzel a lejátszó távolról vezérelhető — ha nem karbantartás, azonnal nézz rá.`
+        : `Valamit csatlakoztattak ${device} USB-portjára.`;
     const settings = await getAlertSettings();
     await sendMail(
       {
         to: settings.recipients,
-        subject: `USB csatlakoztatás: ${device}`,
+        subject: `${title}: ${device}`,
         text: [
-          `Valamit csatlakoztattak ${device} USB-portjára.`,
+          lead,
           "",
           `Idő: ${when}${count}`,
-          `Eszköz: ${names}`,
+          `Részletek: ${names}`,
+          ...seenLines,
           "",
-          "Ha nem karbantartás volt, valaki hozzányúlt a lejátszóhoz. A további csatlakoztatások 30 percen belül nem küldenek újabb értesítést; mind látszik a Lejátszók → Lopásvédelem eszköznaplójában.",
+          "A további ilyen események 30 percen belül nem küldenek újabb értesítést; mind látszik a Lejátszók → Lopásvédelem eszköznaplójában.",
           `${appUrl()}/lejatszok`,
         ].join("\n"),
       },
       { type: "Device", id: deviceId },
     );
     await sendPush({
-      title: `USB csatlakoztatás: ${device}`,
-      body: `${names} · ${when}${count}`,
+      title: `${title}: ${device}`,
+      body: [`${names} · ${when}${count}`, ...seenLines].join(" "),
       url: "/lejatszok",
-      tag: `usb-${deviceId}`,
+      tag: `${type}-${deviceId}`,
     });
   } catch (e) {
-    logger.warn({ err: e, deviceId }, "lopásvédelem: USB-értesítési hiba");
+    logger.warn({ err: e, deviceId }, "lopásvédelem: értesítési hiba (USB/adb)");
   }
 }
 

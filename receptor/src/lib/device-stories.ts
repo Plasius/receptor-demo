@@ -106,6 +106,10 @@ export function buildDeviceStories(events: RawDeviceEvent[]): DeviceStory[] {
         shutdown_clean: ["info", "Szabályos leállítás", "A bekapcsolás még nem érkezett meg."],
         boot: ["info", "Bekapcsolás", ""],
         usb_attached: ["warn", "USB eszköz csatlakoztatva", e.detail ? `Eszköz: ${e.detail}. Karbantartás, vagy valaki hozzányúlt a lejátszóhoz.` : "Karbantartás, vagy valaki hozzányúlt a lejátszóhoz."],
+        adb_connected: ["bad", "Hibakereső (adb) kapcsolat", `${e.detail ? `${e.detail}. ` : ""}A lejátszót számítógépről vagy telefonról vezérelték. Karbantartás, vagy illetéktelen hozzáférés.`],
+        adb_disconnected: ["info", "Hibakereső (adb) kapcsolat vége", e.detail ?? ""],
+        adb_enabled: ["warn", "USB-hibakeresés bekapcsolva", e.detail ?? ""],
+        adb_disabled: ["info", "USB-hibakeresés kikapcsolva", e.detail ?? ""],
         pin_ok: ["info", "Karbantartó PIN beírva", "Helyes PIN: valaki a helyszínen belépett a lejátszó beállításaiba."],
         pin_failed: ["bad", "Hibás karbantartó PIN", "Valaki rossz PIN-nel próbált belépni a lejátszó beállításaiba."],
       };
