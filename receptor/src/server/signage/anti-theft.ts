@@ -334,11 +334,66 @@ export async function recordDeviceEvents(deviceId: string, events: DeviceEventRe
       await prisma.deviceEvent.createMany({
         data: fresh.map((e) => ({ deviceId, eventId: e.id, type: e.type, at: new Date(e.at), detail: e.detail ?? null })),
       });
+      const usb = fresh.filter((e) => e.type === "usb_attached");
+      if (usb.length > 0) await notifyUsbAttached(deviceId, usb);
     }
     return events.map((e) => e.id);
   } catch (e) {
     logger.warn({ err: e, deviceId }, "lopásvédelem: eszközesemény mentési hiba");
     return [];
+  }
+}
+
+/** A plug-in within this long after the previous one is the same visit: no new notification. */
+const USB_BURST_MS = 30 * MINUTE_MS;
+
+/**
+ * Something was plugged into a screen's USB port (user, 2026-12-07): one mail + push per
+ * burst — a phone being charged reconnects dozens of times (DEMO-05-2, 3 Dec), so a plug-in
+ * within 30 minutes of the screen's previous one adds nothing. Never throws.
+ */
+export async function notifyUsbAttached(deviceId: string, usb: DeviceEventReport[]): Promise<void> {
+  try {
+    const sorted = [...usb].sort((a, b) => a.at.localeCompare(b.at));
+    const first = new Date(sorted[0].at);
+    const earlier = await prisma.deviceEvent.findFirst({
+      where: {
+        deviceId,
+        type: "usb_attached",
+        eventId: { notIn: usb.map((e) => e.id) },
+        at: { gte: new Date(first.getTime() - USB_BURST_MS), lte: first },
+      },
+    });
+    if (earlier) return;
+    const device = await deviceLabel(deviceId);
+    const names = [...new Set(sorted.map((e) => e.detail).filter(Boolean))].join(", ") || "ismeretlen eszköz";
+    const when = timeFmt.format(first);
+    const count = sorted.length > 1 ? ` (${sorted.length}× ebben a jelentésben)` : "";
+    const settings = await getAlertSettings();
+    await sendMail(
+      {
+        to: settings.recipients,
+        subject: `USB csatlakoztatás: ${device}`,
+        text: [
+          `Valamit csatlakoztattak ${device} USB-portjára.`,
+          "",
+          `Idő: ${when}${count}`,
+          `Eszköz: ${names}`,
+          "",
+          "Ha nem karbantartás volt, valaki hozzányúlt a lejátszóhoz. A további csatlakoztatások 30 percen belül nem küldenek újabb értesítést; mind látszik a Lejátszók → Lopásvédelem eszköznaplójában.",
+          `${appUrl()}/lejatszok`,
+        ].join("\n"),
+      },
+      { type: "Device", id: deviceId },
+    );
+    await sendPush({
+      title: `USB csatlakoztatás: ${device}`,
+      body: `${names} · ${when}${count}`,
+      url: "/lejatszok",
+      tag: `usb-${deviceId}`,
+    });
+  } catch (e) {
+    logger.warn({ err: e, deviceId }, "lopásvédelem: USB-értesítési hiba");
   }
 }
 

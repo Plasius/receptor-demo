@@ -221,4 +221,24 @@ describe("asset register and tamper log", () => {
     expect(await recordDeviceEvents(d.id, [...ev, { id: "e3", type: "usb_attached", at: "2026-10-29T09:05:00Z" }])).toEqual(["e1", "e2", "e3"]);
     expect(await prisma.deviceEvent.count({ where: { deviceId: d.id } })).toBe(3);
   });
+
+  it("mails once per USB plug-in burst, not for resends or other events", async () => {
+    const d = await device();
+    await recordDeviceEvents(d.id, [{ id: "b1", type: "boot", at: "2026-12-03T21:00:00Z" }]);
+    expect(mails).toHaveLength(0);
+    const burst = [
+      { id: "u1", type: "usb_attached", at: "2026-12-03T21:25:00Z", detail: "Unisoc Unisoc Phone" },
+      { id: "u2", type: "usb_attached", at: "2026-12-03T21:26:00Z", detail: "Unisoc Unisoc Phone" },
+    ];
+    await recordDeviceEvents(d.id, burst);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toContain("USB csatlakoztatás");
+    expect(mails[0].text).toContain("Unisoc Unisoc Phone");
+    expect(mails[0].text).toContain("2×");
+    await recordDeviceEvents(d.id, burst); // resent
+    await recordDeviceEvents(d.id, [{ id: "u3", type: "usb_attached", at: "2026-12-03T21:50:00Z", detail: "Unisoc Unisoc Phone" }]);
+    expect(mails).toHaveLength(1); // same visit (within 30 min of the previous plug-in)
+    await recordDeviceEvents(d.id, [{ id: "u4", type: "usb_attached", at: "2026-12-05T01:53:00Z", detail: "Unisoc Unisoc Phone" }]);
+    expect(mails).toHaveLength(2);
+  });
 });
