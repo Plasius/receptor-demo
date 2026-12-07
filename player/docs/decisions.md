@@ -1231,6 +1231,23 @@ minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts t
 (`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
 All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.
 
+## D60 — Debug connections and the phone's serial in the tamper log
+
+2026-12-07, after an "Unisoc Unisoc Phone" was plugged into DEMO-05-2 dozens of times on the
+nights of 3 and 5 December (player-api 2026-12-07). `usb_attached` now says
+`<name>; id=<vid>:<pid>; serial=<serial>`. `UsbDevice.getSerialNumber()` needs a per-device USB
+permission that only a dialog grants (device owner does not help), so the serial is read from sysfs
+(`/sys/bus/usb/devices/*/serial`, matched by bus, device number and ids); every unit runs this
+Huidu firmware with SELinux permissive, which leaves it readable. New events, each only from a
+signal the app really sees: `adb_enabled` / `adb_disabled` (`usb` or `wifi`, from the
+`adb_enabled` / `adb_wifi_enabled` settings, a change while the app was down is reported at the
+next start); `adb_connected` / `adb_disconnected` `tcp <ip>` (an established connection to
+adbd's port in `/proc/net/tcp{,6}`, seen on two 5-second polls in a row, loopback ignored) and
+`usb` (the system's `USB_STATE`: a computer has connected and configured the unit's USB device
+port with the adb function on). No host key fingerprint: the app cannot read `/data/misc/adb` or
+adbd's log lines, so it is left out rather than guessed. Our own `adb connect` from the Mac
+(flotta.sh, fixes) is reported the same way, so a Receptor alert can be us.
+
 ## D59 — Video waits until two minutes after a device boot
 
 Operator decision, 2026-11-01; the nightly reboot (D52) stays. The after-reboot failures (DEMO-07-3,

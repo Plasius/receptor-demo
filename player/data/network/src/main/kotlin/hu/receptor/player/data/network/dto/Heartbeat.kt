@@ -52,7 +52,7 @@ data class HardwareInfo(
     val model: String? = null,
 )
 
-/** One tamper-log entry: `boot`, `shutdown_clean`, `power_loss`, `usb_attached`, `pin_ok`, `pin_failed`. */
+/** One tamper-log entry: `boot`, `shutdown_clean`, `power_loss`, `usb_attached`, `pin_ok`, `pin_failed`, `outage`, `adb_*`. */
 @Serializable
 data class TamperEvent(
     val id: String,

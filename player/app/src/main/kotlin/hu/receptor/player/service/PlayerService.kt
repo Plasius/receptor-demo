@@ -676,7 +676,7 @@ class PlayerService : Service() {
     private var tamperReceiver: BroadcastReceiver? = null
 
     /**
-     * Shutdown and USB attach, registered at runtime: implicit broadcasts do not reach a
+     * Shutdown and USB attach (plus the debug-connection monitor), registered at runtime: implicit broadcasts do not reach a
      * manifest receiver on Android 8+, and this service runs for the unit's whole life anyway.
      */
     private fun registerTamperReceivers() {
@@ -687,10 +687,10 @@ class PlayerService : Service() {
                     android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                         @Suppress("DEPRECATION")
                         val device = intent.getParcelableExtra<android.hardware.usb.UsbDevice>(android.hardware.usb.UsbManager.EXTRA_DEVICE)
-                        val name = listOfNotNull(device?.manufacturerName, device?.productName).joinToString(" ")
-                            .ifBlank { device?.let { "%04x:%04x".format(it.vendorId, it.productId) } ?: "unknown" }
-                        tamperLog.record("usb_attached", detail = name)
-                        log.w(TAG, "USB device attached: $name")
+                        val detail = device?.let { runCatching { hu.receptor.player.security.UsbIdentity.detail(it) }.getOrNull() }
+                            ?: "unknown"
+                        tamperLog.record("usb_attached", detail = detail)
+                        log.w(TAG, "USB device attached: $detail")
                     }
                 }
             }
@@ -706,10 +706,19 @@ class PlayerService : Service() {
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }.onFailure { log.w(TAG, "Tamper receivers not registered", it) }
+        runCatching { adbMonitor.start(scope) }.onFailure { log.w(TAG, "adb monitor not started", it) }
+    }
+
+    private val adbMonitor by lazy {
+        hu.receptor.player.security.AdbMonitor(this) { type, detail ->
+            tamperLog.record(type, detail = detail)
+            log.w(TAG, "Debug connection event: $type ${detail.orEmpty()}")
+        }
     }
 
     override fun onDestroy() {
         tamperReceiver?.let { runCatching { unregisterReceiver(it) } }
+        runCatching { adbMonitor.stop() }
         unlockReceiver?.let { runCatching { unregisterReceiver(it) } }
         scope.cancel()
         super.onDestroy()

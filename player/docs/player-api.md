@@ -9,6 +9,25 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-12-07 (not breaking — debug connections and phone identity in the tamper log):**
+
+- `usb_attached` `detail` gets a fixed shape: `<name>; id=<vid>:<pid>; serial=<serial>` (hex VID/PID,
+  e.g. `Unisoc Unisoc Phone; id=1782:4001; serial=0123456789ABCDEF`). Leave out a part the unit cannot
+  read (e.g. `serial=` without permission), keep the order, max 200 characters. The server recognises a
+  phone by `serial=` and says in the alert where and when it was seen before.
+- New event types: `adb_connected` (a debug session opened; detail e.g. `usb` or `tcp <ip>`, plus the
+  host key fingerprint if known), `adb_disconnected`, `adb_enabled` / `adb_disabled` (the USB-debugging
+  setting changed). Report what the unit can actually detect; send nothing rather than a guess.
+- The server now alerts (mail + push, at most once per 30 min per screen and type) on `usb_attached` and
+  `adb_connected`; other events stay log-only. Older servers store the new types as-is.
+
+**2026-11-17 (not breaking — no direct slot without a creative):**
+
+- A campaign can now be booked before its creative arrives. Such a campaign holds its slot for
+  booking, but the playlist **leaves it out** like an unbooked slot (the loop gets shorter) instead
+  of sending a `direct` slot with `"media": null`. So a player no longer receives that case and its
+  `SOLD_SLOT_WITHOUT_CREATIVE` anomaly should not fire from Receptor's side. No player change needed.
+
 **2026-10-31 (not breaking — remote log upload):**
 
 - New heartbeat command `uploadLog { requestId }`, answered by `POST /api/player/log`. See "Commands" in §4.
@@ -95,7 +114,7 @@ protocols are English; only the operator-facing UI is Hungarian.
   local queue; resend each event until its `id` comes back in the response's new
   `acceptedEventIds`. Types: `boot` (detail e.g. `bootCount=12`), `shutdown_clean`,
   `power_loss` (detected on the next boot), `usb_attached` (detail: device name), `pin_ok`,
-  `pin_failed`. Unknown types are stored as-is. No alerts are raised from events.
+  `pin_failed`. Unknown types are stored as-is. Alerts: see the 2026-12-07 entry (`usb_attached`, `adb_connected`).
 - Nothing else changes; older players simply don't send them. The server also now keeps each
   screen's public IP history (from the request, no player change) for the stolen-screen alert.
 
@@ -306,7 +325,7 @@ programmatic slot is the one exception — it is kept even when unsold (section 
       "campaignId": null,
       "media": null
     }
-    // No "empty" slots: unbooked slots are left out of the list.
+    // No "empty" slots: unbooked slots, and campaigns booked without a creative yet, are left out.
   ]
 }
 ```

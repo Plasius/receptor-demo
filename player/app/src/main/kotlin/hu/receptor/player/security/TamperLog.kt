@@ -14,7 +14,8 @@ import java.util.UUID
  * drains, each event resent until the server acknowledges its id.
  *
  * Events: `boot` (with the system boot count), `shutdown_clean` / `power_loss` (judged at the
- * next boot from a flag the shutdown broadcast leaves), `usb_attached`, `pin_ok`, `pin_failed`.
+ * next boot from a flag the shutdown broadcast leaves), `usb_attached` (detail from [UsbIdentity]), `pin_ok`, `pin_failed`,
+ * `adb_connected` / `adb_disconnected` / `adb_enabled` / `adb_disabled` (from [AdbMonitor]).
  * Display only on the server; nothing here may ever affect playout, so every call swallows
  * its own failures.
  */

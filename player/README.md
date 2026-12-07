@@ -117,6 +117,7 @@ resilience) are complete and in production. Unit tests gate every build (`./grad
 | Anti-theft: Wi-Fi/Ethernet MACs and model daily; tamper events (boot, clean shutdown / power loss, USB, PIN) | 99 | D54 |
 | Decoder reset after every slot that rendered nothing; reboot after ~1 min of frozen video (max 1 per 3 h) | 101 | D55 |
 | Hidden site Wi-Fi (`SET_WIFI --ez hidden true`) | 104 | — |
+| Tamper log: USB device serial (`usb_attached` `name; id=vid:pid; serial=…`), adb on/off and adb connections (TCP and USB) | next | D60 |
 
 Known open problems (Wi-Fi left off by the watchdog, freezes only a reboot fixes) are in
 `docs/todo.md` §1.
