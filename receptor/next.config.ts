@@ -52,7 +52,10 @@ const nextConfig: NextConfig = {
   // failed with ENOENT — breaking both the media upload and the creative check,
   // while a plain `node -e` resolved the same path correctly. Keeping the
   // package external makes Next require() it at runtime, so __dirname is real.
-  serverExternalPackages: ["ffprobe-static", "pptxgenjs"],
+  // better-sqlite3 and its Prisma adapter load a native .node file: Webpack (the production
+  // builder since 2026-12-07) must leave them to Node, or every DB call fails with
+  // "Could not locate the bindings file".
+  serverExternalPackages: ["ffprobe-static", "pptxgenjs", "better-sqlite3", "@prisma/adapter-better-sqlite3"],
   experimental: {
     serverActions: {
       // Next buffers a Server Action body before any auth check runs, so this
