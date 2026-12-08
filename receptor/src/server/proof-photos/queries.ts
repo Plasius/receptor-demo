@@ -86,3 +86,20 @@ export async function getProofCampaign(campaignId: string): Promise<ProofCampaig
   const [row] = await loadRows({ id: campaignId, partnerId: null });
   return row ? toCampaign(row) : null;
 }
+
+/**
+ * The newest photo of each site (any campaign), so the phone can show what the
+ * site looks like before a photo is filed under it (a Zsálya tere shot was
+ * filed under Cseresznye körút 77. on 2026-12-04).
+ */
+export async function latestPhotoBySite(locationIds: string[]): Promise<Record<string, string>> {
+  if (locationIds.length === 0) return {};
+  const rows = await prisma.campaignProofPhoto.findMany({
+    where: { locationId: { in: locationIds } },
+    orderBy: { takenAt: "desc" },
+    select: { id: true, locationId: true },
+  });
+  const out: Record<string, string> = {};
+  for (const r of rows) out[r.locationId] ??= r.id;
+  return out;
+}

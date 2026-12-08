@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Camera, LocateFixed, MapPin } from "lucide-react";
+import { ArrowLeft, Camera, Check, ChevronRight, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { distanceMetres, exifDateTaken, isFreshPhoto } from "@/lib/proof-photos";
@@ -44,17 +44,26 @@ async function photoSource(file: File): Promise<"camera" | "upload"> {
 
 type Target = { campaignId: string; campaignTitle: string; locationId: string; address: string };
 
+type SiteEntry = { site: ProofSite; campaigns: ProofCampaign[]; distance: number | null };
+
 /**
- * One page: every site that still has a campaign to photograph, nearest first
- * when the phone knows where it is. Tapping a campaign under a site opens the
- * phone's own photo menu (take photo / library / file); the chosen picture is
- * uploaded at once for that campaign at that site — no further page or step.
+ * Two steps (user, 2026-12-08): first every site that still has a campaign to
+ * photograph, nearest first when the phone knows where it is; tapping one opens
+ * that site alone — its address in large type, the newest earlier photo of it
+ * (to check this is the right room) and its missing campaigns one under the
+ * other. Each campaign opens the phone's own photo menu (take photo / library /
+ * file); the picture is uploaded at once and the campaign is ticked off, so the
+ * campaigns of one site go in quick sequence.
  */
-export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
+export function ProofCapture({ campaigns, references }: { campaigns: ProofCampaign[]; references: Record<string, string> }) {
   const router = useRouter();
   const [position, setPosition] = useState<Position | null>(null);
   const [geoState, setGeoState] = useState<"waiting" | "ok" | "denied" | "unavailable">("waiting");
   const [uploading, setUploading] = useState<string | null>(null);
+  // The site being photographed: kept as it was when opened, so its campaigns stay
+  // listed (ticked) after the page data no longer has them as missing.
+  const [open, setOpen] = useState<(SiteEntry & { ref: string | undefined }) | null>(null);
+  const [done, setDone] = useState<Set<string>>(new Set());
   // No capture attribute: the phone offers its own menu — take a photo, photo library or file.
   const inputRef = useRef<HTMLInputElement>(null);
   // Which campaign at which site the picture being chosen is for.
@@ -84,7 +93,7 @@ export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
 
   // What is still to photograph, by site: one photo per campaign per site, so
   // every site lists the campaigns that still have none there. Nearest first.
-  const missingBySite = useMemo(() => {
+  const missingBySite = useMemo<SiteEntry[]>(() => {
     const bySite = new Map<string, { site: ProofSite; campaigns: ProofCampaign[] }>();
     for (const c of campaigns) {
       for (const s of c.sites) {
@@ -108,6 +117,13 @@ export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
       );
   }, [campaigns, position]);
   const missingCount = missingBySite.reduce((n, e) => n + e.campaigns.length, 0);
+
+  function openSite(e: SiteEntry) {
+    setDone(new Set());
+    // The reference photo as it was when the site was opened: never the one just taken here.
+    setOpen({ ...e, ref: references[e.site.locationId] });
+    window.scrollTo({ top: 0 });
+  }
 
   function choose(t: Target) {
     target.current = t;
@@ -138,7 +154,8 @@ export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
         toast.error(result.error);
         return;
       }
-      toast.success(`Feltöltve: ${t.campaignTitle} · ${t.address}`);
+      setDone((d) => new Set(d).add(t.campaignId));
+      toast.success(`Feltöltve: ${t.campaignTitle}`);
       router.refresh();
     } catch {
       toast.error("A képet nem sikerült feltölteni. Próbáld újra, vagy válassz másik képet.");
@@ -147,14 +164,70 @@ export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
     }
   }
 
+  const fileInput = (
+    <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+  );
+
+  if (open) {
+    const { site: s, campaigns: cs, distance, ref } = open;
+    const left = cs.filter((c) => !done.has(c.id)).length;
+    const nextId = cs.find((c) => !done.has(c.id))?.id;
+    return (
+      <div className="mx-auto max-w-xl space-y-4 pb-6">
+        {fileInput}
+        <Button variant="ghost" className="-ml-2 h-10" readOnlySafe onClick={() => setOpen(null)} disabled={uploading !== null}>
+          <ArrowLeft className="size-4" /> Helyszínek
+        </Button>
+        <div>
+          <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.address}</h1>
+          {distance !== null && <p className="text-muted-foreground">Kb. {metres(distance)} innen</p>}
+        </div>
+        {ref ? (
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">Korábbi kép erről a helyszínről — ugyanez a hely?</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/proof-photos/${ref}`} alt="" className="max-h-44 rounded-lg border object-contain" />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Erről a helyszínről még nincs kép.</p>
+        )}
+        <p className="text-lg font-semibold">
+          {left === 0 ? "Ennek a helyszínnek minden képe megvan." : `${left} kampány vár képre`}
+        </p>
+        <div className="space-y-2">
+          {cs.map((c) => {
+            const isDone = done.has(c.id);
+            const busy = uploading === `${c.id}:${s.locationId}`;
+            return (
+              <Button
+                key={c.id}
+                variant={isDone ? "secondary" : c.id === nextId ? "default" : "outline"}
+                className="h-14 w-full justify-start text-base"
+                disabled={isDone || uploading !== null}
+                onClick={() =>
+                  choose({ campaignId: c.id, campaignTitle: c.title, locationId: s.locationId, address: s.address })
+                }
+              >
+                {isDone ? <Check className="size-5" /> : <Camera className="size-5" />}
+                <span className="truncate">{busy ? "Feltöltés…" : c.title}</span>
+              </Button>
+            );
+          })}
+        </div>
+        {left === 0 && (
+          <Button className="h-12 w-full" readOnlySafe onClick={() => setOpen(null)}>
+            Vissza a helyszínekhez
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-xl space-y-4 pb-6">
-      <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
       <div>
         <h1 className="text-2xl font-semibold">Igazolókép</h1>
-        <p className="text-muted-foreground">
-          Kampányonként és helyszínenként egy kép kell. Koppints a kampányra: fotó készítése vagy kép választása.
-        </p>
+        <p className="text-muted-foreground">Válaszd ki a helyszínt, ahol vagy, aztán fotózd le sorban a kampányait.</p>
       </div>
       <GeoLine state={geoState} position={position} onRetry={locate} />
       <p className="text-lg font-semibold">
@@ -162,39 +235,27 @@ export function ProofCapture({ campaigns }: { campaigns: ProofCampaign[] }) {
           ? "Minden kép megvan."
           : `Még ${missingCount} kép hiányzik, ${missingBySite.length} helyszínen`}
       </p>
-      {missingBySite.map(({ site: s, campaigns: cs, distance }) => (
-        <Card key={s.locationId}>
-          <CardContent className="space-y-2 py-3">
-            <div className="flex items-start gap-2">
-              <MapPin className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+      {missingBySite.map((e) => (
+        <button
+          key={e.site.locationId}
+          type="button"
+          onClick={() => openSite(e)}
+          className="w-full text-left"
+        >
+          <Card className="transition-colors active:bg-muted">
+            <CardContent className="flex items-center gap-2 py-4">
+              <MapPin className="size-5 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium [overflow-wrap:anywhere]">{s.address}</p>
+                <p className="font-medium [overflow-wrap:anywhere]">{e.site.address}</p>
                 <p className="text-sm text-muted-foreground">
-                  {distance !== null && `${metres(distance)} · `}
-                  {cs.length} kép hiányzik
+                  {e.distance !== null && `${metres(e.distance)} · `}
+                  {e.campaigns.length} kép hiányzik
                 </p>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {cs.map((c) => {
-                const busy = uploading === `${c.id}:${s.locationId}`;
-                return (
-                  <Button
-                    key={c.id}
-                    variant="outline"
-                    className="h-11"
-                    disabled={uploading !== null}
-                    onClick={() =>
-                      choose({ campaignId: c.id, campaignTitle: c.title, locationId: s.locationId, address: s.address })
-                    }
-                  >
-                    <Camera className="size-4" /> {busy ? "Feltöltés…" : c.title}
-                  </Button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+            </CardContent>
+          </Card>
+        </button>
       ))}
     </div>
   );
