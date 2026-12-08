@@ -51,7 +51,7 @@ type SiteEntry = { site: ProofSite; campaigns: ProofCampaign[]; distance: number
  * photograph, nearest first when the phone knows where it is; tapping one opens
  * that site alone — its address in large type, the newest earlier photo of it
  * (to check this is the right room) and its missing campaigns one under the
- * other. Each campaign opens the phone's own photo menu (take photo / library /
+ * other, after an „Igen, itt vagyok” confirmation. Each campaign opens the phone's own photo menu (take photo / library /
  * file); the picture is uploaded at once and the campaign is ticked off, so the
  * campaigns of one site go in quick sequence.
  */
@@ -63,6 +63,8 @@ export function ProofCapture({ campaigns, references }: { campaigns: ProofCampai
   // The site being photographed: kept as it was when opened, so its campaigns stay
   // listed (ticked) after the page data no longer has them as missing.
   const [open, setOpen] = useState<(SiteEntry & { ref: string | undefined }) | null>(null);
+  // The campaigns show only after „Igen, itt vagyok” (user, 2026-12-08): a photo must never be filed under the wrong site.
+  const [confirmed, setConfirmed] = useState(false);
   const [done, setDone] = useState<Set<string>>(new Set());
   // No capture attribute: the phone offers its own menu — take a photo, photo library or file.
   const inputRef = useRef<HTMLInputElement>(null);
@@ -171,7 +173,6 @@ export function ProofCapture({ campaigns, references }: { campaigns: ProofCampai
   if (open) {
     const { site: s, campaigns: cs, distance, ref } = open;
     const left = cs.filter((c) => !done.has(c.id)).length;
-    const nextId = cs.find((c) => !done.has(c.id))?.id;
     return (
       <div className="mx-auto max-w-xl space-y-4 pb-6">
         {fileInput}
@@ -191,33 +192,47 @@ export function ProofCapture({ campaigns, references }: { campaigns: ProofCampai
         ) : (
           <p className="text-sm text-muted-foreground">Erről a helyszínről még nincs kép.</p>
         )}
-        <p className="text-lg font-semibold">
-          {left === 0 ? "Ennek a helyszínnek minden képe megvan." : `${left} kampány vár képre`}
-        </p>
-        <div className="space-y-2">
-          {cs.map((c) => {
-            const isDone = done.has(c.id);
-            const busy = uploading === `${c.id}:${s.locationId}`;
-            return (
-              <Button
-                key={c.id}
-                variant={isDone ? "secondary" : c.id === nextId ? "default" : "outline"}
-                className="h-14 w-full justify-start text-base"
-                disabled={isDone || uploading !== null}
-                onClick={() =>
-                  choose({ campaignId: c.id, campaignTitle: c.title, locationId: s.locationId, address: s.address })
-                }
-              >
-                {isDone ? <Check className="size-5" /> : <Camera className="size-5" />}
-                <span className="truncate">{busy ? "Feltöltés…" : c.title}</span>
+        {!confirmed ? (
+          <div className="space-y-2 pt-2">
+            <p className="text-lg font-semibold">Ezen a helyszínen vagy?</p>
+            <Button className="h-14 w-full text-base" readOnlySafe onClick={() => setConfirmed(true)}>
+              <Check className="size-5" /> Igen, itt vagyok
+            </Button>
+            <Button variant="outline" className="h-12 w-full" readOnlySafe onClick={() => setOpen(null)}>
+              Nem, vissza a helyszínekhez
+            </Button>
+          </div>
+        ) : (
+          <>
+            <p className="text-lg font-semibold">
+              {left === 0 ? "Ennek a helyszínnek minden képe megvan." : `${left} kampány vár képre`}
+            </p>
+            <div className="space-y-2">
+              {cs.map((c) => {
+                const isDone = done.has(c.id);
+                const busy = uploading === `${c.id}:${s.locationId}`;
+                return (
+                  <Button
+                    key={c.id}
+                    variant={isDone ? "secondary" : "outline"}
+                    className="h-14 w-full justify-start text-base"
+                    disabled={isDone || uploading !== null}
+                    onClick={() =>
+                      choose({ campaignId: c.id, campaignTitle: c.title, locationId: s.locationId, address: s.address })
+                    }
+                  >
+                    {isDone ? <Check className="size-5" /> : <Camera className="size-5" />}
+                    <span className="truncate">{busy ? "Feltöltés…" : c.title}</span>
+                  </Button>
+                );
+              })}
+            </div>
+            {left === 0 && (
+              <Button className="h-12 w-full" readOnlySafe onClick={() => setOpen(null)}>
+                Vissza a helyszínekhez
               </Button>
-            );
-          })}
-        </div>
-        {left === 0 && (
-          <Button className="h-12 w-full" readOnlySafe onClick={() => setOpen(null)}>
-            Vissza a helyszínekhez
-          </Button>
+            )}
+          </>
         )}
       </div>
     );
