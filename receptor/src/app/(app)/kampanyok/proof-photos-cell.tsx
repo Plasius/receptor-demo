@@ -7,6 +7,7 @@ import { Camera, Download, Presentation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/dates";
+import { PreparedDownload } from "./prepared-download";
 import { deleteProofPhotoAction, setProofPhotosNotNeededAction } from "@/server/proof-photos/actions";
 
 type ProofSite = {
@@ -92,18 +93,24 @@ export function ProofPhotosCell({
           <DialogHeader>
             <DialogTitle>Igazolóképek — {title}</DialogTitle>
           </DialogHeader>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-start gap-3 text-sm">
             <span>
               {done}/{sites.length} helyszín kész
             </span>
             {done > 0 && (
-              <a href={`/api/campaigns/${campaignId}/proof-photos`} className="inline-flex items-center gap-1 font-medium underline">
+              <PreparedDownload
+                statusUrl={`/api/campaigns/${campaignId}/proof-photos/status?kind=zip`}
+                downloadUrl={`/api/campaigns/${campaignId}/proof-photos`}
+              >
                 <Download className="size-4" /> Letöltés mappaként (ZIP)
-              </a>
+              </PreparedDownload>
             )}
-            <a href={`/api/campaigns/${campaignId}/proof-photos/pptx`} className="inline-flex items-center gap-1 font-medium underline">
+            <PreparedDownload
+              statusUrl={`/api/campaigns/${campaignId}/proof-photos/status?kind=pptx`}
+              downloadUrl={`/api/campaigns/${campaignId}/proof-photos/pptx`}
+            >
               <Presentation className="size-4" /> Igazoló PPT
-            </a>
+            </PreparedDownload>
             {canPhotograph && missing.length > 0 && !notNeeded && (
               <Link href="/igazolokep" className="inline-flex items-center gap-1 font-medium underline">
                 <Camera className="size-4" /> Fotózás telefonon

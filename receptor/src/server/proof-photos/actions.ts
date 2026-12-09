@@ -7,6 +7,7 @@ import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { saveFile } from "@/server/storage/adapter";
 import { distanceMetres } from "@/lib/proof-photos";
+import { prebuildCampaignExports } from "@/server/proof-photos/exports";
 import { removeFromDrive } from "@/server/proof-photos/drive";
 
 export type ProofActionResult = { ok: true } | { ok: false; error: string };
@@ -117,6 +118,8 @@ export async function uploadProofPhotoAction(formData: FormData): Promise<ProofA
   });
   revalidatePath("/igazolokep");
   revalidatePath("/kampanyok");
+  // The last missing site done: build the ZIP and the deck now, so downloading them is instant.
+  if (process.env.NODE_ENV !== "test") void prebuildCampaignExports(campaignId);
   return { ok: true };
 }
 

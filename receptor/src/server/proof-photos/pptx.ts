@@ -66,7 +66,27 @@ function dataUri(mime: string, bytes: Buffer): string {
   return `${mime};base64,${bytes.toString("base64")}`;
 }
 
-export async function buildProofDeck(campaignId: string, now = new Date()): Promise<{ buffer: Buffer; filename: string } | null> {
+/** Runs fn over items, at most `limit` at a time (Drive reads and ffmpeg in parallel, not all at once). */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+export type ExportProgress = (done: number, total: number) => void;
+
+export async function buildProofDeck(
+  campaignId: string,
+  now = new Date(),
+  onProgress: ExportProgress = () => {},
+): Promise<{ buffer: Buffer; filename: string } | null> {
   const c = await prisma.campaign.findFirst({
     where: { id: campaignId, partnerId: null },
     include: {
@@ -87,6 +107,17 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
   const spot = `1 spot (${c.network.slotDurationSec} mp)`;
   const pages = 1 + Math.ceil(sites.length / 2);
   const made = budapestDay(now);
+
+  // Photos first, four at a time (reading from Drive and shrinking is the slow part), with progress.
+  const withPhoto = sites.filter((s) => s.photo).length;
+  let read = 0;
+  onProgress(0, withPhoto);
+  const shrunk = await mapLimit(sites, 4, async (s) => {
+    if (!s.photo) return null;
+    const bytes = await shrink(await readProofPhoto(s.photo));
+    onProgress(++read, withPhoto);
+    return bytes;
+  });
 
   const logoDark = dataUri("image/png", await readFile(path.join(process.cwd(), "public/brand/logo-on-dark.png")));
   const logoLight = dataUri("image/png", await readFile(path.join(process.cwd(), "public/brand/logo-on-light.png")));
@@ -167,8 +198,8 @@ export async function buildProofDeck(campaignId: string, now = new Date()): Prom
       const cw = 5.22;
       slide.addShape("roundRect", { x: cx, y: 1.41, w: cw, h: 6.1, rectRadius: 0.12, fill: { color: CARD }, line: { color: CARD, width: 0 } });
       const box = { x: cx + 0.12, y: 1.54, w: cw - 0.24, h: 5.2 };
-      if (s.photo) {
-        const bytes = await shrink(await readProofPhoto(s.photo));
+      const bytes = shrunk[i];
+      if (bytes) {
         const size = jpegSize(bytes) ?? { w: 3, h: 4 };
         const scale = Math.min(box.w / size.w, box.h / size.h);
         const w = size.w * scale;

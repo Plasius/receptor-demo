@@ -16,6 +16,7 @@ import { remindMissingCreatives } from "@/server/campaigns/creative-reminder";
 import { sendMonthlyPartnerReports } from "@/server/partner/report-mail";
 import { sendMonthEndLandlordPayouts } from "@/server/landlord-payments/month-end-mail";
 import { syncProofPhotosToDrive } from "@/server/proof-photos/drive";
+import { sweepProofExports } from "@/server/proof-photos/exports";
 
 const MAX_BATCH = 10;
 
@@ -182,7 +183,11 @@ export function startScheduler(): void {
 
   // Igazolóképek to Google Drive; the VPS copy goes a week later (proof-photos/drive.ts).
   cron.schedule("7-59/10 * * * *", () => {
-    syncProofPhotosToDrive().catch((e) => logger.error({ err: e }, "igazolókép Drive-szinkron hiba"));
+    syncProofPhotosToDrive()
+      .catch((e) => logger.error({ err: e }, "igazolókép Drive-szinkron hiba"))
+      // Then pre-build the ZIP and deck of every campaign whose photos are complete (proof-photos/exports.ts).
+      .then(() => sweepProofExports())
+      .catch((e) => logger.error({ err: e }, "igazolókép-export hiba"));
   });
 
   cron.schedule("0 6 * * *", () => {

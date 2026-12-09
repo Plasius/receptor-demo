@@ -161,3 +161,38 @@ describe("igazoló deck", () => {
     expect(strFromU8(files["ppt/slides/slide3.xml"])).toContain("Még nincs igazolókép");
   });
 });
+
+describe("pre-built igazolókép exports", () => {
+  it("builds once, serves the kept copy, and rebuilds when a photo changes", async () => {
+    const { mkdtemp } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { unzipSync } = await import("fflate");
+    const before = process.env.STORAGE_ROOT;
+    process.env.STORAGE_ROOT = await mkdtemp(path.join(os.tmpdir(), "proof-exports-"));
+    try {
+      const { exportStatus, exportFile, prebuildCampaignExports } = await import("@/server/proof-photos/exports");
+      const { campaign, location } = await setup();
+      expect(await exportStatus(campaign.id, "zip")).toEqual({ state: "error", error: "Ehhez a kampányhoz még nincs igazolókép." });
+
+      await uploadProofPhotoAction(form(campaign.id, location.id, jpeg("first")));
+      await prebuildCampaignExports(campaign.id); // every site has its photo: both are built
+      expect(await exportStatus(campaign.id, "zip")).toEqual({ state: "ready" });
+      expect(await exportStatus(campaign.id, "pptx")).toEqual({ state: "ready" });
+      const first = await exportFile(campaign.id, "zip");
+      if ("error" in first) throw new Error(first.error);
+      expect(Object.keys(unzipSync(new Uint8Array(first.buffer)))).toHaveLength(1);
+
+      // A retake makes the kept copy stale; the status starts a rebuild.
+      await uploadProofPhotoAction(form(campaign.id, location.id, jpeg("second")));
+      expect((await exportStatus(campaign.id, "zip")).state).toBe("building");
+      const second = await exportFile(campaign.id, "zip");
+      if ("error" in second) throw new Error(second.error);
+      expect(Buffer.compare(first.buffer, second.buffer)).not.toBe(0);
+      expect(await exportStatus(campaign.id, "zip")).toEqual({ state: "ready" });
+    } finally {
+      if (before === undefined) delete process.env.STORAGE_ROOT;
+      else process.env.STORAGE_ROOT = before;
+    }
+  });
+});
