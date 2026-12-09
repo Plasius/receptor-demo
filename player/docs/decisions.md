@@ -1241,6 +1241,11 @@ anyway. Now the reboot needs 30 minutes with no network on the unit (a stuck chi
 once per 6 hours; the 10-minute Wi-Fi reconnect stays. The trade: a wedged Ethernet link that still
 reports "up" is no longer rebooted. Supersedes D53's reboot rule.
 
+The same day, the HTTP client got a ping every minute on its single HTTP/2 connection. DEMO-02-3's
+log showed calls timing out while it stayed associated; a stalled connection that never closes would
+keep failing every call on it. The ping drops a dead connection so the next call opens a fresh one. It
+restarts nothing. It cannot cure the site's packet loss (about 23 % to the router, measured on site).
+
 ## D60 — Debug connections and the phone's serial in the tamper log
 
 2026-12-07, after an "Unisoc Unisoc Phone" was plugged into DEMO-05-2 dozens of times on the

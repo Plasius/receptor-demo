@@ -22,6 +22,7 @@ object PlayerApiFactory {
 
     private const val CONNECT_TIMEOUT_SEC = 15L
     private const val READ_TIMEOUT_SEC = 30L
+    private const val PING_INTERVAL_SEC = 60L
 
     fun okHttpClient(secrets: DeviceSecretStore): OkHttpClient =
         OkHttpClient.Builder()
@@ -29,6 +30,11 @@ object PlayerApiFactory {
             .readTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
             .writeTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            // One shared HTTP/2 connection carries every call. On a lossy link it can stall
+            // without closing, and every later call then times out on it (DEMO-02-3,
+            // 2026-12-09). A ping a minute finds a dead connection and drops it, so the next call
+            // opens a fresh one. It never restarts or reboots anything.
+            .pingInterval(PING_INTERVAL_SEC, TimeUnit.SECONDS)
             .addInterceptor(AuthInterceptor(secrets))
             .build()
 
