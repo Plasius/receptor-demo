@@ -1231,6 +1231,16 @@ minutes apart, four in a row, then one per 3 hours, and a quiet 6 hours starts t
 (`StallRebootPolicy`). A minute of black every half hour costs little on a screen already failing.
 All reboots now run on their own thread, so the shutdown broadcast can reach the tamper log.
 
+## D61 — The connection watchdog reboots only when the unit has no network at all
+
+Operator decision, 2026-12-09. DEMO-02-3 (Füge utca) lost its server for hours at a time
+while it stayed associated to its mobile router with fair signal; its outage reports showed
+`state=COMPLETED noNet=0`. The router's uplink was failing, and D53's watchdog rebooted the unit three
+times for nothing, each costing about two minutes of black on a screen that plays and logs offline
+anyway. Now the reboot needs 30 minutes with no network on the unit (a stuck chip or stack), at most
+once per 6 hours; the 10-minute Wi-Fi reconnect stays. The trade: a wedged Ethernet link that still
+reports "up" is no longer rebooted. Supersedes D53's reboot rule.
+
 ## D60 — Debug connections and the phone's serial in the tamper log
 
 2026-12-07, after an "Unisoc Unisoc Phone" was plugged into DEMO-05-2 dozens of times on the

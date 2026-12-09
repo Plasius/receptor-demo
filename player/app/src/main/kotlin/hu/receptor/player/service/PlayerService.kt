@@ -378,7 +378,8 @@ class PlayerService : Service() {
             val now = System.currentTimeMillis()
             val reachedAt = maxOf(PlayerStatus.lastHeartbeatAtMs ?: 0L, serviceStartedAtMs)
             val config = PlayerConfigStore(hu.receptor.player.platform.DeviceStorage.context(this))
-            when (connectionPolicy.onTick(now, reachedAt, config.connectivityRebootAtMs, android.os.SystemClock.elapsedRealtime())) {
+            val hasNetwork = getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null
+            when (connectionPolicy.onTick(now, reachedAt, config.connectivityRebootAtMs, android.os.SystemClock.elapsedRealtime(), hasNetwork)) {
                 hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.RECONNECT_WIFI -> {
                     val wifi = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
                     if (!wifi.isWifiEnabled) return
@@ -388,7 +389,7 @@ class PlayerService : Service() {
                 }
                 hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.REBOOT -> {
                     config.connectivityRebootAtMs = now
-                    scheduledRestart.rebootDevice("Server unreachable for 30 min; rebooting to recover the connection")
+                    scheduledRestart.rebootDevice("No network for 30 min; rebooting to recover the connection")
                 }
                 hu.receptor.player.provisioning.ConnectionWatchdogPolicy.Action.NONE -> Unit
             }
