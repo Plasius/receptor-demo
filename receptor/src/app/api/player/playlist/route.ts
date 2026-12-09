@@ -9,8 +9,12 @@ import {
 import { hasCapability, INFO_CAPABILITY } from "@/server/info/config";
 import { withoutInfoScreens } from "@/server/info/playlist";
 
-/** How often a player should re-poll. Server-controlled so the cadence can be tuned without an app release. */
-const NEXT_POLL_SECONDS = 300;
+/**
+ * How often a player should re-poll. Server-controlled so the cadence can be tuned without an app release.
+ * Hourly is only a safety net: the heartbeat (every minute) carries playlistVersion, and a player fetches
+ * at once when it differs. Was 300 s until 2026-12-09 (user: cut mobile data; ~0.5 MB/screen/day).
+ */
+const NEXT_POLL_SECONDS = 3600;
 
 /**
  * GET /api/player/playlist

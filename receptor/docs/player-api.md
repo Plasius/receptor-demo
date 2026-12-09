@@ -9,6 +9,12 @@ protocols are English; only the operator-facing UI is Hungarian.
 
 ## Changes
 
+**2026-12-09 (not breaking — fewer playlist polls):** the playlist response's `nextPollSeconds`
+goes from 300 to 3600. Every heartbeat already carries `playlistVersion`; a player fetches the
+playlist as soon as it differs from its own, so a change still lands within a minute. The hourly
+poll is only a safety net. Saves ~0.5 MB per screen per day of mobile data (measured 8 Dec: 292
+unchanged playlist fetches per screen per day).
+
 **2026-12-07 (not breaking — debug connections and phone identity in the tamper log):**
 
 - `usb_attached` `detail` gets a fixed shape: `<name>; id=<vid>:<pid>; serial=<serial>` (hex VID/PID,
@@ -282,7 +288,7 @@ programmatic slot is the one exception — it is kept even when unsold (section 
   "playlistVersion": "sha256:1f3a…",   // hash of the resolved list
   "generatedAt": "2026-09-01T10:00:00.000Z",
   "serverTime": "2026-09-01T10:00:00.000Z",
-  "nextPollSeconds": 300,
+  "nextPollSeconds": 3600,
   // "upcoming": [ … ]                 // future loops, see "Upcoming loops" below
   "loop": {
     "slotCount": 6,                     // slots sent (booked), not the network maximum
@@ -353,8 +359,9 @@ portrait; a landscape-plus-rotation variant is not produced by default.
    slot list means nothing is booked: show nothing. **Loop timing
    must not drift** — play accounting depends on it.
 
-`nextPollSeconds` is server-controlled (default 300). The player must honour it rather than
-a hardcoded interval.
+`nextPollSeconds` is server-controlled (3600 since 2026-12-09, was 300). The player must honour it
+rather than a hardcoded interval. It is only a safety net: a changed playlist reaches the player
+through the heartbeat's `playlistVersion` within a minute.
 
 **Round-robin creatives:** a slot's booking can hold more than one creative, cycling through
 them in turn (a campaign that wants several videos to share one slot). Rotation is resolved
@@ -828,7 +835,7 @@ common case (no change) needs no media request whatsoever.
 | Call | Interval | Notes |
 |---|---|---|
 | `heartbeat` | 60 s | server may override via `nextHeartbeatSeconds` |
-| `playlist` | 300 s | server may override via `nextPollSeconds` |
+| `playlist` | 3600 s (300 s before 2026-12-09) | server sets `nextPollSeconds`; a changed heartbeat `playlistVersion` triggers a fetch at once |
 | `playlog` | hourly | after the hour completes, batched |
 | `media` download | on demand | only when `playlistVersion` changes |
 
