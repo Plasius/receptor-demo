@@ -69,7 +69,7 @@ export async function generateOrderPdf(
 
   // ── Title + memo block ───────────────────────────────────────────────
   doc.fillColor(INK).font("bold").fontSize(18).text("MEGRENDELŐ", left, ruleY + 22);
-  doc.font("body").fontSize(10).fillColor(MUTED).text("Digitális kültéri (DOOH) hirdetési felület").moveDown(1.2);
+  doc.font("body").fontSize(10).fillColor(MUTED).text("Digitális in-store (DOOH) hirdetési felület").moveDown(1.2);
 
   const labelW = 95;
   const row = (label: string, value: string, opts: { gap?: number } = {}) => {
@@ -95,7 +95,7 @@ export async function generateOrderPdf(
   doc.font("body").fontSize(10.5).fillColor(INK);
   doc.text(`Tisztelt ${company.shortName}!`, left).moveDown(0.6);
   doc.text(
-    "Ezúton megrendeljük az alábbi digitális kültéri (DOOH) reklámfelületeket az alábbiaknak megfelelően:",
+    "Ezúton megrendeljük az alábbi digitális in-store (DOOH) reklámfelületeket az alábbiaknak megfelelően:",
     left,
     doc.y,
     { width },

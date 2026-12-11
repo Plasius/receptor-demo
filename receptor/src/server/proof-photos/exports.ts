@@ -30,7 +30,7 @@ export type ExportKind = "zip" | "pptx";
 export const EXPORT_KINDS: ExportKind[] = ["zip", "pptx"];
 
 /** Bump when the ZIP or deck layout changes, so every kept file is rebuilt. */
-const EXPORT_VERSION = 1;
+const EXPORT_VERSION = 2; // 2: in-store logo (2026-12-11)
 const KEEP_AFTER_END_MS = 90 * 24 * 60 * 60 * 1000;
 
 function exportDir(): string {
