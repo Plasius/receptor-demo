@@ -15,7 +15,6 @@ const FIELDS = [
   { key: "company.email", label: "Értékesítési e-mail (megrendelőn)", type: "text" },
   { key: "company.phone", label: "Telefon (megrendelőn)", type: "text" },
   { key: "finance.defaultVatRate", label: "Alapértelmezett ÁFA-kulcs (%)", type: "number" },
-  { key: "szamlazzhu.agentKey", label: "Számlázz.hu Számla Agent kulcs", type: "password" },
   { key: "info.openWeatherApiKey", label: "OpenWeather API-kulcs (infó képernyő: időjárás, levegő)", type: "password" },
   { key: "info.bkkApiKey", label: "BKK FUTÁR API-kulcs (infó képernyő: indulások)", type: "password" },
 ] as const;

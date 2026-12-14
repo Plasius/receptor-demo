@@ -1,9 +1,10 @@
 # Receptor
 
-A Minta Média Kft. DOOH-rendszere: kampányok és képernyőnkénti slot-foglaltság
+DOOH-hálózatkezelő rendszer: kampányok és képernyőnkénti slot-foglaltság
 (6 slot × 10 mp, hálózatonként állítható), lejátszó-CMS az Android képernyőknek
-(lejátszási lista, médiatár, távoli parancsok, lejátszási igazolás), pénzügy és
-cash flow, Számlázz.hu-integrált számlázás, bérbeadói kifizetések.
+(lejátszási lista, médiatár, távoli parancsok, lejátszási igazolás) és
+flottafelügyelet. Ez a portfólió-változat a pénzügyi, a bérbeadói és a partner
+modulok nélkül.
 
 **Először olvasd:** [docs/architecture.md](docs/architecture.md) — hol mi van, a
 könnyen elrontható szabályok és a döntések naplója.
@@ -26,8 +27,7 @@ npm run dev
 Nyisd meg: [http://localhost:3000](http://localhost:3000)
 
 A példaadatokat a seed tölti be (két hálózat, öt kitalált helyszín, ügyfelek,
-foglalások, számla-életciklus). Kitalált cash flow és feltételezések:
-`npx tsx prisma/seed-cashflow.ts` és `npx tsx prisma/seed-assumptions.ts`.
+foglalások).
 Élő flotta a demóhoz (regisztráció, heartbeat, lejátszási napló a valódi
 player API-n): `npx tsx scripts/demo-fleet.ts http://localhost:3000`.
 
@@ -36,7 +36,6 @@ player API-n): `npx tsx scripts/demo-fleet.ts http://localhost:3000`.
 | Szerepkör | E-mail | Jelszó |
 |---|---|---|
 | Admin | `admin@example.hu` | `admin1234` |
-| Pénzügy | `penzugy@example.hu` | `penzugy1234` |
 | Operátor | `operator@example.hu` | `operator1234` |
 | Megtekintő | `megtekinto@example.hu` | `megtekinto1234` |
 
@@ -65,18 +64,9 @@ npm run start
 | Ügyfelek | `/ugyfelek` |
 | Kampányok (+ Foglaltság fül, szabad helyek ellenőrzése) | `/kampanyok` |
 | Helyszínek | `/helyszinek` |
-| Cash flow / Pénzügy | `/penzugy` |
-| Számlázz.hu | `/szamlazas` |
-| Kampány kiszámlázás | `/kampany-szamlazas` |
-| Bérbeadói kifizetések | `/kifizetesek` |
 | Médiatár | `/mediatar` |
 | Lejátszók (lista + térkép) | `/lejatszok` |
-| Audit napló · Reklámadó · Beállítások | `/audit-naplo` · `/reklamado` · `/beallitasok` |
-
-## Élesítés
-
-Lásd: [DEPLOY.md](./DEPLOY.md) — systemd, Caddy, biztonsági mentés, frissítés a
-`deploy/update.sh` szkripttel, staging-terv.
+| Audit napló · Beállítások | `/audit-naplo` · `/beallitasok` |
 
 ## Kód-konvenciók
 

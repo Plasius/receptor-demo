@@ -60,7 +60,7 @@ describe("igazolókép upload", () => {
 
   it("stores the distance to the site when the phone gives its position", async () => {
     const { campaign, location } = await setup();
-    await uploadProofPhotoAction(form(campaign.id, location.id, jpeg("c"), [47.4996238, 19.0575847]));
+    await uploadProofPhotoAction(form(campaign.id, location.id, jpeg("c"), [47.4918, 19.07004]));
     const row = await prisma.campaignProofPhoto.findFirstOrThrow({ where: { campaignId: campaign.id } });
     expect(row.distanceM).toBeGreaterThan(450);
     expect(row.distanceM).toBeLessThan(550);

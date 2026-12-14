@@ -40,7 +40,6 @@ refactor, and would break existing bookmarks.
 | bérleti díj | rent | Accrued monthly per active site, pro-rated for part months. |
 | hosszabbítási határidő | extension cut-off date | `FrameworkContract.extensionCutoffDate` |
 | pótlólagos helyszín | alternative site | Claim raised against the landlord when a site closes. |
-| kifizetési kör | payment run | `LandlordPayment`. One landlord + one month. |
 
 ### Advertising, campaigns, inventory
 
@@ -62,25 +61,6 @@ refactor, and would break existing bookmarks.
 | adáslista | broadcast list | The resolved per-slot list for one day. |
 | közzététel | publication | First actual play date; drives the invoice performance date. |
 | igazoló kép | proof image | Photo sent to the client as manual proof of play. |
-
-### Finance, billing, tax
-
-| Hungarian | English | Notes |
-|---|---|---|
-| pénzügy | finance | The `/penzugy` module. |
-| bevétel / kiadás | income / expense | `FinanceEntry.type` |
-| fedezet | margin / contribution | Revenue minus cost. |
-| számla | invoice | `Invoice` |
-| számlázás | invoicing | The `/szamlazas` module. |
-| kintlévőség | receivable | Issued but unpaid invoice. |
-| écsökkenés / amortizáció | depreciation / amortisation | Straight-line, from `DeviceCapex`. |
-| beruházás | capital expenditure (CAPEX) | `DeviceCapex` |
-| ismétlődő költség | recurring cost | `RecurringCostTemplate` |
-| áfa | VAT | Default 27%. |
-| reklámadó | advertising tax | Hungarian sector tax on publication revenue. |
-| társasági adó (TAO) | corporate income tax | |
-| szocho | social contribution tax | |
-| éves beszámoló | annual report | Statutory filing. |
 
 ### Governance
 

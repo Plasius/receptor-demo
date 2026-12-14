@@ -2,7 +2,6 @@ import "server-only";
 import { prisma } from "@/server/db/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { daysInRange, daysBetween, overlapDays, toDateOnlyString } from "@/lib/dates";
-import { poolCapacity, poolSlots, type SlotPool } from "@/lib/partner-slots";
 
 type Db = Pick<PrismaClient, "campaign" | "campaignScreen" | "location" | "network">;
 
@@ -63,8 +62,7 @@ export function sellableSlots(slotCount: number, programmaticSlotIndex: number |
  * flagged by status) so an operator can see them.
  *
  * `excludeCampaignId` is the booking being edited — its own slots count as free.
- * Only Minta Média's slots are on offer (on a partner network the partner's
- * share is not ours to sell; partner campaigns use writePartnerScreens).
+ * Every slot of the loop except the programmatic one is on offer.
  */
 export async function getScreenAvailability(
   db: Db,
@@ -95,7 +93,7 @@ export async function getScreenAvailability(
     }),
   ]);
 
-  const sellable = poolSlots(network, "operator");
+  const sellable = sellableSlots(network.slotCount, network.programmaticSlotIndex);
   const days = daysBetween(start, end);
 
   return locations
@@ -196,112 +194,6 @@ export async function writeCampaignScreens(
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Partner capacity
-// ─────────────────────────────────────────────────────────────────────────
-
-/** Campaigns of one partner pool: central (no store owner) or store (owned by a store login). */
-function poolFilter(pool: Exclude<SlotPool, "operator">) {
-  return pool === "store" ? { partnerOwnerId: { not: null } } : { partnerId: { not: null }, partnerOwnerId: null };
-}
-
-export type PartnerUsage = {
-  locationId: string;
-  capacity: number;
-  /** The most campaigns of the pool running on any single day of the range. */
-  peak: number;
-};
-
-/**
- * How full a partner pool is on each screen over [start, end): the busiest
- * day counts, so "1/2" means one more fits on EVERY day of the range.
- */
-export async function getPartnerUsage(
-  db: Db,
-  network: { slotCount: number; programmaticSlotIndex: number | null; centralCapacity: number; storeCapacity: number },
-  locationIds: string[],
-  pool: Exclude<SlotPool, "operator">,
-  start: Date,
-  end: Date,
-  excludeCampaignId?: string,
-): Promise<PartnerUsage[]> {
-  const capacity = poolCapacity(network, pool);
-  const rows = await db.campaignScreen.findMany({
-    where: {
-      locationId: { in: locationIds },
-      campaign: {
-        ...ACTIVE_BOOKING,
-        ...poolFilter(pool),
-        startDate: { lt: end },
-        endDate: { gt: start },
-        ...(excludeCampaignId ? { id: { not: excludeCampaignId } } : {}),
-      },
-    },
-    select: { locationId: true, campaign: { select: { startDate: true, endDate: true } } },
-  });
-  const days = daysInRange(start, end);
-  return locationIds.map((locationId) => {
-    const mine = rows.filter((r) => r.locationId === locationId);
-    const peak = days.reduce(
-      (max, day) => Math.max(max, mine.filter((r) => r.campaign.startDate <= day && day < r.campaign.endDate).length),
-      0,
-    );
-    return { locationId, capacity, peak };
-  });
-}
-
-/**
- * Puts a partner campaign on its screens — all or nothing. Refused (throws,
- * naming the screens) if on any day of its range a screen already runs as many
- * of that pool's campaigns as the pool allows. The slot index it is given is
- * only a playout label: one of the pool's indexes free for the whole range if
- * there is one; if not, the playlist re-places a clash on the day it happens.
- */
-export async function writePartnerScreens(
-  db: Db,
-  campaign: { id: string; networkId: string; startDate: Date; endDate: Date },
-  locationIds: string[],
-  pool: Exclude<SlotPool, "operator">,
-): Promise<SlotAssignment[]> {
-  const ids = [...new Set(locationIds)];
-  if (ids.length === 0) throw new Error("Válasszon legalább egy képernyőt.");
-  const network = await db.network.findUniqueOrThrow({ where: { id: campaign.networkId } });
-  const slots = poolSlots(network, pool);
-  if (slots.length === 0) throw new Error("Nincs szabad hely: ezen a hálózaton nincs ilyen kapacitás.");
-
-  const usage = await getPartnerUsage(db, network, ids, pool, campaign.startDate, campaign.endDate, campaign.id);
-  const full = usage.filter((u) => u.peak >= u.capacity).map((u) => u.locationId);
-  if (full.length > 0) {
-    const rows = await db.location.findMany({
-      where: { id: { in: full } },
-      include: { devices: { select: { assetId: true }, take: 1 } },
-    });
-    throw new Error(`Nincs szabad hely a teljes időszakra: ${rows.map((r) => screenLabel({ code: r.devices[0]?.assetId ?? null, name: r.name })).join(", ")}.`);
-  }
-
-  const held = await db.campaignScreen.findMany({
-    where: {
-      locationId: { in: ids },
-      campaign: {
-        ...ACTIVE_BOOKING,
-        ...poolFilter(pool),
-        startDate: { lt: campaign.endDate },
-        endDate: { gt: campaign.startDate },
-        id: { not: campaign.id },
-      },
-    },
-    select: { locationId: true, slotIndex: true },
-  });
-  const assignments = ids.map((locationId) => {
-    const taken = new Set(held.filter((h) => h.locationId === locationId).map((h) => h.slotIndex));
-    return { locationId, slotIndex: slots.find((i) => !taken.has(i)) ?? slots[0] };
-  });
-
-  await db.campaignScreen.deleteMany({ where: { campaignId: campaign.id } });
-  for (const a of assignments) await db.campaignScreen.create({ data: { campaignId: campaign.id, ...a } });
-  return assignments;
-}
-
-// ─────────────────────────────────────────────────────────────────────────
 // Calendars
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -391,13 +283,12 @@ export type ScreenOccupancyRow = {
  * not sellable, so it counts in neither).
  */
 export async function getScreenDayOccupancy(
-  network: { id: string; slotCount: number; programmaticSlotIndex: number | null; centralCapacity: number; storeCapacity: number },
+  network: { id: string; slotCount: number; programmaticSlotIndex: number | null; },
   locationIds: string[],
   rangeStart: Date,
   rangeEndExclusive: Date,
 ): Promise<ScreenOccupancyRow[]> {
-  // Our sellable slots only: a partner's own slots are not ours to fill.
-  const sellable = new Set(poolSlots(network, "operator"));
+  const sellable = new Set(sellableSlots(network.slotCount, network.programmaticSlotIndex));
   const days = daysInRange(rangeStart, rangeEndExclusive);
   const taken = await prisma.campaignScreen.findMany({
     where: {

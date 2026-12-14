@@ -22,13 +22,13 @@ describe("igazolókép file names", () => {
       { address: "Dió utca 1", day: "2026-11-03", ext: "jpg" },
       { address: "Dió utca 1", day: "2026-11-03", ext: "jpg" },
     ]);
-    expect(names).toEqual(["K_C_Fő utca 1_2026-11-03.jpg", "K_C_Fő utca 1_2026-11-03 (2).jpg"]);
+    expect(names).toEqual(["K_C_Dió utca 1_2026-11-03.jpg", "K_C_Dió utca 1_2026-11-03 (2).jpg"]);
   });
 });
 
 describe("distance to a site", () => {
   it("is about 500 m between Pipacs utca 25 and Rozmaring utca 1", () => {
-    const d = distanceMetres({ lat: 47.4873, lng: 19.07004 }, { lat: 47.4996238, lng: 19.0575847 });
+    const d = distanceMetres({ lat: 47.4873, lng: 19.07004 }, { lat: 47.4918, lng: 19.07004 });
     expect(d).toBeGreaterThan(450);
     expect(d).toBeLessThan(550);
   });

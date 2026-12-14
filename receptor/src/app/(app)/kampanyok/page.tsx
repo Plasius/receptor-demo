@@ -71,7 +71,7 @@ export default async function KampanyokPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader
           title={hu.nav.kampanyok}
-          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és díjak egy lépésben. A hirdetési díj legfeljebb egy hónapos kampánynál a teljes időszakra, hosszabbnál havonta szól; számlázás minden hónap elején, előre, a futó napokkal arányosan, lemondáskor a már lefutott napokra."
+          description="Egy kampány egyben a foglalása is: képernyők, időszak, kreatívok és díjak egy lépésben. A hirdetési díj legfeljebb egy hónapos kampánynál a teljes időszakra, hosszabbnál havonta szól, lemondáskor a már lefutott napokra."
         />
         <div className="flex items-center gap-2">
           <a

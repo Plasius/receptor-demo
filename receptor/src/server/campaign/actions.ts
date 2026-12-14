@@ -6,8 +6,7 @@ import { requirePermission } from "@/server/auth/guard";
 import { writeAuditLog } from "@/server/audit/log";
 import { CAMPAIGN_STATUSES } from "@/lib/campaign-status";
 import { campaignDeleteBlockedMessage } from "@/server/campaign/queries";
-import { monthRange, toDateOnly } from "@/lib/dates";
-import { refreshMonthInvoice } from "@/server/invoicing/issue";
+import { toDateOnly } from "@/lib/dates";
 import { saveFile } from "@/server/storage/adapter";
 import { ACTIVE_CAMPAIGN_STATUSES, writeCampaignScreens } from "@/server/booking/queries";
 
@@ -91,12 +90,8 @@ export async function updateCampaignStatusAction(campaignId: string, status: str
     changes: { status: { old: before.status, new: status } },
   });
 
-  const now = new Date();
-  const { start, end } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
-  const { warning } = await refreshMonthInvoice(campaignId, start, end);
-
   revalidatePath("/kampanyok");
-  return { ok: true, warning };
+  return { ok: true };
 }
 
 /**

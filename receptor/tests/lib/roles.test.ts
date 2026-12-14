@@ -20,21 +20,10 @@ describe("RBAC permission matrix", () => {
     }
   });
 
-  it("finance can manage finance and invoices but not bookings, users, settings, master data, or documents", () => {
-    expect(can("finance", "manageFinance")).toBe(true);
-    expect(can("finance", "manageInvoices")).toBe(true);
-    expect(can("finance", "manageBookings")).toBe(false);
-    expect(can("finance", "manageUsers")).toBe(false);
-    expect(can("finance", "manageSettings")).toBe(false);
-    expect(can("finance", "manageMasterData")).toBe(false);
-    expect(can("finance", "manageDocuments")).toBe(false);
-  });
 
-  it("operator can manage bookings and documents but not finance or invoices", () => {
+  it("operator can manage bookings and documents but not users, settings or master data", () => {
     expect(can("operator", "manageBookings")).toBe(true);
     expect(can("operator", "manageDocuments")).toBe(true);
-    expect(can("operator", "manageFinance")).toBe(false);
-    expect(can("operator", "manageInvoices")).toBe(false);
     expect(can("operator", "manageUsers")).toBe(false);
     expect(can("operator", "manageSettings")).toBe(false);
     expect(can("operator", "manageMasterData")).toBe(false);

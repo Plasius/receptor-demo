@@ -1,23 +1,21 @@
-# Minta Média platform: Receptor CMS + Android player
+# Receptor: DOOH network CMS + Android player
 
 **The system that runs a digital-out-of-home (DOOH) advertising network in Budapest**, built from scratch in four months with two parallel Claude Code sessions, and in production on 25 screens since autumn 2026.
 
-- **[`receptor/`](receptor/)**: the server. Campaign booking, a player CMS, proof of play, invoicing, cash flow, landlord payouts, partner portals and fleet monitoring. Next.js · TypeScript · Prisma.
+- **[`receptor/`](receptor/)**: the server. Campaign booking, a player CMS, proof of play and fleet monitoring. Next.js · TypeScript · Prisma.
 - **[`player/`](player/)**: the Android app on every screen. It caches creatives, plays a fixed-timing loop 24/7, reports health every minute and proof of play every hour. Kotlin · Media3 · Room.
 
 ![Receptor dashboard with the demo network](docs/screenshots/receptor-dashboard.png)
 
-> **Portfolio copy.** The full commit history is kept (311 commits, Aug–Dec 2026), but every real client, site, address, coordinate, server and financial figure has been replaced with fiction throughout the history. Deployment scripts, security notes and operations documents are removed, so some internal links point to files that are not here.
+> **Portfolio copy.** The commit history is kept (303 commits, Aug–Dec 2026), but the company, every client, site, address, coordinate and server has been replaced with fiction throughout the history. The finance, invoicing, landlord-payout and partner-portal modules are removed from this copy, as are deployment scripts, security notes and operations documents, so some internal links point to files that are not here.
 
 ## Screens
 
 | Players: live fleet status | Campaigns: booking, proof of play |
 |---|---|
 | ![Players](docs/screenshots/receptor-players.png) | ![Campaigns](docs/screenshots/receptor-campaigns.png) |
-| **Cash flow: monthly plan, editable by prompt** | **Sites, landlords and rent** |
-| ![Cash flow](docs/screenshots/receptor-cashflow.png) | ![Locations](docs/screenshots/receptor-locations.png) |
-| **Media library: uniform playback copies** | **Audit log: every change, by whom** |
-| ![Media](docs/screenshots/receptor-media.png) | ![Audit log](docs/screenshots/receptor-audit.png) |
+| **Sites and devices** | **Media library: uniform playback copies** |
+| ![Locations](docs/screenshots/receptor-locations.png) | ![Media](docs/screenshots/receptor-media.png) |
 
 The UI is Hungarian (the operators' language). Code, schema and comments are English.
 
@@ -31,7 +29,7 @@ flowchart LR
   subgraph Server["One Node process (receptor/)"]
     API[Player API<br/>register · playlist · heartbeat · playlog · media]
     UI[Operator CMS<br/>Next.js App Router · server actions]
-    JOBS[In-process scheduler<br/>invoicing · alerts · aggregates · reports]
+    JOBS[In-process scheduler<br/>alerts · aggregates · reports]
     DB[(SQLite via Prisma 7)]
     API --> DB
     UI --> DB
@@ -39,11 +37,8 @@ flowchart LR
   end
   P1 -- "heartbeat every 60 s<br/>playlog hourly" --> API
   API -- "playlist + commands<br/>(screenshot, volume, reboot)" --> P1
-  UI -- "invoices" --> SZ[Számlázz.hu]
   JOBS -- "alerts" --> MAIL[E-mail + Web Push]
-  UI -- "cash-flow edits by prompt" --> GEM[Gemini]
   OP((Operators · phone PWA)) --> UI
-  PART((Partners' portal)) --> UI
 ```
 
 **Things that matter here and are easy to get wrong**, each guarded by tests or a rule in the docs:
@@ -78,7 +73,7 @@ The working rules I set, which live in the repos so every new session inherits t
 - **The docs are the memory.** [`receptor/docs/architecture.md`](receptor/docs/architecture.md) ("a one-page map for whoever, human or AI, picks up the code next") and [`player/docs/decisions.md`](player/docs/decisions.md) (65 numbered decisions with their reasons) are updated in the same commit as the change.
 - **Humans approve what is irreversible.** No deploy, release, reboot or fleet command without my explicit go, and a go relayed by the other session does not count.
 - **"Done" means verified.** Screenshots beat logs: a screen was once black for 20 hours while its play logs looked full. A `0` from a check may mean the check never ran, so print a positive control first.
-- **Tests guard the rules the code can't explain.** 60 server test files (vitest) and 59 player test files (JUnit, Robolectric) cover the contract, caching, permissions (a read-only role is enforced server-side, with a test that fails when a new action forgets the check) and billing maths.
+- **Tests guard the rules the code can't explain.** 48 server test files (vitest, 400 tests) and 59 player test files (JUnit, Robolectric) cover the contract, caching, playlists, proof of play and permissions (a read-only role is enforced server-side, with a test that fails when a new action forgets the check).
 
 ## Quick start (demo data)
 
@@ -91,12 +86,10 @@ cat > .env <<EOF
 DATABASE_URL="file:./prisma/dev.db"
 SESSION_SECRET="$(openssl rand -base64 32)"
 SETTINGS_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-INVOICE_PROVIDER="mock"
 STORAGE_ROOT="./storage"
 EOF
 npm run db:generate && npm run db:migrate && npm run db:seed
-npx tsx prisma/seed-cashflow.ts && npx tsx prisma/seed-assumptions.ts   # fictional finances
-npm run dev                                                              # http://localhost:3000
+npm run dev        # http://localhost:3000
 ```
 
 Log in as `admin@example.hu` / `admin1234` (demo seed only). Then bring the demo screens online through the real player API, from a second terminal:
@@ -123,5 +116,5 @@ The server address and registration token are set when a screen is provisioned (
 |---|---|
 | **Server** | Next.js 16 (App Router) · React 19 · TypeScript · Prisma 7 + SQLite · zod 4 · Tailwind v4 + Base UI · pdfkit / docx / pptxgenjs for client reports · ffmpeg · Web Push · vitest |
 | **Player** | Kotlin · Android 11 signage hardware (RK3566, 2160×3840 portrait) · Media3 ExoPlayer · Room · Retrofit + OkHttp · kotlinx.serialization · Hilt · WorkManager · JUnit + Truth + Robolectric |
-| **Size** | ~32k lines of TypeScript, ~20k lines of Kotlin, 61 database migrations |
+| **Size** | ~25k lines of TypeScript, ~20k lines of Kotlin, 61 database migrations |
 | **Built with** | Claude Code (two parallel sessions), GitHub |

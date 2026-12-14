@@ -1,14 +1,12 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth/session";
 import { AppShell } from "@/components/app-shell";
-import { isPartnerRole, isReadOnlyRole } from "@/lib/roles";
+import { isReadOnlyRole } from "@/lib/roles";
 import { ReadOnlyProvider } from "@/components/read-only";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  // Partner logins never see the CMS, not even its shell.
-  if (isPartnerRole(user.role)) redirect("/portal");
 
   // Staging runs a copy of production data on the same server; the bar makes
   // it impossible to mistake one for the other (DEPLOY.md §10).

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Megaphone, Wallet, Receipt, CircleDollarSign, Building2, Landmark, Clapperboard, MonitorPlay, Handshake, Settings, LogOut, ClipboardList, Percent, Menu, X, Smartphone, Camera } from "lucide-react";
+import { LayoutDashboard, Users, Megaphone, Building2, Clapperboard, MonitorPlay, Settings, LogOut, ClipboardList, Menu, X, Smartphone, Camera } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { logoutAction } from "@/server/auth/actions";
 import { Button } from "@/components/ui/button";
@@ -32,21 +32,7 @@ import { cn } from "@/lib/utils";
  * A section with a single item (Áttekintés) renders without a heading; a
  * two-way split would misrepresent it as a category.
  *
- * Pénzügy is now one page: an editable cash-flow table (line item × month,
- * by hand or via a Gemini prompt), the Dashboard's source of truth. Számlázás is unrelated to either: it's the real issued-
- * invoice lifecycle (retry/void/record payment), labelled "Számlázz.hu" since
- * that's the actual integration it manages. Kampány kiszámlázás is a read-only
- * lens onto the same booking data, per client+month, to make clear what a
- * campaign's "Havi díj" adds up to before/after it's actually invoiced.
- * Pénzügy itself is labelled "Cashflow" now and carries Feltételezések (the
- * xlsx model's editable inputs) and Változási napló (a CashFlowEntry-scoped
- * audit view — manual edits show exact old→new, Gemini edits show the
- * reason) as tabs, not separate nav entries — both are reference/history
- * views on the one cashflow table, without independent data of their own.
- *
- * Megfelelés used to be one page with three tabs (Audit napló/Adatminőség/
- * Reklámadó); Audit napló and Reklámadó are now nav entries under Rendszer,
- * and Adatminőség was removed once it had no checks left.
+ * Audit napló is a nav entry under Rendszer.
  */
 const NAV_SECTIONS = [
   {
@@ -70,18 +56,6 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    label: "Pénzügy",
-    items: [
-      // Feltételezések and Változási napló live as tabs on Cashflow now,
-      // not separate nav entries — both are reference/history views on the
-      // same cashflow table, not places with independent data to manage.
-      { href: "/penzugy", label: hu.nav.penzugy, icon: Wallet, permission: null },
-      { href: "/szamlazas", label: hu.nav.szamlazas, icon: Receipt, permission: null },
-      { href: "/kampany-szamlazas", label: hu.nav.kampanySzamlazas, icon: CircleDollarSign, permission: null },
-      { href: "/kifizetesek", label: hu.nav.kifizetesek, icon: Landmark, permission: "viewAll" },
-    ],
-  },
-  {
     label: "CMS",
     items: [
       { href: "/mediatar", label: hu.nav.mediatar, icon: Clapperboard, permission: "viewAll" },
@@ -91,15 +65,12 @@ const NAV_SECTIONS = [
       // is the site's playout configuration, and every location the network
       // menu ever needed to reference lives right there already).
       { href: "/lejatszok", label: hu.nav.lejatszok, icon: MonitorPlay, permission: null },
-      // Partner networks: partners, their portal logins and permissions, upload monitoring.
-      { href: "/partnerek", label: hu.nav.partnerek, icon: Handshake, permission: "viewAll" },
     ],
   },
   {
     label: "Rendszer",
     items: [
       { href: "/audit-naplo", label: hu.nav.auditNaplo, icon: ClipboardList, permission: "viewAll" },
-      { href: "/reklamado", label: hu.nav.reklamado, icon: Percent, permission: "viewAll" },
       { href: "/beallitasok", label: hu.nav.beallitasok, icon: Settings, permission: "viewAll" },
     ],
   },

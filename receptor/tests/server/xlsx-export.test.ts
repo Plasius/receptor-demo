@@ -44,7 +44,7 @@ describe("playerExportRows coordinates and size", () => {
     const bare = await createTestDevice({ locationId: location.id, deviceTypeId: (await createTestDeviceType()).id });
     const rows = await playerExportRows();
     expect(rows[0].slice(5)).toEqual(["Koordináta (szélesség, hosszúság)", "Kijelzőfelület szélessége (m)", "Kijelzőfelület magassága (m)"]);
-    expect(rows.find((r) => r[1] === d.assetId)!.slice(4)).toEqual(["álló", "47.4808, 19.0375", "0,705", "1,235"]);
+    expect(rows.find((r) => r[1] === d.assetId)!.slice(4)).toEqual(["álló", "47.4808, 19.0607", "0,705", "1,235"]);
     expect(rows.find((r) => r[1] === bare.assetId)!.slice(6)).toEqual(["", ""]);
   });
 });

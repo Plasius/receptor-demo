@@ -1,4 +1,4 @@
-export const ROLES = ["admin", "finance", "operator", "viewer", "fieldstaff"] as const;
+export const ROLES = ["admin", "operator", "viewer", "fieldstaff"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Melyik szerepkör mit tehet. `true` = teljes írás/olvasás az adott területen. */
@@ -8,23 +8,9 @@ export const PERMISSIONS = {
     manageSettings: true,
     manageMasterData: true,
     manageBookings: true,
-    manageFinance: true,
-    manageInvoices: true,
     manageDocuments: true,
     manageCampaigns: true,
     manageProofPhotos: true,
-    viewAll: true,
-  },
-  finance: {
-    manageUsers: false,
-    manageSettings: false,
-    manageMasterData: false,
-    manageBookings: false,
-    manageFinance: true,
-    manageInvoices: true,
-    manageDocuments: false,
-    manageCampaigns: false,
-    manageProofPhotos: false,
     viewAll: true,
   },
   operator: {
@@ -32,8 +18,6 @@ export const PERMISSIONS = {
     manageSettings: false,
     manageMasterData: false,
     manageBookings: true,
-    manageFinance: false,
-    manageInvoices: false,
     manageDocuments: true,
     manageCampaigns: true,
     manageProofPhotos: true,
@@ -44,8 +28,6 @@ export const PERMISSIONS = {
     manageSettings: false,
     manageMasterData: false,
     manageBookings: false,
-    manageFinance: false,
-    manageInvoices: false,
     manageDocuments: false,
     manageCampaigns: false,
     manageProofPhotos: false,
@@ -62,8 +44,6 @@ export const PERMISSIONS = {
     manageSettings: false,
     manageMasterData: false,
     manageBookings: false,
-    manageFinance: false,
-    manageInvoices: false,
     manageDocuments: false,
     manageCampaigns: false,
     manageProofPhotos: true,
@@ -73,31 +53,12 @@ export const PERMISSIONS = {
 
 export type Permission = keyof (typeof PERMISSIONS)["admin"];
 
-/**
- * Partner portal logins (/portal). They hold no CMS permission at all: the
- * CMS guard refuses them outright, and the portal checks their own access
- * (src/server/partner/access.ts).
- */
-export const PARTNER_ROLES = ["partner_central", "partner_store"] as const;
-export type PartnerRole = (typeof PARTNER_ROLES)[number];
-export type AnyRole = Role | PartnerRole;
-
-export function isPartnerRole(role: string): role is PartnerRole {
-  return (PARTNER_ROLES as readonly string[]).includes(role);
-}
-
-export const PARTNER_ROLE_LABELS_HU: Record<PartnerRole, string> = {
-  partner_central: "Központ",
-  partner_store: "Üzlet",
-};
-
-export function can(role: AnyRole, permission: Permission): boolean {
-  return isPartnerRole(role) ? false : PERMISSIONS[role][permission];
+export function can(role: Role, permission: Permission): boolean {
+  return PERMISSIONS[role]?.[permission] ?? false;
 }
 
 export const ROLE_LABELS_HU: Record<Role, string> = {
   admin: "Adminisztrátor",
-  finance: "Pénzügy",
   operator: "Operátor",
   viewer: "Csak olvasás (megtekintő)",
   fieldstaff: "Terepi munkatárs (olvasás + igazolókép)",
@@ -113,10 +74,11 @@ export function isReadOnlyRole(role: string): boolean {
  * home. The field staff don't: their phone app opens on the igazolókép page.
  */
 export function getsFleetAlerts(role: string): boolean {
-  return role !== "fieldstaff" && !isPartnerRole(role);
+  return role !== "fieldstaff";
 }
 
-/** Where a login lands: the partner portal for partner accounts, the CMS dashboard otherwise. */
-export function homePathFor(role: string): string {
-  return isPartnerRole(role) ? "/portal" : "/dashboard";
+/** Where a login lands. Every role starts on the dashboard; kept per role so a role can get its own home. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function homePathFor(_role: string): string {
+  return "/dashboard";
 }

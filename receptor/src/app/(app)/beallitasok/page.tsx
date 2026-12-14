@@ -1,4 +1,5 @@
 import { prisma } from "@/server/db/client";
+import type { Role } from "@/lib/roles";
 import { requirePermission } from "@/server/auth/guard";
 import { getSettings } from "@/server/settings/service";
 import { PageHeader } from "@/components/page-header";
@@ -58,7 +59,7 @@ export default async function BeallitasokPage() {
           id: u.id,
           email: u.email,
           name: u.name,
-          role: u.role as "admin" | "finance" | "operator" | "viewer",
+          role: u.role as Role,
           active: u.active,
         }))}
       />

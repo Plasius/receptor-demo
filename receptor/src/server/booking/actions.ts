@@ -5,8 +5,7 @@ import { prisma } from "@/server/db/client";
 import { requirePermission, requireUser } from "@/server/auth/guard";
 import { writeAuditLog, diffFields } from "@/server/audit/log";
 import { getScreenAvailability, writeCampaignScreens, type ScreenAvailability } from "@/server/booking/queries";
-import { monthRange, toDateOnly } from "@/lib/dates";
-import { refreshMonthInvoice } from "@/server/invoicing/issue";
+import { toDateOnly } from "@/lib/dates";
 import { bookingSchema } from "@/server/booking/schemas";
 import { campaignDeleteBlockedMessage } from "@/server/campaign/queries";
 
@@ -59,13 +58,6 @@ async function syncCampaignMedia(tx: Tx, campaignId: string, mediaAssetIds: stri
   await tx.campaignMedia.createMany({
     data: mediaAssetIds.map((mediaAssetId, position) => ({ campaignId, mediaAssetId, position })),
   });
-}
-
-/** Keeps this month's invoice in step after a change; returns a warning when it is already issued. */
-async function refreshCurrentMonthInvoice(campaignId: string): Promise<string | null> {
-  const now = new Date();
-  const { start, end } = monthRange(now.getUTCFullYear(), now.getUTCMonth());
-  return (await refreshMonthInvoice(campaignId, start, end)).warning;
 }
 
 function revalidateCampaignPages() {
@@ -139,9 +131,8 @@ export async function updateBookingAction(id: string, formData: FormData): Promi
       entityId: id,
       changes: diffFields(before, data),
     });
-    const warning = await refreshCurrentMonthInvoice(id);
     revalidateCampaignPages();
-    return { ok: true, bookingId: id, warning };
+    return { ok: true, bookingId: id };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Ismeretlen hiba." };
   }
@@ -161,10 +152,8 @@ export async function cancelBookingAction(id: string): Promise<ActionResult> {
     entityId: id,
     changes: { status: { old: before.status, new: "cancelled" } },
   });
-  // The month is billed in advance; cancelling lowers it to the days already run.
-  const warning = await refreshCurrentMonthInvoice(id);
   revalidateCampaignPages();
-  return { ok: true, warning };
+  return { ok: true };
 }
 
 /**

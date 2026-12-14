@@ -1,9 +1,6 @@
 import "server-only";
 import type { JobType } from "@/server/jobs/queue";
-import { runInvoiceIssue, runInvoiceStatusCheck, runCampaignMonthlyInvoice } from "./invoicing";
 import { runDeadlineSweep } from "./deadlines";
-import { runRentAccrual } from "./rent-accrual";
-import { runLandlordPaymentDrafts } from "./landlord-payments";
 import { runPlayLogAggregate } from "./playlog-aggregate";
 import { runDeliveryRunRateCheck } from "./delivery-runrate";
 import { runPlayLogPurge } from "./playlog-purge";
@@ -13,21 +10,8 @@ export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
 
 /** Job-típus → kezelő leképezés. */
 export const jobHandlers: Partial<Record<JobType, JobHandler>> = {
-  invoice_issue: runInvoiceIssue,
-  invoice_status_check: async () => {
-    await runInvoiceStatusCheck();
-  },
-  campaign_monthly_invoice: async () => {
-    await runCampaignMonthlyInvoice();
-  },
   deadline_sweep: async () => {
     await runDeadlineSweep();
-  },
-  rent_accrual: async () => {
-    await runRentAccrual();
-  },
-  landlord_payment_draft: async () => {
-    await runLandlordPaymentDrafts();
   },
   playlog_aggregate: async () => {
     await runPlayLogAggregate();
