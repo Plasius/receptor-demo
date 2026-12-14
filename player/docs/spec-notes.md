@@ -10,7 +10,7 @@ touched.
 
 **Where the doc and the server disagree, the server wins and the doc is a bug report.**
 
-Verified: 2026-09-02, against Receptor at `/Users/plasius/Desktop/receptor`.
+Verified: 2026-09-02, against Receptor at `../receptor`.
 
 ---
 
