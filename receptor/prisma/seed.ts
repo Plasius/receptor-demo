@@ -869,9 +869,9 @@ async function main() {
     });
   }
 
-  const mediaPixel = await upsertMedia("seed-media-pixel", "pixel_promo_v1", [220, 60, 60], 2160, 3840);
-  const mediaZoldkert = await upsertMedia("seed-media-zoldkert", "zoldkert_popup_v1", [60, 160, 90], 2160, 3840);
-  const mediaKavezo = await upsertMedia("seed-media-kavezo", "minta_kavezo_kampany_v1", [70, 90, 200], 2160, 3840);
+  const mediaPixel = await upsertMedia("seed-media-pixel", "pixel_promo_v1", [220, 60, 60], 1080, 1920);
+  const mediaZoldkert = await upsertMedia("seed-media-zoldkert", "zoldkert_popup_v1", [60, 160, 90], 1080, 1920);
+  const mediaKavezo = await upsertMedia("seed-media-kavezo", "minta_kavezo_kampany_v1", [70, 90, 200], 1080, 1920);
 
   // Bind creatives to the bookings that drive today's loop. Explicit updates
   // for the same `update: {}` reason as the networks above.

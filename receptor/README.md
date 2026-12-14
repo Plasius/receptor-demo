@@ -25,10 +25,11 @@ npm run dev
 
 Nyisd meg: [http://localhost:3000](http://localhost:3000)
 
-A repó tartalmazza a `prisma/dev.db` fájlt a teljes példaadat-készlettel
-(két hálózat, öt helyszín, ügyfelek, foglalások, számla-életciklus) — a
-fenti `db:migrate`/`db:seed` lépések ez esetben csak ellenőrzik/frissítik
-(a seed idempotens), nem kötelezőek egy friss klónnál, de nem is árt lefuttatni.
+A példaadatokat a seed tölti be (két hálózat, öt kitalált helyszín, ügyfelek,
+foglalások, számla-életciklus). Kitalált cash flow és feltételezések:
+`npx tsx prisma/seed-cashflow.ts` és `npx tsx prisma/seed-assumptions.ts`.
+Élő flotta a demóhoz (regisztráció, heartbeat, lejátszási napló a valódi
+player API-n): `npx tsx scripts/demo-fleet.ts http://localhost:3000`.
 
 ### Belépés (seed-ből, fejlesztői jelszavak — ne használd élesben)
 
