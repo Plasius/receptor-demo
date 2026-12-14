@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The three render planes, extracted so the same stack can be hosted either in the kiosk
+  Activity (playing on the device's own screen) or in a Presentation (playing on an attached
+  signage monitor). Keeping one definition means the two paths cannot drift apart.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/black">
+
+    <SurfaceView
+        android:id="@+id/videoPlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- RK3566 scaler artefact over the video's top edge; see activity_kiosk.xml. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="8px"
+        android:background="@color/black"
+        tools:ignore="PxUsage" />
+
+    <View
+        android:id="@+id/blackPlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black" />
+
+    <ImageView
+        android:id="@+id/imagePlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:scaleType="fitCenter"
+        android:contentDescription="@null" />
+
+    <!--
+      Info screens (spec §6a), drawn natively from a config and the live feed. Above the
+      image plane and opaque, so the next video can be pre-rolled behind it.
+    -->
+    <hu.receptor.player.feature.playout.info.InfoScreenView
+        android:id="@+id/infoPlane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+</FrameLayout>

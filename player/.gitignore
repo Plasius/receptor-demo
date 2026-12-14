@@ -1,0 +1,34 @@
+# Android / Gradle
+*.iml
+.gradle/
+build/
+local.properties
+.cxx/
+captures/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.hprof
+
+# macOS
+.DS_Store
+
+# Keystores and secrets — never commit
+*.jks
+*.keystore
+secrets.properties
+
+# Kotlin build metadata
+.kotlin/
+
+# Supplier quote: pricing plus a named contact's phone and email. The hardware spec it
+# carries is captured in README.md and docs/decisions.md; the document itself does not
+# belong in source control. Remove this line if you want it tracked.
+Vev*rajanlat*.pdf
+Vev*ráaján*.pdf
+Vev*árajánlat*.pdf
+dist/
+backups/
+provisioning/flotta.tsv
+provisioning/nyugtak.tsv

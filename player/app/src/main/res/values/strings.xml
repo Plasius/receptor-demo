@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Operator-facing strings are Hungarian per docs/glossary.md; identifiers stay English.
+  These are read by a technician standing in front of a mounted totem, so each one has to
+  say what to do next, not merely what went wrong.
+-->
+<resources>
+    <string name="app_name">Receptor Lejátszó</string>
+
+    <!-- Foreground service notification. Hidden under lock task, but required by the OS. -->
+    <string name="service_channel_name">Lejátszás</string>
+    <string name="service_notification_title">Receptor Lejátszó fut</string>
+    <string name="service_notification_text">Hirdetési hurok lejátszása folyamatban.</string>
+
+    <string name="status_not_provisioned">Nincs beállítva\n\nFuttassa a flotta.sh szkriptet</string>
+    <string name="status_awaiting_registration">Regisztrációra vár</string>
+    <string name="status_token_unusable">A regisztrációs token érvénytelen\n\nÚj token szükséges a /lejatszok oldalon</string>
+    <string name="status_deactivated">Az eszköz le van tiltva</string>
+    <string name="status_no_connection">Nincs kapcsolat a szerverrel</string>
+    <string name="status_no_loop">Nincs letöltött hurok</string>
+    <!-- Kiosk escape hatch (D42) -->
+    <string name="escape_prompt">Kioszk feloldása\n\nAdja meg a PIN-kódot</string>
+    <string name="escape_wrong">Hibás PIN-kód</string>
+    <string name="escape_locked">Túl sok próbálkozás — várjon %1$d másodpercet</string>
+    <string name="escape_unlocked">Kioszk feloldva %1$d percre</string>
+    <string name="maintenance_banner">Karbantartás · %1$d perc</string>
+    <string name="escape_relocking">A kioszk %1$d mp múlva visszazárul</string>
+    <string name="escape_disabled">Ezen az eszközön nincs PIN beállítva</string>
+    <string name="key_0">0</string>
+    <string name="key_1">1</string>
+    <string name="key_2">2</string>
+    <string name="key_3">3</string>
+    <string name="key_4">4</string>
+    <string name="key_5">5</string>
+    <string name="key_6">6</string>
+    <string name="key_7">7</string>
+    <string name="key_8">8</string>
+    <string name="key_9">9</string>
+    <string name="key_clear">C</string>
+    <string name="key_ok">OK</string>
+</resources>

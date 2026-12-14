@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The self-updater's PackageInstaller sessions (D40). As device owner they need no prompt. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:name=".PlayerApplication"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:directBootAware="true"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.Player">
+
+        <!--
+          HOME + DEFAULT is the backbone of the whole kiosk. Combined with the device
+          owner's setPersistentPreferredActivities(), the system launches this activity
+          at boot AND relaunches it whenever the process dies. That relaunch is the real
+          backstop behind every watchdog layer in the app.
+
+          configChanges is deliberately broad: the goal is not to *handle* configuration
+          changes but to prevent Activity recreation entirely, because every
+          ExoPlayer-surface-on-rotation bug is really a recreation bug.
+        -->
+        <activity
+            android:name=".kiosk.KioskActivity"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="nosensor"
+            android:resizeableActivity="false"
+            android:excludeFromRecents="true"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|layoutDirection|locale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".service.PlayerService"
+            android:exported="false"
+            android:directBootAware="true"
+            android:foregroundServiceType="dataSync" />
+
+        <!--
+          Only ever used to start the foreground service. The Activity is started by the
+          system as HOME, never from here: API 30 restricts background activity starts.
+        -->
+        <receiver
+            android:name=".boot.BootReceiver"
+            android:enabled="true"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter android:priority="1000">
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Exported so `adb shell am broadcast` can reach it during provisioning; it
+          refuses already-provisioned units and disables itself after first use.
+        -->
+        <receiver
+            android:name=".provisioning.ProvisioningReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.PROVISION" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Layer 3b of the watchdog stack; see AlarmWatchdog for why it duplicates WorkManager. -->
+        <receiver
+            android:name=".watchdog.AlarmWatchdogReceiver"
+            android:exported="false" />
+
+        <!--
+          Hands the device back. Present in release builds because decommissioning a unit
+          is a real lifecycle event; see KioskReleaseReceiver for the trade-off.
+        -->
+        <!--
+          Sets the PIN that suspends the kiosk. Exported for the same reason as provisioning:
+          it must be reachable from a technician's laptop over adb. See D42.
+        -->
+        <!--
+          Applies Wi-Fi credentials to a unit already in service: a site that changes its
+          Wi-Fi password would otherwise strand a screen that cannot reach Settings. See D34.
+        -->
+        <receiver
+            android:name=".provisioning.WifiReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_WIFI" />
+                <action android:name="hu.receptor.player.action.FORGET_WIFI" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Sound on at a level, or off (the default). adb only, like the others. See D46. -->
+        <receiver
+            android:name=".provisioning.AudioReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_AUDIO" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Read-only state for the fleet script; never returns the secret. See D48. -->
+        <receiver
+            android:name=".provisioning.StatusReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".provisioning.EscapePinReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.SET_ESCAPE_PIN" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".provisioning.KioskReleaseReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.RELEASE_KIOSK" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Brings playout straight back after a self-update replaces the app (D40). The
+          broadcast is protected: only the system can send it.
+        -->
+        <receiver
+            android:name=".update.PackageReplacedReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- PackageInstaller's verdict on a self-update; only ever addressed explicitly. -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".admin.PlayerDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+            <!-- WorkManager initialises on demand (PlayerApplication); its startup entry must go,
+             or the startup provider would initialise it a second time. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+    </application>
+</manifest>

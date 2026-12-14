@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <!--
+          Debug-only. Lets a bench unit be re-provisioned, which is otherwise impossible:
+          a device-owner package refuses both `adb uninstall` and `pm clear`.
+        -->
+        <receiver
+            android:name="hu.receptor.player.devtools.DevResetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.DEV_RESET" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Debug-only. Cuts the self-updater's wait short, so a bench unit can be updated from
+          a laptop without waiting hours for the next scheduled check.
+        -->
+        <receiver
+            android:name="hu.receptor.player.devtools.DevUpdateCheckReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.DEV_CHECK_UPDATE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Debug-only: capture the screen locally, as a screenshot command would. -->
+        <receiver
+            android:name="hu.receptor.player.devtools.DevCaptureReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="hu.receptor.player.action.DEV_CAPTURE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
